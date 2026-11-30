@@ -69,7 +69,7 @@ function geom(fontKey, str) {
   const key = fontKey + '|' + S.tracking + '|' + str;
   if (geomCache.has(key)) return geomCache.get(key);
   const font = fonts[fontKey]; const size = 100; const cs = []; let x = 0;
-  const gl = font.stringToGlyphs(str);
+  const gl = font.stringToGlyphs(str).filter(g => g.index !== 0);
   for (let i = 0; i < gl.length; i++) {
     const g = gl[i]; const cmds = g.getPath(x, 0, size).commands; let cur = null, px = 0, py = 0;
     for (const c of cmds) {
@@ -94,7 +94,7 @@ function fillGeom(ctx, g, map) {
   for (const c of g.cs) { let p = map(c[0][0], c[0][1]); ctx.moveTo(p[0], p[1]); for (let i = 1; i < c.length; i++) { p = map(c[i][0], c[i][1]); ctx.lineTo(p[0], p[1]); } ctx.closePath(); }
 }
 function textPath(ctx, font, str, x, y, size) {
-  const gl = font.stringToGlyphs(str); let cx = x; const sc = size / font.unitsPerEm;
+  const gl = font.stringToGlyphs(str).filter(g => g.index !== 0); let cx = x; const sc = size / font.unitsPerEm;
   for (let i = 0; i < gl.length; i++) {
     for (const c of gl[i].getPath(cx, y, size).commands) {
       if (c.type === 'M') ctx.moveTo(c.x, c.y); else if (c.type === 'L') ctx.lineTo(c.x, c.y);
@@ -103,7 +103,8 @@ function textPath(ctx, font, str, x, y, size) {
     cx += gl[i].advanceWidth * sc + (i < gl.length - 1 ? font.getKerningValue(gl[i], gl[i + 1]) * sc : 0);
   }
 }
-const textW = (font, str, size) => font.getAdvanceWidth(str, size);
+const textW = (font, str, size) => { const gl = font.stringToGlyphs(str).filter(g => g.index !== 0); let w = 0; const sc = size / font.unitsPerEm;
+  for (let i = 0; i < gl.length; i++) w += gl[i].advanceWidth * sc + (i < gl.length - 1 ? font.getKerningValue(gl[i], gl[i + 1]) * sc : 0); return w; };
 const capH = (font, size) => ((font.tables.os2 && font.tables.os2.sCapHeight) || font.ascender * .7) / font.unitsPerEm * size;
 
 /* ---------- text splitting ---------- */
@@ -154,10 +155,24 @@ function frameGeom(W, H) {
   for (let it = 0; it < 10; it++) {
     const B = fs * 2.1, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
     const put = (t, x, y, size, al, rot) => { if (t) items.push({t, x, y, size, al, rot}); };
+    if (blocks.length) {
+      const gap = fs * 2, ws = blocks.map(b => wOf(b, fs)); let cols;
+      if (blocks.length < 3 || (ws[0] + gap + ws[1] / 2 <= avail / 2 && ws[2] + gap + ws[1] / 2 <= avail / 2)) cols = blocks.length === 1 ? [[blocks[0], 'l']] : blocks.length === 2 ? [[blocks[0], 'l'], [blocks[1], 'r']] : [[blocks[0], 'l'], [blocks[1], 'c'], [blocks[2], 'r']];
+      else cols = [[blocks[0], 'l'], [[...blocks[1], '', ...blocks[2]], 'r']];
+      const n = Math.max(...cols.map(c => c[0].length)); const by = H - m - (n - 1) * lead;
+      cols.forEach(([b, al]) => b.forEach((t, k) => put(t, al === 'l' ? m : al === 'r' ? W - m : W / 2, by + (n - b.length + k) * lead, fs, al)));
+      botH = cf + (n - 1) * lead;
+      const wide = cols.length === 2 ? wOf(cols[0][0], fs) + wOf(cols[1][0], fs) + gap : 0;
+      if (wide > avail) { fs *= .88; continue; }
+    }
     if (S.frame === 'side') {
-      rail = B * 1.05 + (sub ? lead : 0);
-      put(brand, m + capH(ff, B), H - m, B, 'l', -1); if (sub) put(sub, m + capH(ff, B) + lead, H - m, fs, 'l', -1);
-      put([date, time, place].filter(Boolean).join('   '), W - m - cf, m, fs, 'l', 1);
+      // rails run from the top margin down to just above the bottom blocks, their type shrunk to fit
+      const len = H - 2 * m - (botH ? botH + fs * 1.2 : 0), yb = m + len;
+      const Bs = brand ? Math.min(B, B * len / textW(ff, brand, B)) : B, ss = sub ? Math.min(fs, fs * len / textW(ff, sub, fs)) : fs;
+      rail = (brand ? capH(ff, Bs) : 0) + (sub ? lead : 0) + fs * .2;
+      put(brand, m + capH(ff, Bs), yb, Bs, 'l', -1); if (sub) put(sub, m + capH(ff, Bs) + lead, yb, ss, 'l', -1);
+      const rt = [date, time, place].filter(Boolean).join('   '); const rs = rt ? Math.min(fs, fs * len / textW(ff, rt, fs)) : fs;
+      put(rt, W - m - capH(ff, rs), m, rs, 'l', 1);
     } else {
       const right = [date, time, place].filter(Boolean); const bw = brand ? textW(ff, brand, B) : 0, rw = wOf(right, fs);
       if (!brand || bw + fs * 2 + rw <= avail) {
@@ -174,16 +189,6 @@ function frameGeom(W, H) {
         rr.forEach((t, n) => put(t, W - m, y + n * lead * 1.15, n === rr.length - 1 ? fs * 1.35 : fs, 'r'));
         topH = rowTop - m + Math.max(0, rr.length - 1) * lead * 1.15 + capH(ff, fs) * .4;
       }
-    }
-    if (blocks.length) {
-      const gap = fs * 2, ws = blocks.map(b => wOf(b, fs)); let cols;
-      if (blocks.length < 3 || (ws[0] + gap + ws[1] / 2 <= avail / 2 && ws[2] + gap + ws[1] / 2 <= avail / 2)) cols = blocks.length === 1 ? [[blocks[0], 'l']] : blocks.length === 2 ? [[blocks[0], 'l'], [blocks[1], 'r']] : [[blocks[0], 'l'], [blocks[1], 'c'], [blocks[2], 'r']];
-      else cols = [[blocks[0], 'l'], [[...blocks[1], '', ...blocks[2]], 'r']];
-      const n = Math.max(...cols.map(c => c[0].length)); const by = H - m - (n - 1) * lead;
-      cols.forEach(([b, al]) => b.forEach((t, k) => put(t, al === 'l' ? m : al === 'r' ? W - m : W / 2, by + (n - b.length + k) * lead, fs, al)));
-      botH = cf + (n - 1) * lead;
-      const wide = cols.length === 2 ? wOf(cols[0][0], fs) + wOf(cols[1][0], fs) + gap : 0;
-      if (wide > avail) { fs *= .88; continue; }
     }
     const zh = H - 2 * m - (S.frame === 'bands' ? topH + botH + fs * 2.4 : S.frame === 'side' ? botH + fs * 1.2 : 0);
     if (zh > H * .42 || S.frame === 'off' || S.frame === 'overlay') break; fs *= .88;
@@ -252,7 +257,7 @@ function layout(W, H) {
     for (const [c, g] of pairs) cells.push({q: quads[c], g, col: colr()});
     for (const c of blankSet) cells.push({q: quads[c], fill: S.blankFill === 'mixed' ? pick(r, ['ink', 'accent', 'hatch', 'outline', 'dots', 'module', 'shader', 'ink']) : S.blankFill, col: pick(r, ['a1', 'a2', 'ink']), mod: Math.floor(r() * 6), rot: Math.floor(r() * 4)});
   } else if (style === 'stack' || style === 'wave') {
-    const L = lines(); const n = L.length; const wts = L.map(() => .7 + r() * .8); const ws = wts.reduce((a, b) => a + b);
+    const L = lines(); const n = L.length; const wts = L.map(() => .7 + r() * .8); const ws = wts.reduce((a, b) => a + b, 0) || 1;
     let yl = Z.y0, yr = Z.y0; const sk = style === 'stack' ? S.jitter * .5 : 0;
     L.forEach((s, i) => {
       const h = wts[i] / ws * zh; let nl = yl + h, nr = yr + h;
@@ -262,11 +267,15 @@ function layout(W, H) {
     });
   } else if (style === 'orbit') {
     const L = lines(); const R = Math.min(zw, zh) / 2; const c = [(Z.x0 + Z.x1) / 2, (Z.y0 + Z.y1) / 2];
-    const wts = L.map(() => .7 + r() * .6); const ws = wts.reduce((a, b) => a + b); let ro = R;
+    const wts = L.map(() => .7 + r() * .6); const ws = wts.reduce((a, b) => a + b, 0) || 1; let ro = R;
     L.forEach((s, i) => { const t = wts[i] / ws * R * .92; cells.push({orbit: true, c, ro, t: t - gap, g: geom(S.font, s), col: colr(), a0: r() * TAU, dir: i % 2 ? -1 : 1}); ro -= t; });
   } else {
     const ch = chunks(r);
-    ch.forEach((s, i) => { const g = geom(S.font, s); const h = mn * (.07 + r() * r() * .32); cells.push({scatter: true, g, col: colr(), cx: Z.x0 + r() * zw, cy: Z.y0 + r() * zh, h, w: h * Math.min(g.aspect, 6), rot: (r() - .5) * S.jitter * 2.4, i}); });
+    ch.forEach((s, i) => { const g = geom(S.font, s); let h = mn * (.07 + r() * r() * .32); let w = h * Math.min(g.aspect, 6); const rot = (r() - .5) * S.jitter * 2.4;
+      // the rotated box's extent, shrunk until it fits the area, then placed inside it
+      const ext = (w, h) => [Math.abs(w * Math.cos(rot)) + Math.abs(h * Math.sin(rot)), Math.abs(w * Math.sin(rot)) + Math.abs(h * Math.cos(rot))];
+      let [ex, ey] = ext(w, h); const f = Math.min(1, zw * .96 / ex, zh * .96 / ey); w *= f; h *= f; [ex, ey] = ext(w, h);
+      cells.push({scatter: true, g, col: colr(), cx: Z.x0 + ex / 2 + r() * (zw - ex), cy: Z.y0 + ey / 2 + r() * (zh - ey), h, w, rot, i}); });
   }
   let img = null;
   if (S.midPic !== 'none') {
@@ -505,15 +514,17 @@ view.addEventListener('pointerup', ptrEnd('up')); view.addEventListener('pointer
 view.style.touchAction = 'none';
 let t0 = performance.now(), paused = false, recording = null;
 function phaseAt(sec) { return TAU * S.cycles * ((sec / S.loop) % 1); }
+let frameErr = '';
 function frame(now) {
-  if (!recording) {
+  // One failing frame must not stop the loop: report it once, keep scheduling.
+  try { if (!recording) {
     const [W, H] = dims();
     if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H);
     if (dirty) settle = 40;
     if (S.animate) { PH = phaseAt((now - t0) / 1000); render(vctx, K, W, H); }
     else if (settle > 0) { PH = TAU * S.cycles * S.still; render(vctx, K, W, H); settle--; }
     dirty = false;
-  }
+  } } catch (e) { dirty = false; const m = String(e && e.message || e); if (m !== frameErr) { frameErr = m; console.error('Posteria frame', e); toast('Something failed while drawing: ' + m); } }
   requestAnimationFrame(frame);
 }
 
@@ -839,8 +850,10 @@ async function exportVideo() {
   const dur = Math.min(60, S.loop * S.vidRepeat); layout(W, H); recording = rec; $('rec').hidden = false; $('vprog').hidden = false; $('bVid').disabled = true;
   PH = 0; VTIME = 0; render(cx, k, W, H);
   const done = new Promise(res => rec.onstop = res); rec.start(500); const start = performance.now();
-  await new Promise(res => { const step = () => { const s = (performance.now() - start) / 1000; if (s >= dur) { res(); return; } PH = phaseAt(s); VTIME = s; render(cx, k, W, H); view.width && vctx.drawImage(c, 0, 0, view.width, view.height); $('vprog').firstChild.style.width = (s / dur * 100) + '%'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  let failed = null;
+  await new Promise(res => { const step = () => { const s = (performance.now() - start) / 1000; if (s >= dur) { res(); return; } PH = phaseAt(s); VTIME = s; try { render(cx, k, W, H); } catch (e) { failed = e; res(); return; } view.width && vctx.drawImage(c, 0, 0, view.width, view.height); $('vprog').firstChild.style.width = (s / dur * 100) + '%'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
   rec.stop(); await done; VTIME = null; recording = null; $('rec').hidden = true; $('vprog').hidden = true; $('bVid').disabled = false; dirty = true;
+  if (failed) { toast('The recording stopped: ' + (failed.message || failed)); return; }
   saveFile(new Blob(parts, {type: type.split(';')[0]}), fileBase() + (type.includes('mp4') ? '.mp4' : '.webm'));
 }
 let tt; function toast(m) { let t = document.querySelector('.toast'); if (!t) { t = el('div', {class: 'toast', role: 'status'}); document.body.appendChild(t); } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3200); }

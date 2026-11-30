@@ -82,7 +82,8 @@ const fd = {}; for (const k in FONTS) fd[k] = fs.readFileSync(path.join(ROOT, 's
 fs.writeFileSync(path.join(OUT, 'fonts.js'), '// Fonts: SIL Open Font License 1.1 (see licenses/fonts.txt).\nwindow.POSTERIA_FONTS = ' + JSON.stringify(fd) + ';\n')
 
 // 5. Page and app.
-fs.copyFileSync(path.join(ROOT, 'src/page.html'), path.join(OUT, 'index.html'))
+// The page is written as a fragment (title, style, body): wrapped here into a whole document.
+fs.writeFileSync(path.join(OUT, 'index.html'), '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n' + fs.readFileSync(path.join(ROOT, 'src/page.html'), 'utf8') + '\n</body>\n</html>\n')
 fs.copyFileSync(path.join(ROOT, 'src/app.js'), path.join(OUT, 'app.js'))
 
 // 6. The notices Posteria inherits with the shaders: the register entries of the code inside them,

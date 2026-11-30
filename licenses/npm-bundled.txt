@@ -1,4 +1,4 @@
-npm packages bundled into public/isf.js and public/natives.js
+npm packages bundled into docs/isf.js and docs/natives.js
 
 ==== escape-latex 1.2.0 (MIT), Dang Mai
 Copyright (c) 2012 Dang Mai

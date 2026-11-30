@@ -8,7 +8,7 @@
 //   - the redirectable context (Compositor.ts makeRedirectableGL): the runtime's final
 //     pass is sent into our own framebuffer instead of the canvas;
 //   - the integrated phases (engine/phases.ts, imported as is): PH_ uniforms.
-// Bundled by tools/build.mjs into public/isf.js (global PISF).
+// Bundled by tools/build.mjs into docs/isf.js (global PISF).
 
 import ISFRenderer from 'isf/ISFRenderer.js'
 import { tickPhases } from 'pal/engine/phases.ts'
@@ -183,7 +183,7 @@ export function createEngine() {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
     setParams(u.tex); u.h = handle(u.tex, img.width, img.height); return u.h
   }
-  // Palinopsia's native engines (public/natives.js, global PNAT): one per key, made at a fixed
+  // Palinopsia's native engines (docs/natives.js, global PNAT): one per key, made at a fixed
   // working size and kept across preview and export, so what grows or is drawn in it stays.
   const natives = new Map()
   function native(key, id, values, time, w, h, side) {

@@ -7,8 +7,8 @@ LinkedIn, album covers, Spotify Canvas and print; PNG, JPG, WebP and MP4/WebM ex
 
 ## Use
 
-Open `public/index.html` from any static web server (Vercel serves `public/` as is,
-see `vercel.json`). Nothing is uploaded anywhere: images, fonts and exports stay in the
+Online at **https://filliformes.github.io/posteria/** (GitHub Pages serves the `docs/`
+folder of `main` as is). It also works from any static web server pointed at `docs/`. Nothing is uploaded anywhere: images, fonts and exports stay in the
 browser.
 
 - **Text:** the main words, how they split, capitals.
@@ -24,7 +24,7 @@ browser.
 
 ## Build
 
-`public/` is generated and committed. To rebuild it, with a Palinopsia checkout next to
+`docs/` is generated and committed: a push to `main` updates the site. To rebuild it, with a Palinopsia checkout next to
 this folder (or pass `--palinopsia <path>`):
 
 ```
@@ -33,9 +33,9 @@ npm run build
 ```
 
 The build copies Palinopsia's ISF sources and effects (with their shared GLSL and their
-curated random ranges) into `public/shaders.js`, bundles seven of its native engines from
-its TypeScript into `public/natives.js` (with the stand-ins in `src/stubs/`), bundles the shader engine into
-`public/isf.js`, and rewrites `THIRD_PARTY_NOTICES.md` from Palinopsia's register.
+curated random ranges) into `docs/shaders.js`, bundles seven of its native engines from
+its TypeScript into `docs/natives.js` (with the stand-ins in `src/stubs/`), bundles the shader engine into
+`docs/isf.js`, and rewrites `THIRD_PARTY_NOTICES.md` from Palinopsia's register.
 
 ## License
 

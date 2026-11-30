@@ -1,4 +1,4 @@
-// Bundles src/natives-entry.ts (Palinopsia's native engines) into public/natives.js.
+// Bundles src/natives-entry.ts (Palinopsia's native engines) into docs/natives.js.
 import * as esbuild from 'esbuild'
 import fs from 'fs'
 import path from 'path'

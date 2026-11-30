@@ -1,6 +1,6 @@
-// Builds public/ from src/ and a Palinopsia checkout.
+// Builds docs/ (the website) from src/ and a Palinopsia checkout.
 //   node tools/build.mjs [--palinopsia ../palinopsia]
-// public/ is committed: Vercel serves it as is, with no build step.
+// docs/ is committed: GitHub Pages serves it as is (Settings, Pages: main, /docs).
 import * as esbuild from 'esbuild'
 import fs from 'fs'
 import path from 'path'
@@ -13,8 +13,9 @@ const PALROOT = path.resolve(arg > 0 ? process.argv[arg + 1] : path.join(ROOT, '
 const PAL = path.join(PALROOT, 'src/renderer/src')
 // Palinopsia's native engines Posteria carries (src/natives-entry.ts).
 const NATIVE_IDS = ['gen-model', 'gen-relief', 'gen-fur', 'gen-lattice', 'gen-automata', 'gen-marble', 'gen-diffuse']
-const OUT = path.join(ROOT, 'public')
+const OUT = path.join(ROOT, 'docs')
 fs.mkdirSync(OUT, { recursive: true })
+fs.writeFileSync(path.join(OUT, '.nojekyll'), '') // serve the files as they are, without Jekyll
 const palCommit = (() => { try { return execSync('git rev-parse --short HEAD', { cwd: PALROOT }).toString().trim() } catch (e) { return 'unknown' } })()
 
 const raw = { name: 'raw', setup(b) {
@@ -65,7 +66,7 @@ const natMeta = await buildNatives(ROOT, PAL, path.join(OUT, 'natives.js'))
   const pkgs = new Map()
   const scan = (meta) => { for (const k of Object.keys(meta.inputs)) { const m = k.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/); if (m) pkgs.set(m[1], path.join(k.slice(0, k.indexOf('node_modules/') + 13), m[1])) } }
   scan(natMeta); scan(isfMeta)
-  let txt = 'npm packages bundled into public/isf.js and public/natives.js\n\n'
+  let txt = 'npm packages bundled into docs/isf.js and docs/natives.js\n\n'
   for (const [name, dir] of [...pkgs].sort()) {
     const d = path.isAbsolute(dir) ? dir : path.join(ROOT, dir); const pj = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8'))
     const lf = fs.readdirSync(d).find((f) => /^licen[cs]e/i.test(f))

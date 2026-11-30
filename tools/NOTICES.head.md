@@ -8,12 +8,12 @@ Posteria is free software under the GNU General Public License, version 3 or lat
 The sources and effects in the Background and Middle sections are Palinopsia's
 (https://github.com/filliformes/palinopsia, Copyright (c) Vincent Fillion / Filliformes,
 GPL-3.0-or-later), copied unchanged from commit {{COMMIT}} by `tools/build.mjs` into
-`public/shaders.js`. Three parts of Posteria's engine (`src/isf-engine.js`) are adapted from
+`docs/shaders.js`. Three parts of Posteria's engine (`src/isf-engine.js`) are adapted from
 Palinopsia's: the texture bridge (`engine/isfTextureBridge.ts`), the redirectable context
 (`engine/Compositor.ts`) and the integrated phases (`engine/phases.ts`, bundled as is).
 
 Seven of Palinopsia's native engines (Model, Relief, Fur, Lattice, Automata, Marbling,
-Diffusion) are bundled from its own TypeScript into `public/natives.js`, unchanged; what
+Diffusion) are bundled from its own TypeScript into `docs/natives.js`, unchanged; what
 Posteria does not have (audio input, the dome, the camera's people finder, the Sonify synth,
 model files) is replaced by small stand-ins in `src/stubs/`, Posteria's own.
 
@@ -28,7 +28,7 @@ Ideas behind those shaders and engines (no code taken), as Palinopsia's register
 ## 2. Libraries
 
 - **interactive-shader-format** 2.8.1 (https://github.com/msfeldstein/interactive-shader-format-js),
-  by Michael Feldstein, ISC License. The ISF runtime, bundled into `public/isf.js`.
+  by Michael Feldstein, ISC License. The ISF runtime, bundled into `docs/isf.js`.
   Text: `licenses/ISC-interactive-shader-format.txt`.
 - **mathjs** (Apache License 2.0, Jos de Jong and contributors) with **typed-function**,
   **tiny-emitter**, **escape-latex** and **mathjs-expression-parser**: the ISF runtime's

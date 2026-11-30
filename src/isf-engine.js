@@ -186,7 +186,7 @@ export function createEngine() {
   // Palinopsia's native engines (docs/natives.js, global PNAT): one per key, made at a fixed
   // working size and kept across preview and export, so what grows or is drawn in it stays.
   const natives = new Map()
-  function native(key, id, values, time, w, h, side) {
+  function native(key, id, values, time, w, h, side, ops) {
     const N = window.PNAT; if (!N) return null
     let n = natives.get(key)
     if (n && (n.id !== id || n.w !== w || n.h !== h)) { try { n.src.dispose() } catch (e) {} natives.delete(key); n = null }
@@ -200,6 +200,7 @@ export function createEngine() {
     if (n.engines.length && !N.enginesReady(n.engines)) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return handle(t.tex, w, h) }
     try {
       n.src.update(values)
+      if (n.src.handOps) n.src.handOps(ops) // the hand-made log: a new engine replays it whole
       if (n.src.feed) n.src.feed(audio.texture, side ? side.texture : null)
       n.src.render(t.fbo, time)
     } catch (e) { errors.set(key, String(e.message || e)) }

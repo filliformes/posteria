@@ -20,7 +20,11 @@ browser.
   are among the sources. Marbling, Relief, Fur and Diffusion take the pointer: click or drag
   on the poster to draw in them.
 - **Picture fills:** letters, blank cells and shapes can show the background or the middle.
-- **Randomize** (R), **New layout** (N), undo and redo, settings saved to a file.
+- **Randomize** (R), **New layout** (N), undo and redo.
+- **Sessions:** the browser keeps everything between visits (settings in local storage; the
+  image, an uploaded font and the drawings in IndexedDB). **Save session** writes one `.json`
+  file with all of it, image and font included; **Open session** resumes it on any device.
+  Drawings are the hand-made logs of Marbling, Relief and Diffusion, replayed by a new engine.
 
 ## Build
 

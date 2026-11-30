@@ -56,8 +56,6 @@ function migrate(o) {
   return o;
 }
 migrate(S);
-if (S.font === 'upload') S.font = 'anton';
-if (S.frameFont === 'upload') S.frameFont = 'grotesk';
 
 /* ---------- random ---------- */
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -365,7 +363,8 @@ function sourceInput(slot, id, w, h, time, A) {
   if (!SH[id].native) return {steps: [{key: slot + ':src', source: SH[id].source, values: v, images: srcImages(w, h)}], input: null};
   const nv = {}; for (const n in v) nv[n] = typeof v[n] === 'boolean' ? (v[n] ? 1 : 0) : v[n];
   const s = Math.min(1, 1200 / Math.max(A.w, A.h)); const nw = Math.max(16, Math.round(A.w * s)), nh = Math.max(16, Math.round(A.h * s));
-  return {steps: [], input: ENGINE.native(slot + ':src', id, nv, time, nw, nh, IMG.has ? imageHandle(nw, nh) : null)};
+  const dk = slot + ':' + id; if (pulses.has(slot + ':src:clear') && DRAW[dk] && DRAW[dk].length) { DRAW[dk] = []; keepSoon(); }
+  return {steps: [], input: ENGINE.native(slot + ':src', id, nv, time, nw, nh, IMG.has ? imageHandle(nw, nh) : null, DRAW[dk])};
 }
 function renderPictures(k, W, H) {
   const out = {bg: null, mid: null}; if (!ENGINE) return out;
@@ -489,16 +488,19 @@ const ro = new ResizeObserver(fit); ro.observe($('stage'));
 function pointerTarget(e) {
   if (!LAY) return null; const r = view.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * LAY.W, y = (e.clientY - r.top) / r.height * LAY.H;
   const mid = S.midPic === 'source' && SH[S.midSrc] && SH[S.midSrc].native && ENGINE && ENGINE.nativeOf('mid:src');
-  if (mid && mid.pointer && LAY.img) { const A = LAY.img.A; if (x >= A.x0 && x <= A.x1 && y >= A.y0 && y <= A.y1) return {src: mid, u: (x - A.x0) / (A.x1 - A.x0), v: 1 - (y - A.y0) / (A.y1 - A.y0)}; }
+  if (mid && mid.pointer && LAY.img) { const A = LAY.img.A; if (x >= A.x0 && x <= A.x1 && y >= A.y0 && y <= A.y1) return {slot: 'mid', id: S.midSrc, src: mid, u: (x - A.x0) / (A.x1 - A.x0), v: 1 - (y - A.y0) / (A.y1 - A.y0)}; }
   const bg = S.bgSrc !== 'none' && SH[S.bgSrc] && SH[S.bgSrc].native && ENGINE && ENGINE.nativeOf('bg:src');
-  if (bg && bg.pointer) return {src: bg, u: x / LAY.W, v: 1 - y / LAY.H};
+  if (bg && bg.pointer) return {slot: 'bg', id: S.bgSrc, src: bg, u: x / LAY.W, v: 1 - y / LAY.H};
   return null;
 }
 let drawing = null;
-const sendPtr = (t, phase, e) => { try { t.src.pointer({phase, pid: 0, u: clamp(t.u, 0, 1), v: clamp(t.v, 0, 1), shift: e.shiftKey, alt: e.altKey}); } catch (err) {} dirty = true; };
+// A gesture's log entry (handed over by the engine when it ends) joins the drawing's log, kept with the session.
+const sendPtr = (t, phase, e) => { const ev = {phase, pid: 0, u: clamp(t.u, 0, 1), v: clamp(t.v, 0, 1), shift: e.shiftKey, alt: e.altKey};
+  if (phase === 'down' && t.slot) { const dk = t.slot + ':' + t.id; ev.commit = entry => { DRAW[dk] = [...(DRAW[dk] || []), entry]; keepSoon(); }; }
+  try { t.src.pointer(ev); } catch (err) {} dirty = true; };
 view.addEventListener('pointerdown', e => { const t = pointerTarget(e); if (!t) return; e.preventDefault(); drawing = t.src; try { view.setPointerCapture(e.pointerId); } catch (err) {} sendPtr(t, 'down', e); });
 view.addEventListener('pointermove', e => { if (!drawing) { view.style.cursor = pointerTarget(e) ? 'crosshair' : ''; return; } const t = pointerTarget(e); if (t && t.src === drawing) sendPtr(t, 'move', e); });
-const ptrEnd = phase => e => { if (!drawing) return; const t = pointerTarget(e) || {src: drawing, u: 0, v: 0}; t.src = drawing; sendPtr(t, phase, e); drawing = null; };
+const ptrEnd = phase => e => { if (!drawing) return; const t = pointerTarget(e) || {src: drawing, u: 0, v: 0}; t.src = drawing; t.slot = null; sendPtr(t, phase, e); drawing = null; };
 view.addEventListener('pointerup', ptrEnd('up')); view.addEventListener('pointercancel', ptrEnd('cancel'));
 view.style.touchAction = 'none';
 let t0 = performance.now(), paused = false, recording = null;
@@ -647,11 +649,11 @@ function makeCtrl(c) {
   else if (c.t === 'srcpick') row = srcPicker(c.slot);
   else if (c.t === 'fxchain') row = fxChain(c.slot);
   else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
-    const x = el('button', null, 'Remove'); x.disabled = !IMG.has; x.onclick = () => { IMG.has = false; IMG.name = ''; IMG.key = ''; LAY = null; dirty = true; syncUI(); }; w.append(b, x);
+    const x = el('button', null, 'Remove'); x.disabled = !IMG.has; x.onclick = () => { IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; keepSoon(); LAY = null; dirty = true; syncUI(); }; w.append(b, x);
     row.append(w, el('p', {class: 'note'}, IMG.has ? IMG.name + '. Images are not kept between visits.' : 'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.')); }
-  else if (c.t === 'settings') { row.className = 'row col'; const w = el('div', {class: 'two'}); const a = el('button', null, 'Save settings'), b = el('button', null, 'Load settings'); a.onclick = () => saveFile(new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'}), 'posteria-settings.json'); b.onclick = () => $('setFile').click();
-    const z = el('button', null, 'Reset everything'); z.onclick = () => { if (z.dataset.armed) { S = Object.assign({}, DEF); commit(); syncUI(); z.textContent = 'Reset everything'; delete z.dataset.armed; } else { z.dataset.armed = 1; z.textContent = 'Tap again to reset'; setTimeout(() => { z.textContent = 'Reset everything'; delete z.dataset.armed; }, 3000); } };
-    w.append(a, b); row.append(w, z, el('p', {class: 'note'}, 'Settings keep everything but an uploaded font. The page also remembers your last poster in this browser.')); }
+  else if (c.t === 'settings') { row.className = 'row col'; const w = el('div', {class: 'two'}); const a = el('button', {class: 'main'}, 'Save session'), b = el('button', null, 'Open session'); a.onclick = saveSession; b.onclick = () => $('setFile').click();
+    const z = el('button', null, 'Reset everything'); z.onclick = () => { if (z.dataset.armed) { S = Object.assign({}, DEF); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; commit(); fit(); syncUI(); z.textContent = 'Reset everything'; delete z.dataset.armed; } else { z.dataset.armed = 1; z.textContent = 'Tap again to reset'; setTimeout(() => { z.textContent = 'Reset everything'; delete z.dataset.armed; }, 3000); } };
+    w.append(a, b); row.append(w, z, el('p', {class: 'note'}, 'A session file holds everything: the settings, your image, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.')); }
   if (c.note && c.t !== 'area') { const wrap = el('div', {class: 'row col'}); wrap.append(row, el('p', {class: 'note'}, c.note)); return wrap; }
   return row;
 }
@@ -748,14 +750,52 @@ function randomize() {
 }
 
 /* ---------- fonts ---------- */
+/* ---------- keeping work: this browser (IndexedDB) and session files ---------- */
+let DRAW = {};     // hand-made logs of the native engines, by slot and source: {'mid:gen-marble': [...]}
+let FONTUP = null; // the uploaded font's file: {name, buf}
+const KDB = {db: null};
+function kdb() { if (KDB.db) return Promise.resolve(KDB.db); return new Promise((res, rej) => { try { const q = indexedDB.open('posteria', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(KDB.db = q.result); q.onerror = () => rej(q.error); } catch (e) { rej(e); } }); }
+async function kget(k) { const db = await kdb(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+async function kput(k, v) { const db = await kdb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); v === null ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+let keepT = 0;
+function keepSoon() { clearTimeout(keepT); keepT = setTimeout(async () => { try {
+  await kput('image', IMG.has && IMG.blob ? {blob: IMG.blob, name: IMG.name} : null); await kput('font', FONTUP); await kput('draw', DRAW);
+} catch (e) { console.warn('Posteria: this browser would not keep the image or drawings', e); } }, 700); }
+async function useImageBlob(blob, name) { const bmp = await createImageBitmap(blob); IMG.bmp = bmp; IMG.blob = blob; IMG.has = true; IMG.name = name; IMG.n = (IMG.n || 0) + 1; IMG.key = ''; }
+function useFont(buf, name) { fonts.upload = opentype.parse(buf.slice(0)); FONTUP = {name, buf}; geomCache.clear(); }
+// What this browser kept, read once before the first frame (never more than 2 s).
+async function loadKept() {
+  const all = (async () => {
+    const im = await kget('image'); if (im && im.blob) await useImageBlob(im.blob, im.name);
+    const ft = await kget('font'); if (ft && ft.buf) useFont(ft.buf, ft.name);
+    const dr = await kget('draw'); if (dr && typeof dr === 'object') DRAW = dr;
+  })().catch(e => console.warn('Posteria: nothing kept could be read', e));
+  await Promise.race([all, new Promise(r => setTimeout(r, 2000))]);
+}
+const toB64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+async function saveSession() {
+  const o = {posteria: 1, saved: new Date().toISOString(), state: S, draw: DRAW, image: null, font: null};
+  if (IMG.has && IMG.blob) o.image = {name: IMG.name, type: IMG.blob.type || 'image/png', data: toB64(await IMG.blob.arrayBuffer())};
+  if (FONTUP) o.font = {name: FONTUP.name, data: toB64(FONTUP.buf)};
+  const d = new Date(); const day = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  saveFile(new Blob([JSON.stringify(o)], {type: 'application/json'}), 'posteria-session-' + day + '.json');
+}
+async function openSession(o) {
+  if (o.font && o.font.data) useFont(b64(o.font.data), o.font.name); else { FONTUP = null; delete fonts.upload; }
+  if (o.image && o.image.data) await useImageBlob(new Blob([b64(o.image.data)], {type: o.image.type || 'image/png'}), o.image.name); else { IMG.has = false; IMG.blob = null; IMG.name = ''; }
+  DRAW = o.draw && typeof o.draw === 'object' ? o.draw : {};
+  if (ENGINE) { ENGINE.dropNative('bg:src'); ENGINE.dropNative('mid:src'); } // new engines replay the drawings
+  hist.push(last); restore(JSON.stringify(Object.assign({}, DEF, o.state || {}))); keepSoon();
+}
+
 let upTarget = 'font';
 function b64(s) { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
 $('fontFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const buf = await f.arrayBuffer(); const head = new Uint8Array(buf, 0, 4); if (String.fromCharCode(...head) === 'wOF2') throw new Error('WOFF2 is not supported: use TTF, OTF or WOFF.');
-    fonts.upload = opentype.parse(buf); geomCache.clear(); S[upTarget] = 'upload'; LAY = null; commit(); syncUI(); toast('Font loaded: ' + f.name); }
+    useFont(buf, f.name); keepSoon(); S[upTarget] = 'upload'; LAY = null; commit(); syncUI(); toast('Font loaded: ' + f.name); }
   catch (err) { toast('Could not read that font. ' + (err.message || '')); } };
 async function loadImageFile(f) { if (!f || !/^image\//.test(f.type)) { toast('That file is not an image.'); return; }
-  try { const bmp = await createImageBitmap(f); IMG.bmp = bmp; IMG.has = true; IMG.name = f.name; IMG.n = (IMG.n || 0) + 1; IMG.key = '';
+  try { await useImageBlob(f, f.name); keepSoon();
     if (S.midPic !== 'image') { if (S.midPic === 'none') S.showText = false; S.midPic = 'image'; } LAY = null; dirty = true; commit(); syncUI(); toast('Image loaded: ' + f.name); }
   catch (err) { toast('Could not read that image.'); } }
 $('imgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; loadImageFile(f); };
@@ -763,7 +803,7 @@ $('bImgStage').onclick = () => $('imgFile').click();
 const stg = $('stage'); stg.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); $('drop').hidden = false; });
 stg.addEventListener('dragleave', () => { $('drop').classList.remove('over'); vis(); });
 stg.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); const f = e.dataTransfer.files[0]; loadImageFile(f); vis(); });
-$('setFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await f.text()); hist.push(last); restore(JSON.stringify(Object.assign({}, DEF, o))); toast('Settings loaded'); } catch (err) { toast('That file is not a settings file.'); } };
+$('setFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await f.text()); if (o && o.posteria) { await openSession(o); toast('Session opened'); } else { hist.push(last); restore(JSON.stringify(Object.assign({}, DEF, o))); toast('Settings loaded'); } } catch (err) { toast('That file is not a Posteria session.'); } };
 
 /* ---------- export ---------- */
 let dl = null; (async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch (e) { dl = null; } })();
@@ -813,10 +853,12 @@ document.addEventListener('keydown', e => { const tag = (e.target.tagName || '')
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v2')) S.animate = false; } catch (e) {}
 
 // For tests and the console: read-only views of the state and the shader engine.
-window.__posteria = {state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); syncUI(); }, renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
+window.__posteria = {state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
 /* ---------- boot ---------- */
-function boot() {
+async function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }
+  await loadKept();
+  if (!fonts.upload) { if (S.font === 'upload') S.font = 'anton'; if (S.frameFont === 'upload') S.frameFont = 'grotesk'; }
   if (!ENGINE) toast('This browser has no WebGL2: shaders and images are off.'); buildUI(); undoBtns(); $('bPlay').textContent = S.animate ? 'Pause' : 'Play'; fit(); requestAnimationFrame(frame);
 }
 if (window.opentype) boot(); else window.addEventListener('load', () => window.opentype ? boot() : (document.body.textContent = 'opentype.js did not load.'));

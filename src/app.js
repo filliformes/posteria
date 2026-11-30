@@ -19,32 +19,33 @@ const FMT = {}; FORMATS.forEach(([g, l]) => l.forEach(f => FMT[f[0]] = {g, l: f[
 
 /* ---------- palettes: bg, ink, accent 1, accent 2 ---------- */
 const PALETTES = {
- signal:['#ff4b1f','#0d0d0d','#f6f2e8','#1a3cff'], night:['#0e1a2b','#f4efe6','#ffcf3f','#ff5a87'],
+ jfo:['#f94a20','#000000','#f6f2e8','#1a3cff'], signal:['#ff4b1f','#0d0d0d','#f6f2e8','#1a3cff'], night:['#0e1a2b','#f4efe6','#ffcf3f','#ff5a87'],
  riso:['#f4f0e6','#1d3fbb','#ff48b0','#ffe800'], acid:['#d7ff3a','#111111','#6b2bff','#ff3d3d'],
  concrete:['#c9c6bf','#111111','#ff4f00','#ffffff'], phosphor:['#050505','#2bff88','#ff2bd6','#2bd9ff'],
  ember:['#2a0a0a','#ff6a3d','#ffd2b8','#a3172b'], ice:['#e8f1ff','#0a1d3a','#00a3ff','#ff3366'],
  moss:['#24331f','#e9f0c9','#b6d94c','#f28f3b'], mono:['#ffffff','#000000','#000000','#9a9a9a']};
 
+// The example poster: the next Jeu Formes•Ondes jam (Laboratoire Formes•Ondes, January 2027).
 const DEF = {
- text:'THE ROOM BECOMES THE KIT', upper:true, split:'mixed', perLine:0,
- format:'ig-post', cw:1080, ch:1350,
- style:'shards', seed:20261130, blanks:.45, jitter:.55, gap:.5, order:'read', stretch:.85, pad:.06, margin:.05,
- font:'anton', tracking:0, letter:'solid', strokeW:1.5, colorMode:'two',
- palette:'signal', bg:'#ff4b1f', ink:'#0d0d0d', a1:'#f6f2e8', a2:'#1a3cff', glAuto:true, g1:'#0d0d0d', g2:'#1a3cff', g3:'#f6f2e8',
- blankFill:'mixed',
+ text:'JEU FORMES•ONDES', upper:true, split:'letters', perLine:0,
+ format:'poster23', cw:1080, ch:1350,
+ style:'shards', seed:135, blanks:.6, jitter:.55, gap:0, order:'read', stretch:1, pad:.04, margin:.07, cellLines:true,
+ font:'archivo', tracking:0, letter:'solid', strokeW:1.5, colorMode:'ink',
+ palette:'jfo', bg:'#f94a20', ink:'#000000', a1:'#f6f2e8', a2:'#1a3cff',
+ blankFill:'empty',
  bgSrc:'drift-field', bgVals:{}, bgFx:[], bgArea:'off', bgAlpha:1, bgBlend:'source-over', bandSize:.3, bgTone:'palette', bgSteps:0,
  midPic:'none', showText:true, midSrc:'organic', midVals:{}, midFx:[], midTone:'own', midSteps:0,
  fillLetters:'none', fillCells:'bg', fillShapes:'none', shSpeed:1,
- spKind:'discs', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'source-over', spLayer:'behind', spArea:'zone',
- frame:'bands', frameFont:'grotesk', frameSize:1, leading:1, infoColor:'ink',
- brand:'SALLE 4', sub:'SOUND AND LIGHT', date:'DEC 12 2026', time:'20:00', place:'MONTRÉAL',
- blockA:'PHASMA\nESSAIM\nRES', blockB:'DOORS 19:30\nFREE ENTRY', blockC:'LIVE ROOM\nINSTRUMENTS',
+ spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'source-over', spLayer:'behind', spArea:'zone',
+ frame:'bands', frameFont:'same', frameSize:1.4, leading:1.05, infoColor:'ink', cropMarks:true,
+ brand:'JEU FORMES•ONDES', sub:'PAR LE LABORATOIRE FORMES•ONDES', date:'27 JANVIER 2027', time:'19H - 23H', place:'LA CALE (6838 ST-HUBERT)',
+ blockA:'SOIRÉE DE JAMS\nÉLECTRONIQUES\nEXPÉRIMENTAUX\nABSTRAITS\n\nAPPORTEZ UN INSTRUMENT/MACHINE', blockB:'SON | VIDEO | PLAISIR', blockC:'ENTRÉE GRATUITE / FREE\nOUVERT À TOUS•TES\nBIENVENUE AU PUBLIC',
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'source-over', imgAlpha:1,
- animate:true, loop:6, cycles:1, still:.3, wobble:.2, motion:.5, drift:.4,
- grain:.22, misreg:0,
+ animate:true, loop:6, cycles:1, still:.3, wobble:.15, motion:.35, drift:.4,
+ grain:0, misreg:0,
  exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1};
 let S = Object.assign({}, DEF);
-try { const s = JSON.parse(localStorage.getItem('posteria.v1') || localStorage.getItem('remanence.v1') || 'null'); if (s) S = Object.assign({}, DEF, s); } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem('posteria.v2') || 'null'); if (s) S = Object.assign({}, DEF, s); } catch (e) {}
 if (!FONTNAMES[S.font] && S.font !== 'upload') S.font = 'anton';
 function migrate(o) {
   if (o.content) { o.midPic = o.content === 'text' ? 'none' : 'image'; o.showText = o.content !== 'image'; delete o.content; }
@@ -145,54 +146,73 @@ function fitMap(q, ga) {
 
 /* ---------- frame text and the zone it leaves ---------- */
 function frameGeom(W, H) {
-  const mn = Math.min(W, H), m = mn * S.margin; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
-  const blocks = [S.blockA, S.blockB, S.blockC].map(b => (b || '').split('\n').map(prep).filter(Boolean));
-  const right = [S.date, S.time, S.place].map(prep).filter(Boolean);
-  let fs = mn * .024 * S.frameSize, B, lead, topH, botH, rail = 0;
-  for (let it = 0; it < 6; it++) {
-    B = fs * 2.1; lead = fs * 1.22 * S.leading;
-    topH = Math.max((S.brand ? capH(ff, B) : 0) + (S.sub ? lead : 0), right.length ? capH(ff, fs) + (right.length - 1) * lead : 0);
-    const nb = Math.max(0, ...blocks.map(b => b.length)); botH = nb ? capH(ff, fs) + (nb - 1) * lead : 0;
-    rail = S.frame === 'side' ? B * 1.05 + (S.sub ? lead : 0) : 0;
+  const mn = Math.min(W, H), m = mn * S.margin, avail = W - 2 * m; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
+  // Blank lines inside a block are kept (a gap), blank lines at its ends are not.
+  const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
+  const blocks = [S.blockA, S.blockB, S.blockC].map(lines).filter(b => b.length);
+  const brand = prep(S.brand), sub = prep(S.sub), date = prep(S.date), time = prep(S.time), place = prep(S.place);
+  const wOf = (arr, size) => Math.max(0, ...arr.map(t => t ? textW(ff, t, size) : 0));
+  let fs = mn * .024 * S.frameSize, items, topH, botH, rail;
+  for (let it = 0; it < 10; it++) {
+    const B = fs * 2.1, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
+    const put = (t, x, y, size, al, rot) => { if (t) items.push({t, x, y, size, al, rot}); };
+    if (S.frame === 'side') {
+      rail = B * 1.05 + (sub ? lead : 0);
+      put(brand, m + capH(ff, B), H - m, B, 'l', -1); if (sub) put(sub, m + capH(ff, B) + lead, H - m, fs, 'l', -1);
+      put([date, time, place].filter(Boolean).join('   '), W - m - cf, m, fs, 'l', 1);
+    } else {
+      const right = [date, time, place].filter(Boolean); const bw = brand ? textW(ff, brand, B) : 0, rw = wOf(right, fs);
+      if (!brand || bw + fs * 2 + rw <= avail) {
+        // title on the left, the facts in a column on the right
+        const y = m + capH(ff, B); put(brand, m, brand ? y : m + cf, brand ? B : fs, 'l'); if (sub) put(sub, m, (brand ? y : m) + lead, fs, 'l');
+        right.forEach((t, n) => put(t, W - m, m + cf + n * lead, fs, 'r'));
+        topH = Math.max((brand ? capH(ff, B) : 0) + (sub ? lead : 0), right.length ? cf + (right.length - 1) * lead : 0);
+      } else {
+        // title across the top, centred, then the date on the left and place and time on the right
+        const Bt = Math.min(B, B * avail / bw); let y = m + capH(ff, Bt); put(brand, W / 2, y, Bt, 'c');
+        if (sub) { y += lead * 1.15; put(sub, W / 2, y, fs * .8, 'c'); }
+        const rr = [place, time].filter(Boolean); y += lead * 2.2; const rowTop = y;
+        if (date) put(date, m, y + (rr.length > 1 ? lead : 0), fs * 1.35, 'l');
+        rr.forEach((t, n) => put(t, W - m, y + n * lead * 1.15, n === rr.length - 1 ? fs * 1.35 : fs, 'r'));
+        topH = rowTop - m + Math.max(0, rr.length - 1) * lead * 1.15 + capH(ff, fs) * .4;
+      }
+    }
+    if (blocks.length) {
+      const gap = fs * 2, ws = blocks.map(b => wOf(b, fs)); let cols;
+      if (blocks.length < 3 || (ws[0] + gap + ws[1] / 2 <= avail / 2 && ws[2] + gap + ws[1] / 2 <= avail / 2)) cols = blocks.length === 1 ? [[blocks[0], 'l']] : blocks.length === 2 ? [[blocks[0], 'l'], [blocks[1], 'r']] : [[blocks[0], 'l'], [blocks[1], 'c'], [blocks[2], 'r']];
+      else cols = [[blocks[0], 'l'], [[...blocks[1], '', ...blocks[2]], 'r']];
+      const n = Math.max(...cols.map(c => c[0].length)); const by = H - m - (n - 1) * lead;
+      cols.forEach(([b, al]) => b.forEach((t, k) => put(t, al === 'l' ? m : al === 'r' ? W - m : W / 2, by + (n - b.length + k) * lead, fs, al)));
+      botH = cf + (n - 1) * lead;
+      const wide = cols.length === 2 ? wOf(cols[0][0], fs) + wOf(cols[1][0], fs) + gap : 0;
+      if (wide > avail) { fs *= .88; continue; }
+    }
     const zh = H - 2 * m - (S.frame === 'bands' ? topH + botH + fs * 2.4 : S.frame === 'side' ? botH + fs * 1.2 : 0);
-    if (zh > H * .42 || S.frame === 'off' || S.frame === 'overlay') break; fs *= .85;
+    if (zh > H * .42 || S.frame === 'off' || S.frame === 'overlay') break; fs *= .88;
   }
-  let zone = {x0: m, y0: m, x1: W - m, y1: H - m};
-  if (S.frame === 'bands') { zone.y0 = m + topH + (topH ? fs * 1.2 : 0); zone.y1 = H - m - botH - (botH ? fs * 1.2 : 0); }
+  const zone = {x0: m, y0: m, x1: W - m, y1: H - m};
+  if (S.frame === 'bands') { zone.y0 = m + topH + (topH ? fs * 1.6 : 0); zone.y1 = H - m - botH - (botH ? fs * 1.6 : 0); }
   if (S.frame === 'side') { zone.x0 = m + rail + fs; zone.x1 = W - m - rail - fs; zone.y1 = H - m - botH - (botH ? fs * 1.2 : 0); }
-  return {zone, m, fs, B, lead, ff, blocks, right};
+  return {zone, m, fs, ff, items};
 }
 function drawFrame(ctx, F, W, H) {
   if (S.frame === 'off') return;
-  const {m, fs, B, lead, ff, blocks, right} = F; ctx.fillStyle = S.infoColor === 'a1' ? S.a1 : S.infoColor === 'a2' ? S.a2 : S.ink;
-  ctx.beginPath();
-  const put = (str, x, y, size, al) => { if (!str) return; const w = textW(ff, str, size); textPath(ctx, ff, str, al === 'r' ? x - w : al === 'c' ? x - w / 2 : x, y, size); };
-  if (S.frame === 'side') {
-    ctx.save(); ctx.translate(m + capH(ff, B), H - m); ctx.rotate(-Math.PI / 2); ctx.beginPath();
-    put(prep(S.brand), 0, 0, B, 'l'); if (S.sub) put(prep(S.sub), 0, lead, fs, 'l'); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.translate(W - m - capH(ff, fs), m); ctx.rotate(Math.PI / 2); ctx.beginPath();
-    put(right.join('   '), 0, 0, fs, 'l'); ctx.fill(); ctx.restore(); ctx.beginPath();
-  } else {
-    const y = m + capH(ff, B); put(prep(S.brand), m, S.brand ? y : m + capH(ff, fs), S.brand ? B : fs, 'l');
-    if (S.sub) put(prep(S.sub), m, (S.brand ? y : m) + lead, fs, 'l');
-    right.forEach((s, i) => put(s, W - m, m + capH(ff, fs) + i * lead, fs, 'r'));
+  ctx.fillStyle = S.infoColor === 'a1' ? S.a1 : S.infoColor === 'a2' ? S.a2 : S.ink;
+  for (const it of F.items) {
+    const w = textW(F.ff, it.t, it.size); const x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0;
+    ctx.save(); ctx.translate(it.x, it.y); if (it.rot) ctx.rotate(it.rot * Math.PI / 2); ctx.beginPath(); textPath(ctx, F.ff, it.t, x0, 0, it.size); ctx.fill(); ctx.restore();
   }
-  const nb = Math.max(0, ...blocks.map(b => b.length)); const by = H - m - (nb - 1) * lead;
-  const xs = [[m, 'l'], [W / 2, 'c'], [W - m, 'r']]; const used = blocks.filter(b => b.length);
-  const slots = used.length === 1 ? [xs[0]] : used.length === 2 ? [xs[0], xs[2]] : xs;
-  used.forEach((b, i) => b.forEach((s, j) => put(s, slots[i][0], by + j * lead, fs, slots[i][1])));
-  ctx.fill();
 }
 
 /* ---------- layouts ---------- */
-function cutQuads(r, Z, n, style) {
+function cutQuads(r, Z, n, style, target = 2.2) {
   const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0; const zq = [[Z.x0, Z.y0], [Z.x1, Z.y0], [Z.x1, Z.y1], [Z.x0, Z.y1]];
   let quads = [];
     if (style === 'shards') {
       const j = S.jitter * .32; quads = [zq.map(p => [p[0] + (r() - .5) * j * zw * .2, p[1] + (r() - .5) * j * zh * .1])];
       while (quads.length < n) {
         let bi = 0, ba = -1; quads.forEach((q, i) => { const a = area(q) * (.6 + r() * .8); if (a > ba) { ba = a; bi = i; } });
-        const q = quads[bi]; const asp = qAspect(q); const vert = r() < .15 ? asp < 2.2 : asp > 2.2;
+        const q = quads[bi]; const asp = qAspect(q); const vert = r() < .15 ? asp < target : asp > target;
         const t1 = .5 + (r() - .5) * j * 2.2, t2 = .5 + (r() - .5) * j * 2.2; let A, Bq;
         if (vert) { const a = [lerp(q[0][0], q[1][0], t1), lerp(q[0][1], q[1][1], t1)], b = [lerp(q[3][0], q[2][0], t2), lerp(q[3][1], q[2][1], t2)]; A = [q[0], a, b, q[3]]; Bq = [a, q[1], q[2], b]; }
         else { const a = [lerp(q[0][0], q[3][0], t1), lerp(q[0][1], q[3][1], t1)], b = [lerp(q[1][0], q[2][0], t2), lerp(q[1][1], q[2][1], t2)]; A = [q[0], q[1], b, a]; Bq = [a, b, q[2], q[3]]; }
@@ -219,7 +239,8 @@ function layout(W, H) {
   if (!S.showText) {}
   else if (style === 'shards' || style === 'grid') {
     const ch = chunks(r); const nb = Math.round(ch.length * S.blanks * 1.4); const n = Math.max(1, ch.length + nb);
-    let quads = cutQuads(r, Z, n, style);
+    const asp = ch.map(t => geom(S.font, t).aspect).sort((a, b) => a - b); const target = clamp(asp[Math.floor(asp.length / 2)] || 2.2, .7, 4);
+    let quads = cutQuads(r, Z, n, style, target);
     quads = quads.map(q => inset(q, gap));
     const yr = q => [Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[1]))];
     const byY = quads.map((q, i) => i).sort((a, b) => cen(quads[a])[1] - cen(quads[b])[1]); const rowsR = [];
@@ -447,8 +468,11 @@ function render(ctx, k, W, H) {
   if (S.misreg > 0) { const [mc, mx] = layer('mis', pw, phh); mx.drawImage(tc, 0, 0); mx.globalCompositeOperation = 'source-in'; mx.fillStyle = S.a2; mx.fillRect(0, 0, pw, phh); const o = S.misreg * mn * .008 * k;
     ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = .85; ctx.drawImage(mc, o, -o * .6); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
   ctx.drawImage(tc, 0, 0); ctx.setTransform(k, 0, 0, k, 0, 0);
+  if (S.cellLines) { ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.lineJoin = 'miter'; for (const {c, m} of maps) if (m.q) { quadPath(ctx, m.q); ctx.stroke(); } }
   if (S.spLayer === 'over') putShapes();
   drawFrame(ctx, LAY.F, W, H);
+  if (S.cropMarks) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
+    for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) { ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); } ctx.stroke(); }
   if (S.grain > 0) { const p = ctx.createPattern(grainCanvas(), 'repeat'); const s = Math.max(.5, mn / 1400); p.setTransform(new DOMMatrix().scale(s).translate(S.animate ? (PH * 37) % 256 : 0, 0)); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = S.grain * .7; ctx.fillStyle = p; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
 }
 
@@ -544,6 +568,7 @@ const SECTIONS = [
   {k:'blankFill', l:'Blank fill', t:'sel', o:[['mixed','Mixed'],['ink','Ink'],['accent','Accent'],['hatch','Hatching'],['dots','Dots'],['outline','Outline'],['module','Geometric'],['shader','Shader'],['empty','Empty']], show:()=>['shards','grid'].includes(S.style)},
   {k:'jitter', l:'Disorder', t:'rng', min:0, max:1, step:.01},
   {k:'gap', l:'Gutter', t:'rng', min:0, max:2, step:.01},
+  {k:'cellLines', l:'Cell outlines', t:'chk', show:()=>['shards','grid','stack','wave'].includes(S.style)},
   {k:'order', l:'Word order', t:'sel', o:[['read','Reading order'],['fit','Best fit']], show:()=>['shards','grid'].includes(S.style)},
   {k:'margin', l:'Margin', t:'rng', min:.01, max:.12, step:.005}]],
  ['Type', false, [
@@ -570,6 +595,7 @@ const SECTIONS = [
   {k:'frameFont', l:'Typeface', t:'font', same:true, show:()=>S.frame!=='off'},
   {k:'frameSize', l:'Size', t:'rng', min:.5, max:2.2, step:.01, show:()=>S.frame!=='off'},
   {k:'leading', l:'Leading', t:'rng', min:.8, max:1.8, step:.01, show:()=>S.frame!=='off'},
+  {k:'cropMarks', l:'Crop marks', t:'chk'},
   {k:'infoColor', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2']], show:()=>S.frame!=='off'},
   {k:'brand', l:'Title', t:'txt', show:()=>S.frame!=='off'}, {k:'sub', l:'Subtitle', t:'txt', show:()=>S.frame!=='off'},
   {k:'date', l:'Date', t:'txt', show:()=>S.frame!=='off'}, {k:'time', l:'Time', t:'txt', show:()=>S.frame!=='off'}, {k:'place', l:'Place', t:'txt', show:()=>S.frame!=='off'},
@@ -696,8 +722,8 @@ function applyPalette(n) { const p = PALETTES[n]; S.palette = n; [S.bg, S.ink, S
 const hist = [], fut = []; let last = JSON.stringify(S);
 function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat'].includes(k);
   if (relay) LAY = null; if (k === 'format' || k === 'cw' || k === 'ch') fit(); dirty = true; vis(); if (k === 'animate') $('bPlay').textContent = v ? 'Pause' : 'Play'; }
-function commit() { const now = JSON.stringify(S); if (now === last) return; hist.push(last); if (hist.length > 100) hist.shift(); fut.length = 0; last = now; try { localStorage.setItem('posteria.v1', now); } catch (e) {} undoBtns(); }
-function restore(js) { S = migrate(Object.assign({}, DEF, JSON.parse(js))); if (!fonts.upload) { if (S.font === 'upload') S.font = 'anton'; if (S.frameFont === 'upload') S.frameFont = 'grotesk'; } last = js; LAY = null; fit(); syncUI(); try { localStorage.setItem('posteria.v1', js); } catch (e) {} undoBtns(); }
+function commit() { const now = JSON.stringify(S); if (now === last) return; hist.push(last); if (hist.length > 100) hist.shift(); fut.length = 0; last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} undoBtns(); }
+function restore(js) { S = migrate(Object.assign({}, DEF, JSON.parse(js))); if (!fonts.upload) { if (S.font === 'upload') S.font = 'anton'; if (S.frameFont === 'upload') S.frameFont = 'grotesk'; } last = js; LAY = null; fit(); syncUI(); try { localStorage.setItem('posteria.v2', js); } catch (e) {} undoBtns(); }
 function undoBtns() { $('bUndo').disabled = !hist.length; $('bRedo').disabled = !fut.length; }
 $('bUndo').onclick = () => { if (!hist.length) return; fut.push(last); restore(hist.pop()); };
 $('bRedo').onclick = () => { if (!fut.length) return; hist.push(last); restore(fut.pop()); };
@@ -784,10 +810,10 @@ document.addEventListener('keydown', e => { const tag = (e.target.tagName || '')
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? $('bRedo') : $('bUndo')).click(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'r' || e.key === 'R') randomize(); else if (e.key === 'n' || e.key === 'N') $('bSeed').click(); else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); } });
-try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v1')) S.animate = false; } catch (e) {}
+try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v2')) S.animate = false; } catch (e) {}
 
 // For tests and the console: read-only views of the state and the shader engine.
-window.__posteria = {state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; syncUI(); }, renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
+window.__posteria = {state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); syncUI(); }, renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
 /* ---------- boot ---------- */
 function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }

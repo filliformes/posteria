@@ -5,11 +5,14 @@ import * as esbuild from 'esbuild'
 import fs from 'fs'
 import path from 'path'
 import { execSync } from 'child_process'
+import { buildNatives } from './natives.mjs'
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const arg = process.argv.indexOf('--palinopsia')
 const PALROOT = path.resolve(arg > 0 ? process.argv[arg + 1] : path.join(ROOT, '..', 'palinopsia'))
 const PAL = path.join(PALROOT, 'src/renderer/src')
+// Palinopsia's native engines Posteria carries (src/natives-entry.ts).
+const NATIVE_IDS = ['gen-model', 'gen-relief', 'gen-fur', 'gen-lattice', 'gen-automata', 'gen-marble', 'gen-diffuse']
 const OUT = path.join(ROOT, 'public')
 fs.mkdirSync(OUT, { recursive: true })
 const palCommit = (() => { try { return execSync('git rev-parse --short HEAD', { cwd: PALROOT }).toString().trim() } catch (e) { return 'unknown' } })()
@@ -28,7 +31,8 @@ const tmp = path.join(ROOT, 'tools', '.extract.mjs')
 await esbuild.build({
   stdin: { contents: `import { GENERATORS, FX_SHADERS } from ${JSON.stringify(path.join(PAL, 'shaders/isf/index.ts'))};
     const pick = (s) => ({ id: s.id, name: s.name, source: s.source, curated: s.curated || null, origin: 'palinopsia' });
-    console.log(JSON.stringify({ gen: GENERATORS.filter((s) => !s.native).map(pick), fx: FX_SHADERS.filter((s) => !s.native).map(pick) }));`,
+    const NATIVE = new Set(${JSON.stringify(NATIVE_IDS)});
+    console.log(JSON.stringify({ gen: GENERATORS.filter((s) => !s.native || NATIVE.has(s.id)).map((s) => ({ ...pick(s), native: !!s.native })), fx: FX_SHADERS.filter((s) => !s.native).map(pick) }));`,
     resolveDir: PAL, loader: 'ts' },
   bundle: true, platform: 'node', format: 'esm', outfile: tmp, plugins: [raw], logLevel: 'warning'
 })
@@ -47,12 +51,29 @@ fs.writeFileSync(path.join(OUT, 'shaders.js'),
   'window.PAL_SHADERS = ' + JSON.stringify(data) + ';\n')
 
 // 3. The engine (ISF runtime + Palinopsia's phases).
-await esbuild.build({
+const isfMeta = (await esbuild.build({ metafile: true,
   entryPoints: [path.join(ROOT, 'src/isf-engine.js')], bundle: true, format: 'iife', globalName: 'PISF', minify: true,
   outfile: path.join(OUT, 'isf.js'), plugins: [tempo], logLevel: 'warning', legalComments: 'inline',
   alias: { isf: path.join(ROOT, 'node_modules/interactive-shader-format/src'), pal: PAL },
   banner: { js: '/* Posteria shader engine. interactive-shader-format (ISC, Michael Feldstein); parts adapted from Palinopsia (GPL-3.0-or-later, Filliformes). */' }
-})
+})).metafile
+
+// 3b. The native engines, from Palinopsia's TypeScript, with stand-ins (src/stubs).
+const natMeta = await buildNatives(ROOT, PAL, path.join(OUT, 'natives.js'))
+// The npm packages those bundles carry, with their licenses (licenses/npm-bundled.txt).
+{
+  const pkgs = new Map()
+  const scan = (meta) => { for (const k of Object.keys(meta.inputs)) { const m = k.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/); if (m) pkgs.set(m[1], path.join(k.slice(0, k.indexOf('node_modules/') + 13), m[1])) } }
+  scan(natMeta); scan(isfMeta)
+  let txt = 'npm packages bundled into public/isf.js and public/natives.js\n\n'
+  for (const [name, dir] of [...pkgs].sort()) {
+    const d = path.isAbsolute(dir) ? dir : path.join(ROOT, dir); const pj = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8'))
+    const lf = fs.readdirSync(d).find((f) => /^licen[cs]e/i.test(f))
+    txt += '==== ' + name + ' ' + pj.version + ' (' + (pj.license || 'see text') + ')' + (pj.author ? ', ' + (pj.author.name || pj.author) : '') + '\n' + (lf ? fs.readFileSync(path.join(d, lf), 'utf8') : '(no license file in the package; license as declared above)') + '\n\n'
+  }
+  fs.writeFileSync(path.join(ROOT, 'licenses/npm-bundled.txt'), txt)
+  console.log('bundled npm packages:', [...pkgs.keys()].join(', '))
+}
 
 // 4. Fonts (SIL OFL 1.1).
 const FONTS = { anton: 'anton-latin-400-normal.woff', archivo: 'archivo-black-latin-400-normal.woff', grotesk: 'space-grotesk-latin-700-normal.woff', serif: 'dm-serif-display-latin-400-normal.woff', mono: 'major-mono-display-latin-400-normal.woff' }
@@ -68,11 +89,14 @@ fs.copyFileSync(path.join(ROOT, 'src/app.js'), path.join(OUT, 'app.js'))
 const reg = fs.readFileSync(path.join(PALROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')
 const used = new Set(); const files = new Set()
 for (const s of [...pal.gen, ...pal.fx]) for (const m of s.source.matchAll(/third-party:\s*([^\n*]+)/g)) used.add(m[1].trim().split(' (')[0])
+// the native engines' own files, and the third-party code tagged in them
+const natFiles = Object.keys(natMeta.inputs).filter((k) => !k.includes('node_modules') && !k.startsWith('src/') && fs.existsSync(path.resolve(ROOT, k))).map((k) => path.resolve(ROOT, k)).filter((k) => k.startsWith(PAL))
+for (const f of natFiles) { files.add(path.basename(f)); for (const m of fs.readFileSync(f, 'utf8').matchAll(/third-party:\s*([^\n*]+)/g)) used.add(m[1].trim().split(' (')[0]) }
 for (const f of fs.readdirSync(path.join(PAL, 'shaders/isf'))) if (f.endsWith('.fs')) files.add(f)
 for (const f of fs.readdirSync(path.join(PAL, 'shaders/isf/fx'))) files.add(f)
 for (const f of fs.readdirSync(path.join(PAL, 'shaders/isf/lib'))) files.add(f)
 const part1 = reg.slice(reg.indexOf('## 1.'), reg.indexOf('## 2.'))
-const code = part1.split(/\n(?=### )/).filter((e) => [...used].some((u) => e.startsWith('### ' + u)))
+const code = part1.split(/\n(?=### )/).filter((e) => [...used].some((u) => e.startsWith('### ' + u)) || [...files].some((f) => e.split('\n')[0].includes(f.replace(/\.ts$/, ''))))
 const part6 = reg.slice(reg.indexOf('## 6.'), reg.indexOf('## 7.'))
 const ideas = part6.split(/\n(?=- \*\*)/).slice(1).filter((e) => [...files].some((f) => e.includes(f)))
 const notices = fs.readFileSync(path.join(ROOT, 'tools/NOTICES.head.md'), 'utf8')

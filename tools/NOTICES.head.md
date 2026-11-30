@@ -12,11 +12,16 @@ GPL-3.0-or-later), copied unchanged from commit {{COMMIT}} by `tools/build.mjs` 
 Palinopsia's: the texture bridge (`engine/isfTextureBridge.ts`), the redirectable context
 (`engine/Compositor.ts`) and the integrated phases (`engine/phases.ts`, bundled as is).
 
-Code inside those shaders that came from others, as Palinopsia's register gives it:
+Seven of Palinopsia's native engines (Model, Relief, Fur, Lattice, Automata, Marbling,
+Diffusion) are bundled from its own TypeScript into `public/natives.js`, unchanged; what
+Posteria does not have (audio input, the dome, the camera's people finder, the Sonify synth,
+model files) is replaced by small stand-ins in `src/stubs/`, Posteria's own.
+
+Code inside those shaders and engines that came from others, as Palinopsia's register gives it:
 
 {{CODE}}
 
-Ideas behind those shaders (no code taken), as Palinopsia's register gives them:
+Ideas behind those shaders and engines (no code taken), as Palinopsia's register gives them:
 
 {{IDEAS}}
 
@@ -25,6 +30,9 @@ Ideas behind those shaders (no code taken), as Palinopsia's register gives them:
 - **interactive-shader-format** 2.8.1 (https://github.com/msfeldstein/interactive-shader-format-js),
   by Michael Feldstein, ISC License. The ISF runtime, bundled into `public/isf.js`.
   Text: `licenses/ISC-interactive-shader-format.txt`.
+- **mathjs** (Apache License 2.0, Jos de Jong and contributors) with **typed-function**,
+  **tiny-emitter**, **escape-latex** and **mathjs-expression-parser**: the ISF runtime's
+  expression evaluator, bundled with it. Versions and full texts: `licenses/npm-bundled.txt`.
 - **opentype.js** 1.3.4 (https://github.com/opentypejs/opentype.js), Copyright (c) 2020
   Frederik De Bleser, MIT License. Loaded from cdnjs. Text: `licenses/MIT-opentype.js.txt`.
 

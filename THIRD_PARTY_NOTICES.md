@@ -12,7 +12,21 @@ GPL-3.0-or-later), copied unchanged from commit 8c9de70 by `tools/build.mjs` int
 Palinopsia's: the texture bridge (`engine/isfTextureBridge.ts`), the redirectable context
 (`engine/Compositor.ts`) and the integrated phases (`engine/phases.ts`, bundled as is).
 
-Code inside those shaders that came from others, as Palinopsia's register gives it:
+Seven of Palinopsia's native engines (Model, Relief, Fur, Lattice, Automata, Marbling,
+Diffusion) are bundled from its own TypeScript into `public/natives.js`, unchanged; what
+Posteria does not have (audio input, the dome, the camera's people finder, the Sonify synth,
+model files) is replaced by small stand-ins in `src/stubs/`, Posteria's own.
+
+Code inside those shaders and engines that came from others, as Palinopsia's register gives it:
+
+### Holocloth (`src/renderer/src/engine/drapeNode.ts`, `reliefShade.ts`)
+
+Two features are adapted from **Holocloth** (https://github.com/dmitrykurash/holocloth),
+Copyright (c) 2026 Dmitry Kurash, MIT License:
+- Drape's cloth: a Verlet cloth with structural, shear and bend constraints at a fixed
+  1/120 s step, with its constraint layout and weights, its grab and its fold occlusion.
+- The foil finish of Relief, Inflate and Drape: micro-flakes, and a diffraction hue that
+  follows the tilt.
 
 ### VIDVOX VHS Glitch (`src/renderer/src/shaders/isf/fx/Tracking.fs`)
 
@@ -68,10 +82,91 @@ weights) follows Morten S. Mikkelsen's reference implementation, hextile-demo
 Hex-Tiling", *Journal of Computer Graphics Techniques* 11(2), 2022. Copyright (c) 2022
 mmikk (Morten S. Mikkelsen), MIT License.
 
-Ideas behind those shaders (no code taken), as Palinopsia's register gives them:
+Ideas behind those shaders and engines (no code taken), as Palinopsia's register gives them:
 
+- **Diffusion curves** : Alexandrina Orzan, Adrien Bousseau, Holger Winnemöller, Pascal
+  Barla, Joëlle Thollot and David Salesin, "Diffusion Curves: A Vector Representation for
+  Smooth-Shaded Images", ACM Transactions on Graphics 27(3), article 92 (SIGGRAPH 2008),
+  https://doi.org/10.1145/1360612.1360691. A curve that parts the plane with a color on
+  each side, the image between the curves filled in smoothly from those colors. The method
+  behind the Diffusion source (`engine/DiffusionSource.ts`), written for Palinopsia from the
+  published method; no code taken. Its multigrid relaxation follows the multi-scale
+  relaxation of Palinopsia's own Inflate node (`inflateNode.ts`).
+- **Cellular automata** : the cellular model John von Neumann built at Stanislaw Ulam's
+  suggestion (J. von Neumann, *Theory of Self-Reproducing Automata*, edited and completed
+  by Arthur W. Burks, University of Illinois Press, 1966); John Conway's Game of Life, as
+  published by Martin Gardner, "Mathematical Games", *Scientific American* 223(4),
+  120–123 (October 1970), https://doi.org/10.1038/scientificamerican1070-120; Stephen
+  Wolfram's elementary automata, "Statistical mechanics of cellular automata", *Reviews of
+  Modern Physics* 55(3), 601–644 (1983), https://doi.org/10.1103/RevModPhys.55.601, and
+  *A New Kind of Science* (Wolfram Media, 2002); and the cave-generation rule (cells
+  alive at random, then smoothed : a dead cell is born with enough live neighbours, a live
+  one survives with enough) as studied by Lawrence Johnson, Georgios N. Yannakakis and
+  Julian Togelius, "Cellular automata for real-time generation of infinite cave levels",
+  *Proceedings of the 2010 Workshop on Procedural Content Generation in Games*, ACM, 1–4,
+  https://doi.org/10.1145/1814256.1814266. Behind the Automata source's glyph bodies
+  (`engine/automataGlyph.ts`), written for Palinopsia from these published methods; no
+  code taken. The idea of a page of mirrored automaton glyphs grown with circuit traces
+  came from a generative tool by a living artist, seen in phone photos of its screen : idea
+  only, no code, asset or name taken, and nothing in the app is named after it or its author.
+- **Fast third-order texture filtering** : Christian Sigg and Markus Hadwiger, "Fast
+  Third-Order Texture Filtering", *GPU Gems 2*, chapter 20 (Addison-Wesley, 2005). The
+  cubic B-spline read from four bilinear lookups, which rounds and smooths the Automata
+  glyphs' cells at any size (`engine/AutomataSource.ts`); written from the published
+  method, no code taken.
+- **Paper Shaders** (https://github.com/paper-design/shaders, https://shaders.paper.design,
+  Apache License 2.0), its `liquid-metal` shader: red, green and blue reading one set of
+  moving bands a little apart, so their edges split into color. Used in the flowing metal
+  of `reliefShade.ts`; Palinopsia's bands are its own, driven by the real surface's
+  reflection.
+- **Oil appearance code**: the Bonn Agreement Oil Appearance Code (BAOAC), in the *Bonn
+  Agreement Aerial Operations Handbook* (Bonn Agreement, https://www.bonnagreement.org),
+  the scale aerial surveys use to read an oil slick's thickness from its look : a silvery
+  sheen, then the rainbow, a metallic film, the oil's true color in patches, then
+  continuous. The Slick effect, the Model's crude coat (`engine/ModelSource.ts`) and the
+  Terrain's oil on the water (`engine/TerrainSource.ts`) draw their oil in that order, from
+  the thin edge in; idea only.
 - **Blackbody colour fit**: Tanner Helland's published approximation of a blackbody's
   colour by temperature (`organic.glsl`).
+- **The Model source** (`engine/ModelSource.ts`, `modelMesh.ts`, `modelParse.ts`,
+  `workers/modelWorker.ts`). Its readers and meshes are Palinopsia's own code, written
+  from these published formats and methods; no library and no code was taken:
+  - **glTF 2.0 specification**: The Khronos Group, *glTF 2.0 Specification*
+    (https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), also published as
+    ISO/IEC 12113:2022. The GLB container, accessors (sparse and normalized included),
+    node transforms and the base color of the metallic-roughness material.
+  - **OBJ and MTL formats**: the text formats Wavefront Technologies introduced for its
+    Advanced Visualizer, as publicly documented (for example
+    https://paulbourke.net/dataformats/obj/ and https://paulbourke.net/dataformats/mtl/).
+  - **STL format**: the stereolithography format of 3D Systems (1987), in its binary and
+    text forms, as publicly documented.
+  - **PLY format**: Greg Turk's polygon file format (Stanford University, 1994), as
+    documented at https://paulbourke.net/dataformats/ply/.
+  - **LAS format**: ASPRS (the American Society for Photogrammetry and Remote Sensing),
+    *LAS Specification*, versions 1.0 to 1.4, published by ASPRS (https://www.asprs.org).
+    The header's scale, offset and point counts, the point records' coordinates,
+    intensity and RGB; read by Palinopsia's own code (`engine/lasParse.ts`). LAZ through
+    laz-perf (part 2).
+  - **XYZ and PTS point clouds**: the plain-text point lists scanners and photogrammetry
+    export (x y z per line, with colors or an intensity; PTS with a leading count), a
+    common practice without an owner or a specification; read by Palinopsia's own code.
+  - **The Lit Sphere**: P.-P. J. Sloan, W. Martin, A. Gooch and B. Gooch, "The Lit Sphere:
+    A Model for Capturing NPR Shading from Art", *Proceedings of Graphics Interface 2001*.
+    The matcap material (a picture of a lit ball read by the surface's normal, the skin
+    layer usable as one). The five built-in lit spheres are drawn in code.
+  - **Platonic solid coordinates**: public geometry (the regular solids' vertices from
+    the golden ratio), and the (2, 3) torus knot's public parametrization.
+  - **The built-in shape list**: the classic set offered by the shape generators of
+    patching environments (Cycling '74's jit.gl.gridshape in Max among them): sphere,
+    torus, cylinder, open cylinder, cube, open cube, plane, circle, cone, capsule. The
+    names in the app are plain shape names.
+  - **Exploding objects**: moving each triangle of a mesh out along its own face normal in
+    a shader, a long-standing real-time graphics technique, shown for example in Joey de
+    Vries' *LearnOpenGL*, chapter "Geometry Shader", section "Exploding objects"
+    (https://learnopengl.com/Advanced-OpenGL/Geometry-Shader). Behind the Model's
+    shatter (fragments and dust); Palinopsia's is its own, in the vertex shader (the
+    triangles read back from data textures), with its scatter, spin, gravity, drift,
+    crumble and dust. Idea only, no code taken.
 - **Fairlight CVI** (Computer Video Instrument, Fairlight Instruments, Sydney, 1984;
   a commercial hardware product, its software never published). Its user, service and
   update manuals (Rev 3 to Rev 7, 1984-1987, and the Video Entertainer manual of 1988)
@@ -135,6 +230,9 @@ Ideas behind those shaders (no code taken), as Palinopsia's register gives them:
 - **interactive-shader-format** 2.8.1 (https://github.com/msfeldstein/interactive-shader-format-js),
   by Michael Feldstein, ISC License. The ISF runtime, bundled into `public/isf.js`.
   Text: `licenses/ISC-interactive-shader-format.txt`.
+- **mathjs** (Apache License 2.0, Jos de Jong and contributors) with **typed-function**,
+  **tiny-emitter**, **escape-latex** and **mathjs-expression-parser**: the ISF runtime's
+  expression evaluator, bundled with it. Versions and full texts: `licenses/npm-bundled.txt`.
 - **opentype.js** 1.3.4 (https://github.com/opentypejs/opentype.js), Copyright (c) 2020
   Frederik De Bleser, MIT License. Loaded from cdnjs. Text: `licenses/MIT-opentype.js.txt`.
 

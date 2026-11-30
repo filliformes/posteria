@@ -95,6 +95,8 @@ export function createEngine() {
   const canvas = document.createElement('canvas')
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, alpha: true, antialias: false })
   if (!gl) return null
+  // The extensions Palinopsia's engines expect (float render targets, linear float reads, float blending).
+  ;['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'OES_texture_half_float_linear', 'EXT_float_blend', 'KHR_parallel_shader_compile'].forEach((x) => gl.getExtension(x))
   let blank = null
   const blankFor = () => {
     if (blank) return blank
@@ -181,8 +183,36 @@ export function createEngine() {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
     setParams(u.tex); u.h = handle(u.tex, img.width, img.height); return u.h
   }
+  // Palinopsia's native engines (public/natives.js, global PNAT): one per key, made at a fixed
+  // working size and kept across preview and export, so what grows or is drawn in it stays.
+  const natives = new Map()
+  function native(key, id, values, time, w, h, side) {
+    const N = window.PNAT; if (!N) return null
+    let n = natives.get(key)
+    if (n && (n.id !== id || n.w !== w || n.h !== h)) { try { n.src.dispose() } catch (e) {} natives.delete(key); n = null }
+    if (!n) {
+      try { const made = N.collectEngines(() => N.make(id, gl, w, h)); n = { id, w, h, src: made.value, engines: made.engines } }
+      catch (e) { errors.set(key, String(e.message || e)); return null }
+      natives.set(key, n); errors.delete(key)
+    }
+    const t = target(key + '#out', w, h)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    if (n.engines.length && !N.enginesReady(n.engines)) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return handle(t.tex, w, h) }
+    try {
+      n.src.update(values)
+      if (n.src.feed) n.src.feed(audio.texture, side ? side.texture : null)
+      n.src.render(t.fbo, time)
+    } catch (e) { errors.set(key, String(e.message || e)) }
+    // Leave the context as the ISF runtime expects it.
+    gl.bindVertexArray(null); gl.useProgram(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    ;[gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST].forEach((c) => gl.disable(c))
+    gl.depthMask(true); gl.colorMask(true, true, true, true); gl.activeTexture(gl.TEXTURE0)
+    return handle(t.tex, w, h)
+  }
+  const nativeOf = (key) => natives.get(key)?.src || null
+  function dropNative(key) { const n = natives.get(key); if (n) { try { n.src.dispose() } catch (e) {} natives.delete(key) } }
   function drop(prefix) { for (const [k, r] of renderers) if (k.startsWith(prefix)) { try { r.cleanup() } catch (e) {} renderers.delete(k) } }
-  return { gl, canvas, step, chain, present, upload, drop, errors, handle }
+  return { gl, canvas, step, chain, present, upload, drop, errors, handle, native, nativeOf, dropNative }
 }
 
 export function parseHeader(src) {

@@ -16,6 +16,9 @@ browser.
   chain of effects and colours.
 - **Background:** any source, shown on the whole sheet, in a centre band, or only where a
   fill uses it; its own chain of effects.
+- **Palinopsia's engines:** Model, Relief, Fur, Lattice, Automata, Marbling and Diffusion
+  are among the sources. Marbling, Relief, Fur and Diffusion take the pointer: click or drag
+  on the poster to draw in them.
 - **Picture fills:** letters, blank cells and shapes can show the background or the middle.
 - **Randomize** (R), **New layout** (N), undo and redo, settings saved to a file.
 
@@ -30,7 +33,8 @@ npm run build
 ```
 
 The build copies Palinopsia's ISF sources and effects (with their shared GLSL and their
-curated random ranges) into `public/shaders.js`, bundles the shader engine into
+curated random ranges) into `public/shaders.js`, bundles seven of its native engines from
+its TypeScript into `public/natives.js` (with the stand-ins in `src/stubs/`), bundles the shader engine into
 `public/isf.js`, and rewrites `THIRD_PARTY_NOTICES.md` from Palinopsia's register.
 
 ## License

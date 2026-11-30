@@ -290,7 +290,7 @@ const SH = {};
 const head = s => { if (!s.head) s.head = PISF.parseHeader(s.source); return s.head; };
 [...DATA.own, ...DATA.gen, ...DATA.fx, ...(DATA.tone ? [DATA.tone] : [])].forEach(s => SH[s.id] = s);
 const GEN_IDS = [...DATA.own, ...DATA.gen].map(s => s.id), FX_IDS = DATA.fx.map(s => s.id);
-const genGroup = s => s.origin === 'posteria' ? 'Posteria' : 'Palinopsia: ' + ((head(s).CATEGORIES || [])[1] || 'Generators');
+const genGroup = s => s.origin === 'posteria' ? 'Posteria' : s.native ? 'Palinopsia: engines' : 'Palinopsia: ' + ((head(s).CATEGORIES || [])[1] || 'Generators');
 const fxGroup = s => 'Palinopsia: ' + ((head(s).CATEGORIES || []).find(c => c !== 'FX' && c !== 'Effect') || 'Effects');
 const knobs = id => (head(SH[id]).INPUTS || []).filter(i => i.TYPE !== 'image');
 function defaults(id) { const o = {}; for (const i of knobs(id)) o[i.NAME] = i.DEFAULT !== undefined ? i.DEFAULT : i.TYPE === 'color' ? [1, 1, 1, 1] : i.TYPE === 'bool' || i.TYPE === 'event' ? false : i.TYPE === 'point2D' ? [.5, .5] : i.TYPE === 'long' ? (i.VALUES || [0])[0] : i.MIN !== undefined ? i.MIN : 0; return o; }
@@ -299,7 +299,7 @@ function dice(id, r) {
   r = r || Math.random; const cur = SH[id].curated || {}; const o = {};
   for (const i of knobs(id)) {
     if (i.TYPE === 'float') { const [a, b] = cur[i.NAME] || [i.MIN, i.MAX]; if (a === undefined || b === undefined) continue; o[i.NAME] = +(a + (b - a) * r()).toFixed(4); }
-    else if (i.TYPE === 'long' && i.VALUES && cur[i.NAME]) { const [a, b] = cur[i.NAME]; const ok = i.VALUES.filter(v => v >= a && v <= b); if (ok.length) o[i.NAME] = pick(r, ok); }
+    else if (i.TYPE === 'long' && i.VALUES && cur[i.NAME]) { const [a, b] = cur[i.NAME]; const ok = i.VALUES.filter(v => v >= a && v <= b && !((HIDE[id] && HIDE[id][i.NAME]) || []).includes(v)); if (ok.length) o[i.NAME] = pick(r, ok); }
     else if (i.TYPE === 'bool' && cur[i.NAME]) o[i.NAME] = r() < .5;
   }
   return o;
@@ -337,21 +337,32 @@ function imageHandle(w, h) {
 const shTime = () => S.animate ? (performance.now() - t0) / 1000 * S.shSpeed : S.still * S.loop * S.shSpeed;
 let exporting = false, VTIME = null;
 const usesPic = p => S.fillLetters === p || S.fillShapes === p || (S.fillCells === p && LAY && LAY.cells.some(c => c.fill === 'shader' || (c.fill === 'mixed')));
+// A source as the first step of a chain: an ISF shader, or one of Palinopsia's native engines
+// (drawn at a fixed working size, so its state survives export), whose output feeds the effects.
+function sourceInput(slot, id, w, h, time, A) {
+  const v = uniforms(slot + ':src', id, vals(S[slot + 'Vals'], id));
+  if (!SH[id].native) return {steps: [{key: slot + ':src', source: SH[id].source, values: v, images: srcImages(w, h)}], input: null};
+  const nv = {}; for (const n in v) nv[n] = typeof v[n] === 'boolean' ? (v[n] ? 1 : 0) : v[n];
+  const s = Math.min(1, 1200 / Math.max(A.w, A.h)); const nw = Math.max(16, Math.round(A.w * s)), nh = Math.max(16, Math.round(A.h * s));
+  return {steps: [], input: ENGINE.native(slot + ':src', id, nv, time, nw, nh, IMG.has ? imageHandle(nw, nh) : null)};
+}
 function renderPictures(k, W, H) {
   const out = {bg: null, mid: null}; if (!ENGINE) return out;
   const cap = exporting ? 2400 : 1000; const time = VTIME !== null ? VTIME * S.shSpeed : shTime();
   if (S.bgSrc !== 'none' && SH[S.bgSrc] && (S.bgArea !== 'off' || usesPic('bg'))) {
     const s = Math.min(1, cap / Math.max(W * k, H * k)); const w = Math.max(8, Math.round(W * k * s)), h = Math.max(8, Math.round(H * k * s));
-    const steps = [{key: 'bg:src', source: SH[S.bgSrc].source, values: uniforms('bg:src', S.bgSrc, vals(S.bgVals, S.bgSrc)), images: srcImages(w, h)}, ...fxSteps('bg'), ...toneStep('bg')];
-    const r = ENGINE.chain(steps, time, w, h); if (r) { const [c, x] = layer('bgPic', w, h); x.drawImage(ENGINE.present(r), 0, 0); out.bg = {c, x: 0, y: 0, w: W, h: H}; }
+    const src = sourceInput('bg', S.bgSrc, w, h, time, {w: W, h: H});
+    const r = ENGINE.chain([...src.steps, ...fxSteps('bg'), ...toneStep('bg')], time, w, h, src.input); if (r) { const [c, x] = layer('bgPic', w, h); x.drawImage(ENGINE.present(r), 0, 0, w, h); out.bg = {c, x: 0, y: 0, w: W, h: H}; }
   }
   if (S.midPic !== 'none' && LAY && LAY.img) {
     const A = LAY.img.A, aw = A.x1 - A.x0, ah = A.y1 - A.y0; const s = Math.min(1, cap / Math.max(aw * k, ah * k)); const w = Math.max(8, Math.round(aw * k * s)), h = Math.max(8, Math.round(ah * k * s));
     let r = null;
     if (S.midPic === 'image' && IMG.has) r = ENGINE.chain([...fxSteps('mid'), ...toneStep('mid')], time, w, h, imageHandle(w, h));
-    else if (S.midPic === 'source' && SH[S.midSrc]) r = ENGINE.chain([{key: 'mid:src', source: SH[S.midSrc].source, values: uniforms('mid:src', S.midSrc, vals(S.midVals, S.midSrc)), images: srcImages(w, h)}, ...fxSteps('mid'), ...toneStep('mid')], time, w, h);
-    if (r) { const [c, x] = layer('midPic', w, h); x.drawImage(ENGINE.present(r), 0, 0); out.mid = {c, x: A.x0, y: A.y0, w: aw, h: ah}; }
+    else if (S.midPic === 'source' && SH[S.midSrc]) { const src = sourceInput('mid', S.midSrc, w, h, time, {w: aw, h: ah}); r = ENGINE.chain([...src.steps, ...fxSteps('mid'), ...toneStep('mid')], time, w, h, src.input); }
+    if (r) { const [c, x] = layer('midPic', w, h); x.drawImage(ENGINE.present(r), 0, 0, w, h); out.mid = {c, x: A.x0, y: A.y0, w: aw, h: ah}; }
   }
+  if (!(S.bgSrc !== 'none' && SH[S.bgSrc] && SH[S.bgSrc].native)) ENGINE.dropNative('bg:src');
+  if (!(S.midPic === 'source' && SH[S.midSrc] && SH[S.midSrc].native)) ENGINE.dropNative('mid:src');
   pulses.clear(); reportErrors(); return out;
 }
 // Sources that read a picture (Scan's material, Lowercase's sidechain) get the loaded image.
@@ -449,6 +460,23 @@ function fit() { const st = $('stage'); const [W, H] = dims(); const bw = st.cli
   view.style.width = cw + 'px'; view.style.height = chh + 'px'; const dpr = Math.min(2, window.devicePixelRatio || 1); K = Math.min(cw * dpr / W, 1600 / Math.max(W, H)); view.width = Math.round(W * K); view.height = Math.round(H * K);
   $('badge').textContent = (FMT[S.format].w ? FMT[S.format].g + ' ' + FMT[S.format].l + ', ' : '') + W + ' × ' + H + ' px'; dirty = true; }
 const ro = new ResizeObserver(fit); ro.observe($('stage'));
+// The pointer on the poster draws in a native engine that takes it (Marbling's drops, Relief's
+// strokes, Fur's brushing, Diffusion's curves): the middle where it shows, else the background.
+function pointerTarget(e) {
+  if (!LAY) return null; const r = view.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * LAY.W, y = (e.clientY - r.top) / r.height * LAY.H;
+  const mid = S.midPic === 'source' && SH[S.midSrc] && SH[S.midSrc].native && ENGINE && ENGINE.nativeOf('mid:src');
+  if (mid && mid.pointer && LAY.img) { const A = LAY.img.A; if (x >= A.x0 && x <= A.x1 && y >= A.y0 && y <= A.y1) return {src: mid, u: (x - A.x0) / (A.x1 - A.x0), v: 1 - (y - A.y0) / (A.y1 - A.y0)}; }
+  const bg = S.bgSrc !== 'none' && SH[S.bgSrc] && SH[S.bgSrc].native && ENGINE && ENGINE.nativeOf('bg:src');
+  if (bg && bg.pointer) return {src: bg, u: x / LAY.W, v: 1 - y / LAY.H};
+  return null;
+}
+let drawing = null;
+const sendPtr = (t, phase, e) => { try { t.src.pointer({phase, pid: 0, u: clamp(t.u, 0, 1), v: clamp(t.v, 0, 1), shift: e.shiftKey, alt: e.altKey}); } catch (err) {} dirty = true; };
+view.addEventListener('pointerdown', e => { const t = pointerTarget(e); if (!t) return; e.preventDefault(); drawing = t.src; try { view.setPointerCapture(e.pointerId); } catch (err) {} sendPtr(t, 'down', e); });
+view.addEventListener('pointermove', e => { if (!drawing) { view.style.cursor = pointerTarget(e) ? 'crosshair' : ''; return; } const t = pointerTarget(e); if (t && t.src === drawing) sendPtr(t, 'move', e); });
+const ptrEnd = phase => e => { if (!drawing) return; const t = pointerTarget(e) || {src: drawing, u: 0, v: 0}; t.src = drawing; sendPtr(t, phase, e); drawing = null; };
+view.addEventListener('pointerup', ptrEnd('up')); view.addEventListener('pointercancel', ptrEnd('cancel'));
+view.style.touchAction = 'none';
 let t0 = performance.now(), paused = false, recording = null;
 function phaseAt(sec) { return TAU * S.cycles * ((sec / S.loop) % 1); }
 function frame(now) {
@@ -607,12 +635,14 @@ function shaderSelect(id, list, groupOf, extra) {
   Object.keys(groups).forEach(g => { const og = el('optgroup', {label: g}); groups[g].sort((a, b) => SH[a].name.localeCompare(SH[b].name)).forEach(i => og.appendChild(el('option', {value: i}, SH[i].name))); s.appendChild(og); });
   return s;
 }
+// Choices Posteria cannot serve: the Model's own file (no model files are loaded here).
+const HIDE = {'gen-model': {shape: [15]}};
 function paramRows(box, slotKey, id, get, put) {
   for (const i of knobs(id)) {
     const lab = (i.LABEL || i.NAME).replace(/([a-z])([A-Z])/g, '$1 $2'); const cid = 'p_' + slotKey + '_' + i.NAME; const row = el('div', {class: 'row'}); const v = get(i.NAME);
     if (i.TYPE === 'float') { row.appendChild(el('label', {for: cid}, lab)); const r = el('input', {type: 'range', id: cid, min: i.MIN, max: i.MAX, step: (i.MAX - i.MIN) / 500}); r.value = v; const o = el('span', {class: 'val'}, (+v).toFixed(2));
       r.oninput = () => { put(i.NAME, +r.value); o.textContent = (+r.value).toFixed(2); }; r.onchange = commit; r.ondblclick = () => { r.value = i.DEFAULT; r.oninput(); commit(); }; row.append(r, o); }
-    else if (i.TYPE === 'long') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const sl = el('select', {id: cid}); (i.VALUES || []).forEach((x, n) => sl.appendChild(el('option', {value: x}, (i.LABELS || [])[n] || String(x)))); sl.value = v; sl.onchange = () => { put(i.NAME, +sl.value); commit(); }; row.appendChild(sl); }
+    else if (i.TYPE === 'long') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const sl = el('select', {id: cid}); (i.VALUES || []).forEach((x, n) => { if ((HIDE[id] && HIDE[id][i.NAME] || []).includes(x)) return; sl.appendChild(el('option', {value: x}, (i.LABELS || [])[n] || String(x))); }); sl.value = v; sl.onchange = () => { put(i.NAME, +sl.value); commit(); }; row.appendChild(sl); }
     else if (i.TYPE === 'bool') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const w = el('div', {class: 'checks'}); const l = el('label'); const cb = el('input', {type: 'checkbox', id: cid}); cb.checked = !!v; cb.onchange = () => { put(i.NAME, cb.checked); commit(); }; l.append(cb, document.createTextNode('On')); w.appendChild(l); row.appendChild(w); }
     else if (i.TYPE === 'color') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const ci = el('input', {type: 'color', id: cid}); const a = Array.isArray(v) ? v : [1, 1, 1, 1]; ci.value = '#' + a.slice(0, 3).map(x => Math.round(clamp(x, 0, 1) * 255).toString(16).padStart(2, '0')).join(''); ci.oninput = () => put(i.NAME, [...hex3(ci.value), a[3] ?? 1]); ci.onchange = commit; row.appendChild(ci); }
     else if (i.TYPE === 'point2D') { row.className = 'row wide'; row.appendChild(el('label', null, lab)); const w = el('div', {class: 'two'}); const p = Array.isArray(v) ? v.slice() : [.5, .5]; const mn = i.MIN || [0, 0], mx = i.MAX || [1, 1];
@@ -628,6 +658,8 @@ function srcPicker(slot) {
   const s = shaderSelect('c_' + key, GEN_IDS, genGroup, slot === 'bg' ? [['none', 'None']] : null); s.value = S[key]; s.onchange = () => { set(key, s.value); commit(); syncUI(); }; r1.appendChild(s); box.appendChild(r1);
   if (!SH[S[key]]) return box;
   const desc = (head(SH[S[key]]).DESCRIPTION || '').split(/\.\s/)[0]; if (desc) { const d0 = desc.replace(/^[^:]+:\s*/, ''); box.appendChild(el('p', {class: 'note'}, d0.charAt(0).toUpperCase() + d0.slice(1) + (/[.!?]$/.test(d0) ? '' : '.'))); }
+  if (SH[S[key]].native) { const n = ENGINE && ENGINE.nativeOf(slot + ':src'); const hint = n && n.pointerHint ? n.pointerHint() : '';
+    box.appendChild(el('p', {class: 'note'}, hint ? 'On the poster: ' + hint : 'One of Palinopsia\'s engines. ' + (['gen-marble','gen-relief','gen-fur','gen-diffuse'].includes(S[key]) ? 'Click or drag on the poster to draw in it.' : 'It runs by itself.'))); }
   const acts = el('div', {class: 'two'}); const d = el('button', null, 'Dice its settings'), z = el('button', null, 'Its defaults');
   d.onclick = () => { S[store] = Object.assign({}, S[store], {[S[key]]: dice(S[key])}); commit(); syncUI(); }; z.onclick = () => { const o = Object.assign({}, S[store]); delete o[S[key]]; S[store] = o; commit(); syncUI(); };
   acts.append(d, z); box.appendChild(acts);

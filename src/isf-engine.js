@@ -16,6 +16,7 @@ import { tickPhases } from 'pal/engine/phases.ts'
 const TEX = '__posteriaTexture'
 const handle = (texture, width, height) => ({ [TEX]: true, texture, width, height })
 
+const quarantine = new WeakMap() // one VAO per context, where deletions can't reset the default VAO's attribute 0
 function patchRuntime(blankFor) {
   const proto = ISFRenderer.prototype
   if (proto.__posteria) return
@@ -34,7 +35,7 @@ function patchRuntime(blankFor) {
   const origCleanup = proto.cleanup
   proto.cleanup = function () {
     const gl = this.gl; let vao = null
-    if (gl && gl.createVertexArray) { vao = this.__vao || (this.__vao = gl.createVertexArray()); gl.bindVertexArray(vao) }
+    if (gl && gl.createVertexArray) { vao = quarantine.get(gl); if (!vao) { vao = gl.createVertexArray(); quarantine.set(gl, vao) } gl.bindVertexArray(vao) }
     try {
       origCleanup.call(this)
       this.program?.cleanup?.(); this.program = undefined
@@ -91,6 +92,13 @@ function redirectable(gl) {
   return { gl: proxy, state }
 }
 
+// The runtime throws compile errors as Error(object): reach the text inside.
+function errText(e) {
+  if (!e) return ''; const m = e.message !== undefined ? e.message : e
+  if (typeof m === 'string' && m !== '[object Object]') return m
+  try { return typeof m === 'object' ? (m.message || JSON.stringify(m)) : String(m) } catch (x) { return String(m) }
+}
+
 export function createEngine() {
   const canvas = document.createElement('canvas')
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, alpha: true, antialias: false })
@@ -132,6 +140,9 @@ export function createEngine() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     t = { tex, fbo, w, h }; targets.set(key, t); return t
   }
+  // The runtime's textures set UNPACK_FLIP_Y and leave it on; the native engines upload data that must not flip.
+  const unflip = () => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4) }
+  const used = new Set() // keys drawn since the last sweep
   function renderer(key, source) {
     let r = renderers.get(key)
     if (r && r.__src === source) return r.valid ? r : null
@@ -139,8 +150,8 @@ export function createEngine() {
     r = new ISFRenderer(R.gl)
     try { r.loadSource(source) } catch (e) { r.valid = false; r.error = e }
     r.__src = source; renderers.set(key, r)
-    if (!r.valid) { errors.set(key, String(r.error && (r.error.message || r.error) || 'compile error')); return null }
-    errors.delete(key); return r
+    if (!r.valid) { errors.set(key, errText(r.error) || 'compile error'); return null }
+    return r
   }
   // One step: a shader drawn into the target `key`, reading `input` (a handle) as inputImage.
   function step(key, source, values, time, w, h, input, images) {
@@ -150,12 +161,13 @@ export function createEngine() {
     if (r.uniforms.audioTex) r.setValue('audioTex', audio)
     if (images) for (const n in images) if (r.uniforms[n]) r.setValue(n, images[n])
     r.__timeSec = time
-    const t = target(key + '#out', w, h)
+    const t = target(key + '#out', w, h); used.add(key)
     R.state.redirect = t.fbo; gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
-    try { r.draw({ width: w, height: h }) } catch (e) { errors.set(key, String(e.message || e)) }
-    R.state.redirect = null; gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    return handle(t.tex, w, h)
+    let ok = true
+    try { r.draw({ width: w, height: h }); errors.delete(key) } catch (e) { errors.set(key, errText(e)); ok = false }
+    R.state.redirect = null; gl.bindFramebuffer(gl.FRAMEBUFFER, null); unflip()
+    return ok ? handle(t.tex, w, h) : null
   }
   // A chain: [{key, source, values, images}] ; the first may be a source or null when `input` is given.
   function chain(steps, time, w, h, input) {
@@ -163,19 +175,23 @@ export function createEngine() {
     for (const s of steps) { const out = step(s.key, s.source, s.values, time, w, h, cur, s.images); if (out) cur = out }
     return cur
   }
-  // Copy a handle's texture to the canvas, for drawImage.
+  // Copy a handle's texture (any texture: a target, an upload) to the canvas, for drawImage.
+  // The canvas only grows, so two sizes in one frame don't reallocate it; the picture sits at
+  // its bottom-left in GL terms, which is (0, canvas.height - h) for drawImage.
+  let readFbo = null
   function present(h) {
-    if (canvas.width !== h.width || canvas.height !== h.height) { canvas.width = h.width; canvas.height = h.height }
-    const t = [...targets.values()].find((x) => x.tex === h.texture)
-    if (t) {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
-      gl.blitFramebuffer(0, 0, h.width, h.height, 0, 0, h.width, h.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
-    }
-    return canvas
+    if (canvas.width < h.width || canvas.height < h.height) { canvas.width = Math.max(canvas.width, h.width); canvas.height = Math.max(canvas.height, h.height) }
+    if (!readFbo) readFbo = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFbo)
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, h.texture, 0)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+    gl.blitFramebuffer(0, 0, h.width, h.height, 0, 0, h.width, h.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+    return { canvas, sx: 0, sy: canvas.height - h.height, w: h.width, h: h.height }
   }
   // A picture (canvas / bitmap) as a texture, uploaded flipped into GL orientation.
   const uploads = new Map()
+  function freeUpload(key) { const u = uploads.get(key); if (u) { gl.deleteTexture(u.tex); uploads.delete(key) } }
   function upload(key, img) {
     let u = uploads.get(key)
     if (!u) { u = { tex: gl.createTexture() }; uploads.set(key, u) }
@@ -195,25 +211,32 @@ export function createEngine() {
       catch (e) { errors.set(key, String(e.message || e)); return null }
       natives.set(key, n); errors.delete(key)
     }
-    const t = target(key + '#out', w, h)
+    const t = target(key + '#out', w, h); used.add(key)
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
     if (n.engines.length && !N.enginesReady(n.engines)) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); return handle(t.tex, w, h) }
+    unflip(); let ok = true
     try {
       n.src.update(values)
       if (n.src.handOps) n.src.handOps(ops) // the hand-made log: a new engine replays it whole
       if (n.src.feed) n.src.feed(audio.texture, side ? side.texture : null)
-      n.src.render(t.fbo, time)
-    } catch (e) { errors.set(key, String(e.message || e)) }
+      n.src.render(t.fbo, time); errors.delete(key)
+    } catch (e) { errors.set(key, errText(e)); ok = false }
     // Leave the context as the ISF runtime expects it.
     gl.bindVertexArray(null); gl.useProgram(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     ;[gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST].forEach((c) => gl.disable(c))
-    gl.depthMask(true); gl.colorMask(true, true, true, true); gl.activeTexture(gl.TEXTURE0)
-    return handle(t.tex, w, h)
+    gl.depthMask(true); gl.colorMask(true, true, true, true); gl.activeTexture(gl.TEXTURE0); unflip()
+    return ok ? handle(t.tex, w, h) : null
   }
   const nativeOf = (key) => natives.get(key)?.src || null
-  function dropNative(key) { const n = natives.get(key); if (n) { try { n.src.dispose() } catch (e) {} natives.delete(key) } }
-  function drop(prefix) { for (const [k, r] of renderers) if (k.startsWith(prefix)) { try { r.cleanup() } catch (e) {} renderers.delete(k) } }
-  return { gl, canvas, step, chain, present, upload, drop, errors, handle, native, nativeOf, dropNative }
+  function freeTarget(key) { const t = targets.get(key + '#out'); if (t) { gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); targets.delete(key + '#out') } }
+  function dropNative(key) { const n = natives.get(key); if (n) { try { n.src.dispose() } catch (e) {} natives.delete(key) } freeTarget(key) }
+  // Free every renderer, engine and target not drawn since the last sweep (a removed effect, a hidden picture).
+  function sweep() {
+    for (const [k, r] of renderers) if (!used.has(k)) { try { r.cleanup() } catch (e) {} renderers.delete(k); freeTarget(k); errors.delete(k) }
+    for (const k of [...natives.keys()]) if (!used.has(k)) dropNative(k)
+    used.clear()
+  }
+  return { gl, canvas, step, chain, present, upload, freeUpload, sweep, errors, handle, native, nativeOf, dropNative }
 }
 
 export function parseHeader(src) {

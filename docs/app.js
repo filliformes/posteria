@@ -209,6 +209,7 @@ function drawFrame(ctx, F, W, H) {
 
 /* ---------- layouts ---------- */
 function cutQuads(r, Z, n, style, target = 2.2) {
+  if (!(Z.x1 - Z.x0 > 1)) Z = Object.assign({}, Z, {x1: Z.x0 + 1}); if (!(Z.y1 - Z.y0 > 1)) Z = Object.assign({}, Z, {y1: Z.y0 + 1});
   const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0; const zq = [[Z.x0, Z.y0], [Z.x1, Z.y0], [Z.x1, Z.y1], [Z.x0, Z.y1]];
   let quads = [];
     if (style === 'shards') {
@@ -222,10 +223,10 @@ function cutQuads(r, Z, n, style, target = 2.2) {
         quads.splice(bi, 1, A, Bq);
       }
     } else {
-      const rows = Math.max(1, Math.round(Math.sqrt(n * zh / zw))); const rh = Array.from({length: rows}, () => .6 + r()); const rs = rh.reduce((a, b) => a + b);
+      const rows = clamp(Math.round(Math.sqrt(n * Math.max(zh, 1) / Math.max(zw, 1))) || 1, 1, n); const rh = Array.from({length: rows}, () => .6 + r()); const rs = rh.reduce((a, b) => a + b);
       let y = Z.y0, left = n;
       for (let i = 0; i < rows; i++) {
-        const c = i === rows - 1 ? left : Math.max(1, Math.round(left / (rows - i) + (r() - .5) * 1.5)); left -= c;
+        const c = i === rows - 1 ? left : clamp(Math.round(left / (rows - i) + (r() - .5) * 1.5), 1, left - (rows - i - 1)); left -= c;
         const h = rh[i] / rs * zh; const cw = Array.from({length: c}, () => .5 + r() * 1.3); const cs = cw.reduce((a, b) => a + b); let x = Z.x0;
         for (let k = 0; k < c; k++) { const w = cw[k] / cs * zw; quads.push([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]); x += w; }
         y += h;
@@ -236,7 +237,7 @@ function cutQuads(r, Z, n, style, target = 2.2) {
 let LAY = null;
 function layout(W, H) {
   const r = rng(S.seed); const F = frameGeom(W, H); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0; const mn = Math.min(W, H);
-  const gap = S.gap * mn * .012; const cells = []; const colr = () => S.colorMode === 'ink' ? S.ink : S.colorMode === 'two' ? (r() < .25 ? 'a1' : 'ink') : pick(r, ['ink', 'ink', 'a1', 'a2']);
+  const gap = S.gap * mn * .012; const cells = []; const colr = () => S.colorMode === 'ink' ? 'ink' : S.colorMode === 'two' ? (r() < .25 ? 'a1' : 'ink') : pick(r, ['ink', 'ink', 'a1', 'a2']);
   const zq = [[Z.x0, Z.y0], [Z.x1, Z.y0], [Z.x1, Z.y1], [Z.x0, Z.y1]];
   const style = S.style;
   if (!S.showText) {}
@@ -354,48 +355,53 @@ function toneStep(slot) {
 function fxSteps(slot) {
   return S[slot + 'Fx'].filter(f => SH[f.id]).map((f, n) => ({key: slot + ':fx' + n, source: SH[f.id].source, values: uniforms(slot + ':fx' + n, f.id, Object.assign(defaults(f.id), f.v || {}))}));
 }
+const imgCache = new Map(); // one upload per size (the middle, the background's reader, an engine's side)
 function imageHandle(w, h) {
-  const key = [IMG.name, IMG.n, w, h, S.imgFit, S.imgZoom, S.imgPanX, S.imgPanY].join('|');
-  if (IMG.key === key && IMG.h) return IMG.h;
+  const key = [IMG.name, IMG.n, S.imgFit, S.imgZoom, S.imgPanX, S.imgPanY].join('|'), sz = w + 'x' + h;
+  const hit = imgCache.get(sz); if (hit && hit.key === key) return hit.h;
   const [c, x] = layer('imgUp', w, h); const ia = IMG.bmp.width / IMG.bmp.height, oa = w / h;
   let dw, dh; if ((S.imgFit === 'cover') === (ia > oa)) { dh = h; dw = h * ia; } else { dw = w; dh = w / ia; }
   dw *= S.imgZoom; dh *= S.imgZoom; x.drawImage(IMG.bmp, (w - dw) / 2 + S.imgPanX * w * .5, (h - dh) / 2 + S.imgPanY * h * .5, dw, dh);
-  IMG.h = ENGINE.upload('mid-image', c); IMG.key = key; return IMG.h;
+  const hd = ENGINE.upload('img:' + sz, c); imgCache.delete(sz); imgCache.set(sz, {key, h: hd});
+  while (imgCache.size > 3) { const old = imgCache.keys().next().value; imgCache.delete(old); ENGINE.freeUpload('img:' + old); }
+  return hd;
 }
 const shTime = () => S.animate ? (performance.now() - t0) / 1000 * S.shSpeed : S.still * S.loop * S.shSpeed;
 let exporting = false, VTIME = null;
 const usesPic = p => S.fillLetters === p || S.fillShapes === p || (S.fillCells === p && LAY && LAY.cells.some(c => c.fill === 'shader' || (c.fill === 'mixed')));
 // A source as the first step of a chain: an ISF shader, or one of Palinopsia's native engines
 // (drawn at a fixed working size, so its state survives export), whose output feeds the effects.
-function sourceInput(slot, id, w, h, time, A) {
+function sourceInput(slot, id, w, h, time) {
   const v = uniforms(slot + ':src', id, vals(S[slot + 'Vals'], id));
-  if (!SH[id].native) return {steps: [{key: slot + ':src', source: SH[id].source, values: v, images: srcImages(w, h)}], input: null};
+  if (!SH[id].native) return {steps: [{key: slot + ':src', source: SH[id].source, values: v, images: srcImages(id, w, h)}], input: null};
   const nv = {}; for (const n in v) nv[n] = typeof v[n] === 'boolean' ? (v[n] ? 1 : 0) : v[n];
-  const s = Math.min(1, 1200 / Math.max(A.w, A.h)); const nw = Math.max(16, Math.round(A.w * s)), nh = Math.max(16, Math.round(A.h * s));
+  const nw = w, nh = h; // the chain's working size, the same in preview and export
   const dk = slot + ':' + id; if (pulses.has(slot + ':src:clear') && DRAW[dk] && DRAW[dk].length) { DRAW[dk] = []; keepSoon(); }
-  return {steps: [], input: ENGINE.native(slot + ':src', id, nv, time, nw, nh, IMG.has ? imageHandle(nw, nh) : null, DRAW[dk])};
+  return {steps: [], input: ENGINE.native(slot + ':src', id, nv, time, nw, nh, IMG.has && readsImage(id, ['side']) ? imageHandle(nw, nh) : null, DRAW[dk])};
 }
 function renderPictures(k, W, H) {
   const out = {bg: null, mid: null}; if (!ENGINE) return out;
-  const cap = exporting ? 2400 : 1000; const time = VTIME !== null ? VTIME * S.shSpeed : shTime();
+  // Pictures render at one working size from the format (at most 1200 px on the sheet's long side), the same in
+  // preview and export: feedback shaders and engines keep their state, and the export shows what the preview showed.
+  const ws = Math.min(1, 1200 / Math.max(W, H)); const time = VTIME !== null ? VTIME * S.shSpeed : shTime();
   if (S.bgSrc !== 'none' && SH[S.bgSrc] && (S.bgArea !== 'off' || usesPic('bg'))) {
-    const s = Math.min(1, cap / Math.max(W * k, H * k)); const w = Math.max(8, Math.round(W * k * s)), h = Math.max(8, Math.round(H * k * s));
-    const src = sourceInput('bg', S.bgSrc, w, h, time, {w: W, h: H});
-    const r = ENGINE.chain([...src.steps, ...fxSteps('bg'), ...toneStep('bg')], time, w, h, src.input); if (r) { const [c, x] = layer('bgPic', w, h); x.drawImage(ENGINE.present(r), 0, 0, w, h); out.bg = {c, x: 0, y: 0, w: W, h: H}; }
+    const w = Math.max(8, Math.round(W * ws)), h = Math.max(8, Math.round(H * ws));
+    const src = sourceInput('bg', S.bgSrc, w, h, time);
+    const r = ENGINE.chain([...src.steps, ...fxSteps('bg'), ...toneStep('bg')], time, w, h, src.input); if (r) { const [c, x] = layer('bgPic', w, h); const P = ENGINE.present(r); x.drawImage(P.canvas, P.sx, P.sy, P.w, P.h, 0, 0, w, h); out.bg = {c, x: 0, y: 0, w: W, h: H}; }
   }
   if (S.midPic !== 'none' && LAY && LAY.img) {
-    const A = LAY.img.A, aw = A.x1 - A.x0, ah = A.y1 - A.y0; const s = Math.min(1, cap / Math.max(aw * k, ah * k)); const w = Math.max(8, Math.round(aw * k * s)), h = Math.max(8, Math.round(ah * k * s));
+    const A = LAY.img.A, aw = A.x1 - A.x0, ah = A.y1 - A.y0; const w = Math.max(8, Math.round(aw * ws)), h = Math.max(8, Math.round(ah * ws));
     let r = null;
     if (S.midPic === 'image' && IMG.has) r = ENGINE.chain([...fxSteps('mid'), ...toneStep('mid')], time, w, h, imageHandle(w, h));
-    else if (S.midPic === 'source' && SH[S.midSrc]) { const src = sourceInput('mid', S.midSrc, w, h, time, {w: aw, h: ah}); r = ENGINE.chain([...src.steps, ...fxSteps('mid'), ...toneStep('mid')], time, w, h, src.input); }
-    if (r) { const [c, x] = layer('midPic', w, h); x.drawImage(ENGINE.present(r), 0, 0, w, h); out.mid = {c, x: A.x0, y: A.y0, w: aw, h: ah}; }
+    else if (S.midPic === 'source' && SH[S.midSrc]) { const src = sourceInput('mid', S.midSrc, w, h, time); r = ENGINE.chain([...src.steps, ...fxSteps('mid'), ...toneStep('mid')], time, w, h, src.input); }
+    if (r) { const [c, x] = layer('midPic', w, h); const P = ENGINE.present(r); x.drawImage(P.canvas, P.sx, P.sy, P.w, P.h, 0, 0, w, h); out.mid = {c, x: A.x0, y: A.y0, w: aw, h: ah}; }
   }
-  if (!(S.bgSrc !== 'none' && SH[S.bgSrc] && SH[S.bgSrc].native)) ENGINE.dropNative('bg:src');
-  if (!(S.midPic === 'source' && SH[S.midSrc] && SH[S.midSrc].native)) ENGINE.dropNative('mid:src');
+  ENGINE.sweep(); // renderers, engines and buffers no longer drawn are freed
   pulses.clear(); reportErrors(); return out;
 }
 // Sources that read a picture (Scan's material, Lowercase's sidechain) get the loaded image.
-function srcImages(w, h) { if (!IMG.has) return null; const hd = imageHandle(w, h); return {scanColor: hd, sideTex: hd}; }
+const readsImage = (id, names) => (head(SH[id]).INPUTS || []).some(i => names.includes(i.NAME));
+function srcImages(id, w, h) { if (!IMG.has || !readsImage(id, ['scanColor', 'sideTex'])) return null; const hd = imageHandle(w, h); return {scanColor: hd, sideTex: hd}; }
 const told = new Set();
 function reportErrors() { for (const [k, e] of ENGINE.errors) if (!told.has(k + e)) { told.add(k + e); toast('A shader could not run here (' + k + ').'); console.warn('Posteria shader', k, e); } }
 
@@ -520,9 +526,9 @@ function frame(now) {
   try { if (!recording) {
     const [W, H] = dims();
     if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H);
-    if (dirty) settle = 40;
+    if (dirty) settle = now + 3000;
     if (S.animate) { PH = phaseAt((now - t0) / 1000); render(vctx, K, W, H); }
-    else if (settle > 0) { PH = TAU * S.cycles * S.still; render(vctx, K, W, H); settle--; }
+    else if (now < settle) { PH = TAU * S.cycles * S.still; render(vctx, K, W, H); }
     dirty = false;
   } } catch (e) { dirty = false; const m = String(e && e.message || e); if (m !== frameErr) { frameErr = m; console.error('Posteria frame', e); toast('Something failed while drawing: ' + m); } }
   requestAnimationFrame(frame);
@@ -631,13 +637,16 @@ const SECTIONS = [
 const fmtV = (c, v) => c.fmt ? c.fmt(v) : (Math.abs(v) < 10 && c.step < 1 ? (+v).toFixed(2) : String(v));
 function el(tag, attrs, html) { const e = document.createElement(tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (html != null) e.textContent = html; return e; }
 const rowsBy = {};
+const folds = {}; // open state of each fold, by its title, kept across rebuilds
 function buildUI() {
-  const root = $('sections'); root.textContent = '';
+  const root = $('sections'); root.querySelectorAll('details[data-k]').forEach(d => folds[d.dataset.k] = d.open); const keepTop = document.querySelector('.panel').scrollTop; root.textContent = '';
   for (const [title, open, ctrls] of SECTIONS) {
-    const d = el('details'); if (open) d.open = true; d.appendChild(el('summary', null, title)); const sec = el('div', {class: 'sec'}); d.appendChild(sec);
+    const d = el('details', {'data-k': title}); if (title in folds ? folds[title] : open) d.open = true; d.appendChild(el('summary', null, title)); const sec = el('div', {class: 'sec'}); d.appendChild(sec);
     for (const c of ctrls) { const row = makeCtrl(c); rowsBy[c.k] = {row, c}; sec.appendChild(row); }
     root.appendChild(d);
   }
+  root.querySelectorAll('details[data-k]').forEach(d => { if (d.dataset.k in folds) d.open = folds[d.dataset.k]; });
+  document.querySelector('.panel').scrollTop = keepTop;
   vis();
 }
 function makeCtrl(c) {
@@ -661,7 +670,7 @@ function makeCtrl(c) {
   else if (c.t === 'fxchain') row = fxChain(c.slot);
   else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
     const x = el('button', null, 'Remove'); x.disabled = !IMG.has; x.onclick = () => { IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; keepSoon(); LAY = null; dirty = true; syncUI(); }; w.append(b, x);
-    row.append(w, el('p', {class: 'note'}, IMG.has ? IMG.name + '. Images are not kept between visits.' : 'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.')); }
+    row.append(w, el('p', {class: 'note'}, IMG.has ? IMG.name + '. Kept in this browser and in saved sessions.' : 'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.')); }
   else if (c.t === 'settings') { row.className = 'row col'; const w = el('div', {class: 'two'}); const a = el('button', {class: 'main'}, 'Save session'), b = el('button', null, 'Open session'); a.onclick = saveSession; b.onclick = () => $('setFile').click();
     const z = el('button', null, 'Reset everything'); z.onclick = () => { if (z.dataset.armed) { S = Object.assign({}, DEF); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; commit(); fit(); syncUI(); z.textContent = 'Reset everything'; delete z.dataset.armed; } else { z.dataset.armed = 1; z.textContent = 'Tap again to reset'; setTimeout(() => { z.textContent = 'Reset everything'; delete z.dataset.armed; }, 3000); } };
     w.append(a, b); row.append(w, z, el('p', {class: 'note'}, 'A session file holds everything: the settings, your image, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.')); }
@@ -674,8 +683,8 @@ function shaderSelect(id, list, groupOf, extra) {
   Object.keys(groups).forEach(g => { const og = el('optgroup', {label: g}); groups[g].sort((a, b) => SH[a].name.localeCompare(SH[b].name)).forEach(i => og.appendChild(el('option', {value: i}, SH[i].name))); s.appendChild(og); });
   return s;
 }
-// Choices Posteria cannot serve: the Model's own file (no model files are loaded here).
-const HIDE = {'gen-model': {shape: [15]}};
+// Choices Posteria cannot serve.
+const HIDE = {'gen-model': {shape: [15]}, 'gen-relief': {draw: [3]}, 'gen-diffuse': {curves: [2, 3]}}; // no model files, camera or moving layers here
 function paramRows(box, slotKey, id, get, put) {
   for (const i of knobs(id)) {
     const lab = (i.LABEL || i.NAME).replace(/([a-z])([A-Z])/g, '$1 $2'); const cid = 'p_' + slotKey + '_' + i.NAME; const row = el('div', {class: 'row'}); const v = get(i.NAME);
@@ -702,21 +711,21 @@ function srcPicker(slot) {
   const acts = el('div', {class: 'two'}); const d = el('button', null, 'Dice its settings'), z = el('button', null, 'Its defaults');
   d.onclick = () => { S[store] = Object.assign({}, S[store], {[S[key]]: dice(S[key])}); commit(); syncUI(); }; z.onclick = () => { const o = Object.assign({}, S[store]); delete o[S[key]]; S[store] = o; commit(); syncUI(); };
   acts.append(d, z); box.appendChild(acts);
-  const det = el('details'); det.appendChild(el('summary', null, 'Its settings')); const inner = el('div', {class: 'sec', style: 'padding:0 0 8px'}); det.appendChild(inner); box.appendChild(det);
+  const det = el('details', {'data-k': slot + ':src:' + S[key]}); det.appendChild(el('summary', null, 'Its settings')); const inner = el('div', {class: 'sec', style: 'padding:0 0 8px'}); det.appendChild(inner); box.appendChild(det);
   paramRows(inner, slot + ':src', S[key], n => vals(S[store], S[key])[n], (n, v) => { const o = Object.assign({}, S[store]); o[S[key]] = Object.assign({}, o[S[key]] || {}, {[n]: v}); S[store] = o; dirty = true; });
   return box;
 }
 function fxChain(slot) {
   const box = el('div', {class: 'sec', style: 'padding:0'}); const key = slot + 'Fx'; const list = S[key];
   box.appendChild(el('label', null, 'Effects, applied top to bottom'));
-  list.forEach((f, n) => {
+  list.forEach((f, n) => { if (!SH[f.id]) return;
     const card = el('div', {class: 'fxcard'}); const top = el('div', {class: 'fxtop'});
     const s = shaderSelect('c_' + key + n, FX_IDS, fxGroup); s.value = f.id; s.onchange = () => { const l = S[key].slice(); l[n] = {id: s.value, v: {}}; S[key] = l; dirty = true; commit(); syncUI(); };
     const mk = (t, title, fn) => { const b = el('button', {class: 'mini', title, 'aria-label': title}, t); b.onclick = fn; return b; };
     const mv = d => () => { const l = S[key].slice(); const m = n + d; if (m < 0 || m >= l.length) return; [l[n], l[m]] = [l[m], l[n]]; S[key] = l; dirty = true; commit(); syncUI(); };
     top.append(s, mk('↑', 'Move up', mv(-1)), mk('↓', 'Move down', mv(1)), mk('⚄', 'Dice its settings', () => { const l = S[key].slice(); l[n] = {id: f.id, v: dice(f.id)}; S[key] = l; dirty = true; commit(); syncUI(); }), mk('✕', 'Remove', () => { S[key] = S[key].filter((_, m) => m !== n); dirty = true; commit(); syncUI(); }));
     card.appendChild(top);
-    const det = el('details'); det.appendChild(el('summary', null, 'Its settings')); const inner = el('div', {class: 'sec', style: 'padding:0 0 8px'}); det.appendChild(inner); card.appendChild(det);
+    const det = el('details', {'data-k': slot + ':fx' + n + ':' + f.id}); det.appendChild(el('summary', null, 'Its settings')); const inner = el('div', {class: 'sec', style: 'padding:0 0 8px'}); det.appendChild(inner); card.appendChild(det);
     paramRows(inner, slot + ':fx' + n, f.id, nm => Object.assign(defaults(f.id), f.v || {})[nm], (nm, v) => { const l = S[key].slice(); l[n] = {id: f.id, v: Object.assign({}, l[n].v || {}, {[nm]: v})}; S[key] = l; dirty = true; });
     box.appendChild(card);
   });
@@ -736,7 +745,15 @@ const hist = [], fut = []; let last = JSON.stringify(S);
 function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat'].includes(k);
   if (relay) LAY = null; if (k === 'format' || k === 'cw' || k === 'ch') fit(); dirty = true; vis(); if (k === 'animate') $('bPlay').textContent = v ? 'Pause' : 'Play'; }
 function commit() { const now = JSON.stringify(S); if (now === last) return; hist.push(last); if (hist.length > 100) hist.shift(); fut.length = 0; last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} undoBtns(); }
-function restore(js) { S = migrate(Object.assign({}, DEF, JSON.parse(js))); if (!fonts.upload) { if (S.font === 'upload') S.font = 'anton'; if (S.frameFont === 'upload') S.frameFont = 'grotesk'; } last = js; LAY = null; fit(); syncUI(); try { localStorage.setItem('posteria.v2', js); } catch (e) {} undoBtns(); }
+// Values this build cannot serve (from an older or newer session) go back to their defaults.
+function sanitize() {
+  if (!FMT[S.format]) S.format = DEF.format;
+  if (!FONTNAMES[S.font] && !(S.font === 'upload' && fonts.upload)) S.font = DEF.font;
+  if (!FONTNAMES[S.frameFont] && S.frameFont !== 'same' && !(S.frameFont === 'upload' && fonts.upload)) S.frameFont = DEF.frameFont;
+  if (S.bgSrc !== 'none' && !SH[S.bgSrc]) S.bgSrc = DEF.bgSrc; if (!SH[S.midSrc]) S.midSrc = DEF.midSrc;
+  S.bgFx = S.bgFx.filter(f => f && SH[f.id]); S.midFx = S.midFx.filter(f => f && SH[f.id]);
+}
+function restore(js) { S = migrate(Object.assign({}, DEF, JSON.parse(js))); sanitize(); if (!fonts.upload) { if (S.font === 'upload') S.font = 'anton'; if (S.frameFont === 'upload') S.frameFont = 'grotesk'; } last = js; LAY = null; fit(); syncUI(); try { localStorage.setItem('posteria.v2', js); } catch (e) {} undoBtns(); }
 function undoBtns() { $('bUndo').disabled = !hist.length; $('bRedo').disabled = !fut.length; }
 $('bUndo').onclick = () => { if (!hist.length) return; fut.push(last); restore(hist.pop()); };
 $('bRedo').onclick = () => { if (!fut.length) return; hist.push(last); restore(fut.pop()); };
@@ -796,7 +813,7 @@ async function openSession(o) {
   if (o.image && o.image.data) await useImageBlob(new Blob([b64(o.image.data)], {type: o.image.type || 'image/png'}), o.image.name); else { IMG.has = false; IMG.blob = null; IMG.name = ''; }
   DRAW = o.draw && typeof o.draw === 'object' ? o.draw : {};
   if (ENGINE) { ENGINE.dropNative('bg:src'); ENGINE.dropNative('mid:src'); } // new engines replay the drawings
-  hist.push(last); restore(JSON.stringify(Object.assign({}, DEF, o.state || {}))); keepSoon();
+  hist.push(last); fut.length = 0; restore(JSON.stringify(Object.assign({}, DEF, o.state || {}))); keepSoon();
 }
 
 let upTarget = 'font';
@@ -814,7 +831,7 @@ $('bImgStage').onclick = () => $('imgFile').click();
 const stg = $('stage'); stg.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); $('drop').hidden = false; });
 stg.addEventListener('dragleave', () => { $('drop').classList.remove('over'); vis(); });
 stg.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); const f = e.dataTransfer.files[0]; loadImageFile(f); vis(); });
-$('setFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await f.text()); if (o && o.posteria) { await openSession(o); toast('Session opened'); } else { hist.push(last); restore(JSON.stringify(Object.assign({}, DEF, o))); toast('Settings loaded'); } } catch (err) { toast('That file is not a Posteria session.'); } };
+$('setFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await f.text()); if (o && o.posteria) { await openSession(o); toast('Session opened'); } else { hist.push(last); fut.length = 0; restore(JSON.stringify(Object.assign({}, DEF, o))); toast('Settings loaded'); } } catch (err) { toast('That file is not a Posteria session.'); } };
 
 /* ---------- export ---------- */
 let dl = null; (async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch (e) { dl = null; } })();
@@ -838,20 +855,23 @@ function exportUI() {
 function vidType() { if (!window.MediaRecorder) return null; for (const t of ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (MediaRecorder.isTypeSupported(t)) return t; return null; }
 function videoNote() { const t = vidType(); if (!t) return 'This browser cannot record video.'; return 'Records the loop (or several) in real time as ' + (t.includes('mp4') ? 'MP4' : 'WebM') + '. Type, shapes and grain loop seamlessly; most shaders run on their own clock and do not. Large print sizes are scaled to 1920 px on the long side.' + (t.includes('mp4') ? '' : ' Instagram wants MP4: Safari and recent Chrome record it.'); }
 async function exportImage() {
-  const [W, H] = dims(); let k = S.exportScale; k = Math.min(k, 8000 / Math.max(W, H)); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
-  const keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; layout(W, H); exporting = true; try { render(c.getContext('2d'), k, W, H); } finally { exporting = false; } PH = keep; dirty = true;
+  // At most 8000 px a side and about 16 megapixels (Safari's canvas limit).
+  const [W, H] = dims(); let k = S.exportScale; k = Math.min(k, 8000 / Math.max(W, H), Math.sqrt(16.7e6 / (W * H))); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true;
+  try { layout(W, H); const cx = c.getContext('2d'); if (!cx) throw new Error('the browser refused a canvas this large'); render(cx, k, W, H); }
+  catch (e) { toast('The export failed: ' + (e.message || e)); return; } finally { exporting = false; PH = keep; dirty = true; }
   const type = 'image/' + S.imgType; c.toBlob(b => { if (!b) { toast('The image was too large for this browser.'); return; } saveFile(b, fileBase() + '.' + (S.imgType === 'jpeg' ? 'jpg' : S.imgType)); }, type, S.jpgQ);
-  if (k < S.exportScale) toast('Scaled down to fit 8000 px');
+  if (k < S.exportScale) toast('Scaled down to ' + c.width + ' × ' + c.height + ' px, the most this browser takes.');
 }
 async function exportVideo() {
   const type = vidType(); if (!type) { toast('This browser cannot record video.'); return; } if (recording) return;
   const [W, H] = dims(); const k = Math.min(1, 1920 / Math.max(W, H)); const c = document.createElement('canvas'); c.width = Math.round(W * k / 2) * 2; c.height = Math.round(H * k / 2) * 2; const cx = c.getContext('2d');
   const stream = c.captureStream(30); const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 14e6}); const parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
-  const dur = Math.min(60, S.loop * S.vidRepeat); layout(W, H); recording = rec; $('rec').hidden = false; $('vprog').hidden = false; $('bVid').disabled = true;
+  const dur = S.loop * Math.min(S.vidRepeat, Math.max(1, Math.floor(60 / S.loop))); layout(W, H); recording = rec; $('rec').hidden = false; $('vprog').hidden = false; $('bVid').disabled = true;
   PH = 0; VTIME = 0; render(cx, k, W, H);
   const done = new Promise(res => rec.onstop = res); rec.start(500); const start = performance.now();
   let failed = null;
-  await new Promise(res => { const step = () => { const s = (performance.now() - start) / 1000; if (s >= dur) { res(); return; } PH = phaseAt(s); VTIME = s; try { render(cx, k, W, H); } catch (e) { failed = e; res(); return; } view.width && vctx.drawImage(c, 0, 0, view.width, view.height); $('vprog').firstChild.style.width = (s / dur * 100) + '%'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  await new Promise(res => { const step = () => { const s = (performance.now() - start) / 1000; if (s >= dur) { res(); return; } PH = phaseAt(s); VTIME = s; try { if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H); render(cx, k, W, H); } catch (e) { failed = e; res(); return; } view.width && vctx.drawImage(c, 0, 0, view.width, view.height); $('vprog').firstChild.style.width = (s / dur * 100) + '%'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
   rec.stop(); await done; VTIME = null; recording = null; $('rec').hidden = true; $('vprog').hidden = true; $('bVid').disabled = false; dirty = true;
   if (failed) { toast('The recording stopped: ' + (failed.message || failed)); return; }
   saveFile(new Blob(parts, {type: type.split(';')[0]}), fileBase() + (type.includes('mp4') ? '.mp4' : '.webm'));
@@ -871,8 +891,8 @@ window.__posteria = {state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN
 async function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }
   await loadKept();
-  if (!fonts.upload) { if (S.font === 'upload') S.font = 'anton'; if (S.frameFont === 'upload') S.frameFont = 'grotesk'; }
-  if (!ENGINE) toast('This browser has no WebGL2: shaders and images are off.'); buildUI(); undoBtns(); $('bPlay').textContent = S.animate ? 'Pause' : 'Play'; fit(); requestAnimationFrame(frame);
+  sanitize();
+  if (!ENGINE) toast('This browser has no WebGL2: shaders and images are off.'); buildUI(); undoBtns(); $('bPlay').textContent = S.animate ? 'Pause' : 'Play'; fit(); last = JSON.stringify(S); requestAnimationFrame(frame);
 }
 if (window.opentype) boot(); else window.addEventListener('load', () => window.opentype ? boot() : (document.body.textContent = 'opentype.js did not load.'));
 }

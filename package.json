@@ -1,0 +1,14 @@
+{
+  "name": "posteria",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Generative poster maker: warped type, Palinopsia's shaders and effects, social and print sizes, image and video export.",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "build": "node tools/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0",
+    "interactive-shader-format": "2.8.1"
+  }
+}

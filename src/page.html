@@ -1,0 +1,114 @@
+<title>Posteria</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, a poster workbench
+   IDEA a print studio light table: the sheet lies on a dark table, the job ticket sits beside it
+   PICTURE the live poster itself, as large as the screen allows, moving
+   COLOUR table #1c1c1f, panel white or graphite, ink black, signal orange #ff4b1f for the main action
+   TYPE Archivo 800 for the name, Archivo 400/600 for controls
+   LAYOUT laptop: poster left filling the height, panel 360px right; phone: poster on top (sticky), controls below */
+:root{color-scheme:light dark;--table:#1c1c1f;--panel:light-dark(#ffffff,#17171a);--ink:light-dark(#141414,#ecebe8);--soft:light-dark(#5d5d62,#a3a3a9);--line:light-dark(#e3e2df,#2c2c31);--field:light-dark(#f4f4f2,#222226);--sig:#ff4b1f;--sigInk:#fff}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--table);color:var(--ink);font:14px/1.4 Archivo,system-ui,sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 372px;height:100%}
+.stage{position:relative;display:grid;place-items:center;padding:24px;padding-left:max(24px,env(safe-area-inset-left,0px));overflow:hidden}
+.stage canvas{display:block;outline:1px solid #ffffff22;background:#000}
+.badge{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:12px;color:#c9c9cf;font-size:13px;white-space:nowrap}
+.rec{position:absolute;inset:auto 16px 12px auto;color:#fff;background:var(--sig);padding:4px 10px;border-radius:99px;font-size:13px}
+.panel{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding-right:env(safe-area-inset-right,0px)}
+.head{position:sticky;top:0;z-index:3;background:var(--panel);padding:16px 16px 12px;border-bottom:1px solid var(--line)}
+.head h1{margin:0 0 10px;font:800 26px/1.05 Archivo,sans-serif;letter-spacing:-.02em}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+button,.btn{font:600 14px Archivo,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--soft)}
+button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--sig);outline-offset:1px}
+button.main{background:var(--sig);color:var(--sigInk);border-color:var(--sig)}
+button:disabled{opacity:.45;cursor:default}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:600;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--soft);font-weight:400;font-size:18px}
+details[open]>summary::after{content:"–"}
+.sec{padding:0 16px 16px;display:grid;gap:10px}
+.row{display:grid;grid-template-columns:104px minmax(0,1fr) 46px;align-items:center;gap:8px}
+.row.wide{grid-template-columns:104px minmax(0,1fr)}
+.row.col{grid-template-columns:1fr}
+.row>label{color:var(--soft)}
+.val{text-align:right;color:var(--soft);font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+input[type=text],textarea,select,input[type=number]{width:100%;font:16px Archivo,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+select{font-size:14px;min-height:40px}
+textarea{resize:vertical;min-height:64px;font-size:15px}
+input[type=color]{width:100%;height:36px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+input[type=range]{width:100%;accent-color:var(--sig);height:28px}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.checks label{display:flex;align-items:center;gap:6px;background:var(--field);border:1px solid var(--line);border-radius:99px;padding:6px 11px;cursor:pointer;color:var(--ink)}
+.checks input{accent-color:var(--sig);margin:0}
+.swatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.sw{height:34px;border-radius:7px;border:1px solid var(--line);padding:0;overflow:hidden;display:grid;grid-template-columns:2fr 1fr 1fr}
+.sw.on{outline:2px solid var(--sig);outline-offset:1px}
+.colors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.colors label{font-size:13px;color:var(--soft);display:grid;gap:3px}
+.note{margin:0;color:var(--soft);font-size:13px}
+.prog{height:6px;background:var(--field);border-radius:9px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--sig)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 14px;border-radius:9px;font-size:14px;z-index:9;max-width:calc(100% - 32px)}
+.drop{position:absolute;inset:24px;display:grid;place-content:center;gap:10px;text-align:center;color:#eee;border:2px dashed #ffffff55;border-radius:12px;background:#0006}
+.drop p{margin:0;font-size:16px}
+.drop.over{border-color:var(--sig);background:#ff4b1f33}
+.fxcard{border:1px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:6px}
+.fxtop{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,36px);gap:4px}
+button.mini{min-height:36px;padding:0;font-size:15px}
+.fxcard details,.sec details{border:0}
+.fxcard summary,.sec details summary{padding:6px 0;font-size:14px;font-weight:600;color:var(--soft)}
+.credits p{margin:0 0 8px;font-size:13px;color:var(--soft)}
+@media(max-width:899px){html,body{height:auto}.app{grid-template-columns:1fr;height:auto}.stage{position:sticky;top:0;z-index:4;height:52svh;padding:12px;background:var(--table)}.panel{border-left:0;overflow:visible;padding-left:env(safe-area-inset-left,0px)}.head{position:static}}
+</style>
+
+<div class="app">
+  <main class="stage" id="stage">
+    <canvas id="view" aria-label="Poster preview"></canvas>
+    <div class="badge" id="badge"></div>
+    <div class="rec" id="rec" hidden>Recording</div>
+    <div class="drop" id="drop" hidden><p>Drop an image here</p><button id="bImgStage">Load image…</button></div>
+  </main>
+  <aside class="panel">
+    <div class="head">
+      <h1>Posteria</h1>
+      <div class="acts">
+        <button class="main" id="bRand" title="R">Randomize</button>
+        <button id="bSeed" title="N">New layout</button>
+        <button id="bUndo" title="Ctrl+Z">Undo</button>
+        <button id="bRedo">Redo</button>
+        <button id="bPlay" title="Space">Pause</button>
+      </div>
+    </div>
+    <div id="sections"></div>
+    <details class="credits">
+      <summary>About and credits</summary>
+      <div class="sec">
+        <p>A generative poster maker by Filliformes, free software under the GNU GPL 3.0 or later.</p>
+        <p>The background and middle shaders and effects are Palinopsia's (Filliformes, GPL-3.0-or-later), run by the same ISF runtime, interactive-shader-format (ISC, Michael Feldstein). Code inside them that came from others: David Hoskins' Hash without Sine, Inigo Quilez's gradient noise, Voronoi border and heart distance, Morten S. Mikkelsen's hex tiling, and the feature set of VIDVOX's VHS Glitch (all MIT). The full list is THIRD_PARTY_NOTICES.md in the source.</p>
+        <p>The idea of cutting the sheet into cells that each hold one warped word comes from FRACTURED by Mark Do (markdo27.github.io). None of its code is used here.</p>
+        <p>Fonts: Anton, Archivo Black, DM Serif Display, Major Mono Display, Space Grotesk, all under the SIL Open Font License 1.1, via Fontsource. Glyph outlines read with opentype.js (MIT, Frederik De Bleser).</p>
+        <p>Platform sizes are the ones Meta, X, Google, LinkedIn and Spotify recommended in 2025-26. They change: check before printing or posting.</p>
+      </div>
+    </details>
+  </aside>
+</div>
+<input type="file" id="fontFile" accept=".ttf,.otf,.woff" hidden>
+<input type="file" id="imgFile" accept="image/*" hidden>
+<input type="file" id="setFile" accept=".json,application/json" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js"></script>
+<script src="fonts.js"></script>
+<script src="shaders.js"></script>
+<script src="isf.js"></script>
+<script src="app.js"></script>

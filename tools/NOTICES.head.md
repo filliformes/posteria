@@ -1,0 +1,41 @@
+# Third-party notices
+
+Posteria is free software under the GNU General Public License, version 3 or later
+(`LICENSE`). This file lists everything in it that comes from someone else.
+
+## 1. Palinopsia's shaders and effects
+
+The sources and effects in the Background and Middle sections are Palinopsia's
+(https://github.com/filliformes/palinopsia, Copyright (c) Vincent Fillion / Filliformes,
+GPL-3.0-or-later), copied unchanged from commit {{COMMIT}} by `tools/build.mjs` into
+`public/shaders.js`. Three parts of Posteria's engine (`src/isf-engine.js`) are adapted from
+Palinopsia's: the texture bridge (`engine/isfTextureBridge.ts`), the redirectable context
+(`engine/Compositor.ts`) and the integrated phases (`engine/phases.ts`, bundled as is).
+
+Code inside those shaders that came from others, as Palinopsia's register gives it:
+
+{{CODE}}
+
+Ideas behind those shaders (no code taken), as Palinopsia's register gives them:
+
+{{IDEAS}}
+
+## 2. Libraries
+
+- **interactive-shader-format** 2.8.1 (https://github.com/msfeldstein/interactive-shader-format-js),
+  by Michael Feldstein, ISC License. The ISF runtime, bundled into `public/isf.js`.
+  Text: `licenses/ISC-interactive-shader-format.txt`.
+- **opentype.js** 1.3.4 (https://github.com/opentypejs/opentype.js), Copyright (c) 2020
+  Frederik De Bleser, MIT License. Loaded from cdnjs. Text: `licenses/MIT-opentype.js.txt`.
+
+## 3. Fonts
+
+Anton, Archivo Black, DM Serif Display, Major Mono Display and Space Grotesk, each under
+the SIL Open Font License 1.1, Copyright their authors (see `licenses/fonts.txt`), taken
+from the Fontsource npm packages (latin subset, WOFF).
+
+## 4. Ideas
+
+- **FRACTURED** by Mark Do (https://markdo27.github.io): a p5.js generator of brutalist
+  posters whose text is cut into cells, each holding one warped word. Idea only: none of its
+  code is used, and no license was found for it. Posteria's layouts are written for it.

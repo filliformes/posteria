@@ -29,6 +29,9 @@ browser.
   dark modules on the lighter of ink and ground with its full quiet zone; size and spot
   (best place, a corner, or where you put it) and an optional caption.
 - **Randomize** (R), **New layout** (N), undo and redo.
+- **English or French:** the EN / FR switch in the top bar (English by default, remembered in this
+  browser). The French is `src/fr.js`; Palinopsia's shader names and settings stay as Palinopsia
+  writes them.
 - **Sessions:** the browser keeps everything between visits (settings in local storage; the
   image, an uploaded font and the drawings in IndexedDB). **Save session** writes one `.json`
   file with all of it, image and font included; **Open session** resumes it on any device.

@@ -68,6 +68,9 @@ input[type=range]{width:100%;accent-color:var(--sig);height:28px}
 button.mini{min-height:36px;padding:0;font-size:15px}
 .fxcard details,.sec details{border:0}
 .fxcard summary,.sec details summary{padding:6px 0;font-size:14px;font-weight:600;color:var(--soft)}
+button.lang{display:flex;gap:6px;align-items:center;padding:9px 10px}
+button.lang span{color:var(--soft);font-weight:600}
+button.lang span.on{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
 .credits p{margin:0 0 8px;font-size:13px;color:var(--soft)}
 @media(max-width:899px){html,body{height:auto}.app{grid-template-columns:1fr;height:auto}.stage{position:sticky;top:0;z-index:4;height:52svh;padding:12px;background:var(--table)}.panel{border-left:0;overflow:visible;padding-left:env(safe-area-inset-left,0px)}.head{position:static}}
 </style>
@@ -89,6 +92,7 @@ button.mini{min-height:36px;padding:0;font-size:15px}
         <button id="bUndo" title="Ctrl+Z">Undo</button>
         <button id="bRedo">Redo</button>
         <button id="bPlay" title="Space">Pause</button>
+        <button id="bLang" class="lang" translate="no" title="English / Français" aria-label="English / Français"><span data-l="en">EN</span><span data-l="fr">FR</span></button>
       </div>
     </div>
     <div id="sections"></div>
@@ -97,6 +101,7 @@ button.mini{min-height:36px;padding:0;font-size:15px}
       <div class="sec">
         <p>A generative poster maker by Filliformes, free software under the GNU GPL 3.0 or later.</p>
         <p>The background and middle shaders and effects are Palinopsia's (Filliformes, GPL-3.0-or-later), run by the same ISF runtime, interactive-shader-format (ISC, Michael Feldstein). Code inside them that came from others: David Hoskins' Hash without Sine, Inigo Quilez's gradient noise, Voronoi border and heart distance, Morten S. Mikkelsen's hex tiling, and the feature set of VIDVOX's VHS Glitch (all MIT). The full list is THIRD_PARTY_NOTICES.md in the source.</p>
+        <p>Seven of Palinopsia's native engines (Model, Relief, Fur, Lattice, Automata, Marbling, Diffusion) are bundled from its own code. QR codes: qrcode-generator by Kazuhiko Arase (MIT); QR Code is a registered trademark of DENSO WAVE.</p>
         <p>The idea of cutting the sheet into cells that each hold one warped word comes from FRACTURED by Mark Do (markdo27.github.io). None of its code is used here.</p>
         <p>Fonts: Anton, Archivo Black, DM Serif Display, Major Mono Display, Space Grotesk, all under the SIL Open Font License 1.1, via Fontsource. Glyph outlines read with opentype.js (MIT, Frederik De Bleser).</p>
         <p>Platform sizes are the ones Meta, X, Google, LinkedIn and Spotify recommended in 2025-26. They change: check before printing or posting.</p>
@@ -109,6 +114,8 @@ button.mini{min-height:36px;padding:0;font-size:15px}
 <input type="file" id="setFile" accept=".json,application/json" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js"></script>
+<script src="i18n.js"></script>
+<script src="fr.js"></script>
 <script src="fonts.js"></script>
 <script src="shaders.js"></script>
 <script src="isf.js"></script>

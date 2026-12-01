@@ -1,0 +1,139 @@
+/* Posteria in French: the dictionary for src/i18n.js (English -> French). One entry per phrase the interface
+ * shows; a word takes the English's case by itself. Palinopsia's shader names and settings are not here: they
+ * sit under translate="no" and stay as Palinopsia writes them. French spacing: a no-break space before : ; ? ! */
+(() => {
+const S = ' '; // no-break space, before the colon in French
+I18N.add({
+  // top bar
+  'Randomize': 'Hasard', 'New layout': 'Nouvelle découpe', 'Variation': 'Variation', 'Undo': 'Annuler', 'Redo': 'Rétablir',
+  'Pause': 'Pause', 'Play': 'Lecture', 'Poster preview': "Aperçu de l'affiche", 'Drop an image here': 'Déposez une image ici',
+  'Recording': 'Enregistrement',
+  // sections
+  'Text': 'Texte', 'Middle': 'Centre', 'Background': 'Arrière-plan', 'Picture fills': "Remplissages d'image", 'Format': 'Format',
+  'Layout': 'Mise en page', 'Type': 'Typographie', 'Colour': 'Couleur', 'Shapes': 'Formes', 'Frame text': 'Texte du cadre',
+  'QR code': 'Code QR', 'Motion': 'Mouvement', 'Finish': 'Finition', 'Export': 'Export', 'Settings': 'Réglages',
+  'About and credits': 'À propos et crédits',
+  // text
+  'Show text': 'Afficher le texte', 'Main text': 'Texte principal', 'Split': 'Découpe', 'Mixed': 'Mixte', 'Words': 'Mots',
+  'Two words': 'Deux mots', 'Letters': 'Lettres', 'Words a line': 'Mots par ligne', 'Auto': 'Auto', 'Capitals': 'Capitales', 'On': 'Oui',
+  'Use / or a new line to choose the lines yourself.': 'Utilisez / ou un retour à la ligne pour choisir vous-même les lignes.',
+  // middle
+  'Picture': 'Image', 'None': 'Aucune', 'Your image': 'Votre image', 'Generated (shader)': 'Générée (shader)',
+  'Load image…': 'Charger une image…', 'Replace image…': "Remplacer l'image…", 'Remove': 'Retirer',
+  'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.': "JPG, PNG, WebP ou GIF (première image). Vous pouvez aussi la déposer sur l'affiche.",
+  'Whole': 'Entière', 'Cut into pieces': 'Découpée en morceaux', 'Pieces': 'Morceaux', 'Piece shift': 'Décalage des morceaux',
+  'Pieces follow the Layout style: Grid gives rectangles, the others angled cuts.': 'Les morceaux suivent le style de mise en page : Grille donne des rectangles, les autres des coupes en biais.',
+  'Area': 'Zone', 'Middle area': 'Zone centrale', 'Whole sheet': 'Toute la feuille', 'Fit': 'Cadrage', 'Fill': 'Remplir', 'Fit inside': 'Contenir',
+  'Zoom': 'Zoom', 'Move across': 'Déplacer en largeur', 'Move down': 'Déplacer en hauteur', 'Blend': 'Fusion', 'Normal': 'Normal',
+  'Multiply': 'Produit', 'Screen': 'Superposition', 'Overlay': 'Incrustation', 'Difference': 'Différence', 'Luminosity': 'Luminosité',
+  'Hard light': 'Lumière crue', 'Opacity': 'Opacité', 'Colours': 'Couleurs', 'Its own colours': 'Ses propres couleurs',
+  'Poster palette': "Palette de l'affiche", 'Two colours': 'Deux couleurs', 'Tones': 'Tons', 'Smooth': 'Continu',
+  // sources and effects
+  'Source': 'Source', 'Dice its settings': 'Ses réglages au hasard', 'Its defaults': 'Ses réglages par défaut', 'Its settings': 'Ses réglages',
+  "One of Palinopsia's engines.": 'Un des moteurs de Palinopsia.', 'Click or drag on the poster to draw in it.': "Cliquez ou glissez sur l'affiche pour y dessiner.",
+  'It runs by itself.': 'Il tourne tout seul.', 'Effects, applied top to bottom': 'Effets, appliqués de haut en bas',
+  '+ Add effect': '+ Ajouter un effet', 'Random effects': 'Effets au hasard', 'Move up': 'Monter', 'Fire': 'Déclencher',
+  // background
+  'Shows': 'Affichage', 'Only where a fill uses it': "Seulement où un remplissage l'utilise", 'Centre band': 'Bande centrale', 'Band size': 'Taille de la bande',
+  // fills
+  'Blank cells': 'Cases vides', 'Their own colour': 'Leur propre couleur', 'Background picture': "Image d'arrière-plan", 'Middle picture': 'Image du centre',
+  'Blank cells set to Shader (or Mixed) show this picture.': 'Les cases vides réglées sur Shader (ou Mixte) montrent cette image.',
+  // format
+  'Size': 'Taille', 'Width px': 'Largeur (px)', 'Height px': 'Hauteur (px)',
+  'Post 4:5': 'Publication 4:5', 'Square 1:1': 'Carré 1:1', 'Grid 3:4': 'Grille 3:4', 'Story / Reel 9:16': 'Story / Reel 9:16',
+  'Event cover': "Couverture d'événement", 'Feed landscape': 'Fil, paysage', 'Page cover': 'Couverture de page', 'Post 16:9': 'Publication 16:9',
+  'Header 3:1': 'Bannière 3:1', 'Thumbnail': 'Miniature', 'Channel banner': 'Bannière de chaîne', 'Post 1:1': 'Publication 1:1',
+  'Link / landscape': 'Lien / paysage', 'Music': 'Musique', 'Album cover': "Pochette d'album", 'Spotify Canvas 9:16': 'Spotify Canvas 9:16',
+  'Print': 'Impression', 'Poster 2:3': 'Affiche 2:3', 'A4, 300 dpi': 'A4, 300 ppp', 'A3, 300 dpi': 'A3, 300 ppp', 'Letter, 300 dpi': 'Lettre US, 300 ppp',
+  'Tabloid 11×17, 300 dpi': 'Tabloïd 11×17, 300 ppp', 'Other': 'Autre', 'Custom size': 'Taille personnalisée',
+  // layout
+  'Style': 'Style', 'Shards (cut cells)': 'Éclats (cases découpées)', 'Grid (modules)': 'Grille (modules)', 'Stack (slanted rows)': 'Pile (rangées inclinées)',
+  'Wave': 'Vague', 'Orbit (rings)': 'Orbite (anneaux)', 'Scatter': 'Dispersion', 'Blank fill': 'Remplissage des vides', 'Ink': 'Encre', 'Accent': 'Accent',
+  'Hatching': 'Hachures', 'Dots': 'Points', 'Outline': 'Contour', 'Geometric': 'Géométrique', 'Shader': 'Shader', 'Empty': 'Vide', 'Disorder': 'Désordre',
+  'Gutter': 'Gouttière', 'Cell outlines': 'Contours des cases', 'Word order': 'Ordre des mots', 'Reading order': 'Ordre de lecture', 'Best fit': 'Meilleur ajustement',
+  'Margin': 'Marge',
+  // type
+  'Typeface': 'Police', 'Upload a font…': 'Importer une police…', 'Same as main text': 'Comme le texte principal', 'Distortion': 'Déformation',
+  'Cell padding': 'Retrait dans les cases', 'Tracking': 'Interlettrage', 'Solid': 'Plein', 'Solid + shadow': 'Plein + ombre', 'Outline width': 'Épaisseur du contour',
+  'Word colours': 'Couleurs des mots', 'Ink only': 'Encre seule', 'Ink + accent 1': 'Encre + accent 1', 'Ink + both accents': 'Encre + les deux accents',
+  // colour
+  'Palettes': 'Palettes', 'Ground': 'Fond', 'Accent 1': 'Accent 1', 'Accent 2': 'Accent 2',
+  // shapes
+  'Off': 'Aucune', 'Discs': 'Disques', 'Rings': 'Anneaux', 'Bars': 'Barres', 'Arcs': 'Arcs', 'Crosses': 'Croix', 'Blobs': 'Taches', 'Stripes': 'Rayures',
+  'Halftone field': 'Trame de points', 'Count': 'Nombre', 'Layer': 'Plan', 'Behind text': 'Derrière le texte', 'Over text': 'Devant le texte', 'Text area': 'Zone du texte',
+  // frame text and composition
+  'Composed (Variation)': 'Composée (Variation)', 'Top and bottom': 'Haut et bas', 'Over the text': 'Par-dessus le texte', 'Side rails': 'Bandes latérales',
+  'Leading': 'Interligne', 'Crop marks': 'Traits de coupe', 'Title': 'Titre', 'Subtitle': 'Sous-titre', 'Date': 'Date', 'Time': 'Heure', 'Place': 'Lieu',
+  'Block 1': 'Bloc 1', 'Block 2': 'Bloc 2', 'Block 3': 'Bloc 3', 'New variation': 'Nouvelle variation', 'Compose a variation': 'Composer une variation',
+  'Masthead': 'En-tête', 'Title at the foot': 'Titre en pied', 'Sidebar': 'Colonne latérale', 'Vertical title': 'Titre vertical', 'Diagonal': 'Diagonale',
+  'Centred': 'Centrée',
+  // QR
+  'Link': 'Lien', 'Caption': 'Légende', 'Spot': 'Emplacement', 'Best place': 'Meilleur endroit', 'Lower right': 'En bas à droite', 'Lower left': 'En bas à gauche',
+  'Upper right': 'En haut à droite', 'Upper left': 'En haut à gauche', 'Where I put it': 'Là où je le place', 'Across': 'Horizontal', 'Down': 'Vertical',
+  'Leave it empty for no code. Check it with your phone before printing.': "Laissez vide pour ne pas avoir de code. Vérifiez-le avec votre téléphone avant d'imprimer.",
+  'This link is too long for a QR code.': 'Ce lien est trop long pour un code QR.',
+  // motion and finish
+  'Animate': 'Animer', 'Loop length': 'Durée de la boucle', 'Cycles a loop': 'Cycles par boucle', 'Shader speed': 'Vitesse des shaders',
+  'Layout motion': 'Mouvement de la mise en page', 'Letter wobble': 'Tremblement des lettres', 'Shape drift': 'Dérive des formes', 'Still frame': 'Image fixe',
+  'The moment of the loop shown and exported as an image.': 'Le moment de la boucle affiché et exporté en image.', 'Grain': 'Grain', 'Misregistration': 'Défaut de repérage',
+  // export
+  'Image': 'Image', 'Scale': 'Échelle', 'Export image': "Exporter l'image", 'Video length': 'Durée de la vidéo', 'loop': 'boucle', 'loops': 'boucles',
+  'Record video': 'Enregistrer la vidéo', 'This browser cannot record video.': "Ce navigateur ne peut pas enregistrer de vidéo.",
+  'The image was too large for this browser.': "L'image était trop grande pour ce navigateur.",
+  // settings
+  'Save session': 'Enregistrer la session', 'Open session': 'Ouvrir une session', 'Reset everything': 'Tout réinitialiser', 'Tap again to reset': 'Touchez encore pour réinitialiser',
+  'A session file holds everything: the settings, your image, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.':
+    "Un fichier de session contient tout : les réglages, votre image, une police importée et ce que vous avez dessiné dans Marbling, Relief et Diffusion. Ouvrez-le sur n'importe quel appareil pour continuer. Ce navigateur garde aussi tout cela d'une visite à l'autre.",
+  'Session opened': 'Session ouverte', 'Settings loaded': 'Réglages chargés', 'That file is not a Posteria session.': "Ce fichier n'est pas une session Posteria.",
+  'That file is not an image.': "Ce fichier n'est pas une image.", 'Could not read that image.': "Impossible de lire cette image.", 'Not saved': 'Non enregistré',
+  'This browser has no WebGL2: shaders and images are off.': "Ce navigateur n'a pas WebGL2 : les shaders et les images sont désactivés.",
+  'The fonts could not be read.': 'Les polices sont illisibles.', 'opentype.js did not load.': "opentype.js ne s'est pas chargé.",
+  // credits
+  'A generative poster maker by Filliformes, free software under the GNU GPL 3.0 or later.': "Un générateur d'affiches de Filliformes, logiciel libre sous licence GNU GPL 3.0 ou ultérieure.",
+  "The background and middle shaders and effects are Palinopsia's (Filliformes, GPL-3.0-or-later), run by the same ISF runtime, interactive-shader-format (ISC, Michael Feldstein). Code inside them that came from others: David Hoskins' Hash without Sine, Inigo Quilez's gradient noise, Voronoi border and heart distance, Morten S. Mikkelsen's hex tiling, and the feature set of VIDVOX's VHS Glitch (all MIT). The full list is THIRD_PARTY_NOTICES.md in the source.":
+    "Les shaders et effets de l'arrière-plan et du centre sont ceux de Palinopsia (Filliformes, GPL-3.0 ou ultérieure), exécutés par le même moteur ISF, interactive-shader-format (ISC, Michael Feldstein). Le code venu d'autres personnes qu'ils contiennent : Hash without Sine de David Hoskins, le bruit de gradient, la bordure de Voronoï et la distance au cœur d'Inigo Quilez, le pavage hexagonal de Morten S. Mikkelsen, et les fonctions du VHS Glitch de VIDVOX (tous sous MIT). La liste complète est dans THIRD_PARTY_NOTICES.md, dans le code source.",
+  "Seven of Palinopsia's native engines (Model, Relief, Fur, Lattice, Automata, Marbling, Diffusion) are bundled from its own code. QR codes: qrcode-generator by Kazuhiko Arase (MIT); QR Code is a registered trademark of DENSO WAVE.":
+    "Sept moteurs natifs de Palinopsia (Model, Relief, Fur, Lattice, Automata, Marbling, Diffusion) sont repris de son propre code. Codes QR : qrcode-generator de Kazuhiko Arase (MIT) ; QR Code est une marque déposée de DENSO WAVE.",
+  'The idea of cutting the sheet into cells that each hold one warped word comes from FRACTURED by Mark Do (markdo27.github.io). None of its code is used here.':
+    "L'idée de découper la feuille en cases qui portent chacune un mot déformé vient de FRACTURED de Mark Do (markdo27.github.io). Aucun de son code n'est utilisé ici.",
+  'Fonts: Anton, Archivo Black, DM Serif Display, Major Mono Display, Space Grotesk, all under the SIL Open Font License 1.1, via Fontsource. Glyph outlines read with opentype.js (MIT, Frederik De Bleser).':
+    "Polices : Anton, Archivo Black, DM Serif Display, Major Mono Display, Space Grotesk, toutes sous SIL Open Font License 1.1, via Fontsource. Contours des glyphes lus avec opentype.js (MIT, Frederik De Bleser).",
+  'Platform sizes are the ones Meta, X, Google, LinkedIn and Spotify recommended in 2025-26. They change: check before printing or posting.':
+    "Les tailles des plateformes sont celles que Meta, X, Google, LinkedIn et Spotify recommandaient en 2025-26. Elles changent : vérifiez avant d'imprimer ou de publier.",
+  // shader groups (the menus' headings)
+  'Posteria': 'Posteria', 'engines': 'moteurs', 'Generators': 'Générateurs', 'Effects': 'Effets', 'Generator': 'Générateur', 'Noise': 'Bruit', 'Glitch': 'Glitch',
+  'Geometry': 'Géométrie', 'Painterly': 'Pictural', 'Space': 'Espace', 'Particles': 'Particules', 'Analog': 'Analogique', 'Scan': 'Balayage', 'Organic': 'Organique',
+  'Feedback': 'Rétroaction', 'Texture': 'Texture', 'Color': 'Couleur', 'Distort': 'Déformation', 'Stylize': 'Stylisation', 'Utility': 'Utilitaire', 'Glass': 'Verre',
+  'Weather': 'Météo', 'Codec': 'Codec', 'Film': 'Film', 'Blur': 'Flou', 'Cameraless': 'Sans caméra', 'Master': 'Master', 'Optical': 'Optique', 'Stereo': 'Stéréo',
+  'Frame Store': "Mémoire d'image", 'Key': 'Incrustation'
+});
+// phrases with a value in them
+const tail = (m, f) => m;
+I18N.rule(/^Image loaded: (.+)$/, m => 'Image chargée' + S + ': ' + m[1]);
+I18N.rule(/^Font loaded: (.+)$/, m => 'Police chargée' + S + ': ' + m[1]);
+I18N.rule(/^Could not read that font\.\s*(.*)$/, m => 'Impossible de lire cette police.' + (m[1] ? ' ' + m[1] : ''));
+I18N.rule(/^Saved (.+)$/, m => 'Enregistré' + S + ': ' + m[1]);
+I18N.rule(/^Could not save: (.+)$/, m => "Impossible d'enregistrer" + S + ': ' + m[1]);
+I18N.rule(/^A shader could not run here \((.+)\)\.$/, m => "Un shader n'a pas pu s'exécuter ici (" + m[1] + ').');
+I18N.rule(/^Something failed while drawing: (.+)$/, m => 'Un problème est survenu pendant le dessin' + S + ': ' + m[1]);
+I18N.rule(/^The export failed: (.+)$/, m => "L'export a échoué" + S + ': ' + m[1]);
+I18N.rule(/^The recording stopped: (.+)$/, m => "L'enregistrement s'est arrêté" + S + ': ' + m[1]);
+I18N.rule(/^Scaled down to (\d+) × (\d+) px, the most this browser takes\.$/, m => 'Réduite à ' + m[1] + ' × ' + m[2] + ' px, le maximum pour ce navigateur.');
+I18N.rule(/^On the poster: (.+)$/, m => "Sur l'affiche" + S + ': ' + m[1]);
+I18N.rule(/^(.+)\. Kept in this browser and in saved sessions\.$/, m => m[1] + '. Gardée dans ce navigateur et dans les sessions enregistrées.');
+I18N.rule(/^One of Palinopsia's engines\. (.+)$/, (m, tr) => 'Un des moteurs de Palinopsia. ' + tr(m[1]));
+I18N.rule(/^(\d+) (loops?)$/, m => m[1] + (m[1] === '1' ? ' boucle' : ' boucles'));
+I18N.rule(/^Composition: (.+), (\d+) columns$/, (m, tr) => 'Composition' + S + ': ' + tr(m[1]) + ', ' + m[2] + ' colonnes');
+I18N.rule(/^(.+), (\d+) columns, type scale ([\d.]+)(, mirrored)?\. Or press V\.$/, (m, tr) =>
+  tr(m[1]) + ', ' + m[2] + ' colonnes, échelle typographique ' + m[3].replace('.', ',') + (m[4] ? ', en miroir' : '') + '. Ou appuyez sur V.');
+I18N.rule(/^Records the loop \(or several\) in real time as (MP4|WebM)\. Type, shapes and grain loop seamlessly; most shaders run on their own clock and do not\. Large print sizes are scaled to 1920 px on the long side\.( Instagram wants MP4: Safari and recent Chrome record it\.)?$/, m =>
+  'Enregistre la boucle (ou plusieurs) en temps réel, en ' + m[1] + '. Le texte, les formes et le grain bouclent sans raccord ; la plupart des shaders suivent leur propre horloge et ne bouclent pas. Les grands formats d\'impression sont ramenés à 1920 px sur le grand côté.'
+  + (m[2] ? ' Instagram demande du MP4' + S + ': Safari et les versions récentes de Chrome en enregistrent.' : ''));
+// the format's badge under the poster: "Instagram Post 4:5, 1080 × 1350 px"
+I18N.rule(/^(Instagram|Facebook|X|YouTube|LinkedIn|Music|Print|Other) (.+), (\d+) × (\d+) px$/, (m, tr) => tr(m[1]) + ' ' + tr(m[2]) + ', ' + m[3] + ' × ' + m[4] + ' px');
+I18N.rule(/^(\d+) × (\d+) px$/, m => m[0]);
+// a format in the menu: "Post 4:5  1080×1350"
+I18N.rule(/^(.+?)  (\d+×\d+)$/, (m, tr) => tr(m[1]) + '  ' + m[2]);
+// a source group: "Palinopsia: Organic"
+I18N.rule(/^Palinopsia: (.+)$/, (m, tr) => 'Palinopsia' + S + ': ' + tr(m[1]));
+})();

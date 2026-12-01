@@ -887,14 +887,14 @@ function makeCtrl(c) {
 function shaderSelect(id, list, groupOf, extra) {
   const s = el('select', {id}); if (extra) extra.forEach(([v, t]) => s.appendChild(el('option', {value: v}, t)));
   const groups = {}; list.forEach(i => { const g = groupOf(SH[i]); (groups[g] = groups[g] || []).push(i); });
-  Object.keys(groups).forEach(g => { const og = el('optgroup', {label: g}); groups[g].sort((a, b) => SH[a].name.localeCompare(SH[b].name)).forEach(i => og.appendChild(el('option', {value: i}, SH[i].name))); s.appendChild(og); });
+  Object.keys(groups).forEach(g => { const og = el('optgroup', {label: g}); groups[g].sort((a, b) => SH[a].name.localeCompare(SH[b].name)).forEach(i => og.appendChild(el('option', {value: i, translate: 'no'}, SH[i].name))); s.appendChild(og); });
   return s;
 }
 // Choices Posteria cannot serve.
 const HIDE = {'gen-model': {shape: [15]}, 'gen-relief': {draw: [3]}, 'gen-diffuse': {curves: [2, 3]}}; // no model files, camera or moving layers here
 function paramRows(box, slotKey, id, get, put) {
   for (const i of knobs(id)) {
-    const lab = (i.LABEL || i.NAME).replace(/([a-z])([A-Z])/g, '$1 $2'); const cid = 'p_' + slotKey + '_' + i.NAME; const row = el('div', {class: 'row'}); const v = get(i.NAME);
+    const lab = (i.LABEL || i.NAME).replace(/([a-z])([A-Z])/g, '$1 $2'); const cid = 'p_' + slotKey + '_' + i.NAME; const row = el('div', {class: 'row', translate: 'no'}); const v = get(i.NAME);
     if (i.TYPE === 'float') { row.appendChild(el('label', {for: cid}, lab)); const r = el('input', {type: 'range', id: cid, min: i.MIN, max: i.MAX, step: (i.MAX - i.MIN) / 500}); r.value = v; const o = el('span', {class: 'val'}, (+v).toFixed(2));
       r.oninput = () => { put(i.NAME, +r.value); o.textContent = (+r.value).toFixed(2); }; r.onchange = commit; r.ondblclick = () => { r.value = i.DEFAULT; r.oninput(); commit(); }; row.append(r, o); }
     else if (i.TYPE === 'long') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const sl = el('select', {id: cid}); (i.VALUES || []).forEach((x, n) => { if ((HIDE[id] && HIDE[id][i.NAME] || []).includes(x)) return; sl.appendChild(el('option', {value: x}, (i.LABELS || [])[n] || String(x))); }); sl.value = v; sl.onchange = () => { put(i.NAME, +sl.value); commit(); }; row.appendChild(sl); }
@@ -902,7 +902,7 @@ function paramRows(box, slotKey, id, get, put) {
     else if (i.TYPE === 'color') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const ci = el('input', {type: 'color', id: cid}); const a = Array.isArray(v) ? v : [1, 1, 1, 1]; ci.value = '#' + a.slice(0, 3).map(x => Math.round(clamp(x, 0, 1) * 255).toString(16).padStart(2, '0')).join(''); ci.oninput = () => put(i.NAME, [...hex3(ci.value), a[3] ?? 1]); ci.onchange = commit; row.appendChild(ci); }
     else if (i.TYPE === 'point2D') { row.className = 'row wide'; row.appendChild(el('label', null, lab)); const w = el('div', {class: 'two'}); const p = Array.isArray(v) ? v.slice() : [.5, .5]; const mn = i.MIN || [0, 0], mx = i.MAX || [1, 1];
       [0, 1].forEach(n => { const r = el('input', {type: 'range', min: mn[n], max: mx[n], step: (mx[n] - mn[n]) / 300, 'aria-label': lab + (n ? ' y' : ' x')}); r.value = p[n]; r.oninput = () => { p[n] = +r.value; put(i.NAME, p.slice()); }; r.onchange = commit; w.appendChild(r); }); row.appendChild(w); }
-    else if (i.TYPE === 'event') { row.className = 'row wide'; row.appendChild(el('label', null, lab)); const b = el('button', null, 'Fire'); b.onclick = () => { pulses.add(slotKey + ':' + i.NAME); dirty = true; }; row.appendChild(b); }
+    else if (i.TYPE === 'event') { row.className = 'row wide'; row.appendChild(el('label', null, lab)); const b = el('button', {translate: 'yes'}, 'Fire'); b.onclick = () => { pulses.add(slotKey + ':' + i.NAME); dirty = true; }; row.appendChild(b); }
     else continue;
     box.appendChild(row);
   }
@@ -912,7 +912,7 @@ function srcPicker(slot) {
   const r1 = el('div', {class: 'row wide'}); r1.appendChild(el('label', {for: 'c_' + key}, 'Source'));
   const s = shaderSelect('c_' + key, GEN_IDS, genGroup, slot === 'bg' ? [['none', 'None']] : null); s.value = S[key]; s.onchange = () => { set(key, s.value); commit(); syncUI(); }; r1.appendChild(s); box.appendChild(r1);
   if (!SH[S[key]]) return box;
-  const desc = (head(SH[S[key]]).DESCRIPTION || '').split(/\.\s/)[0]; if (desc) { const d0 = desc.replace(/^[^:]+:\s*/, ''); box.appendChild(el('p', {class: 'note'}, d0.charAt(0).toUpperCase() + d0.slice(1) + (/[.!?]$/.test(d0) ? '' : '.'))); }
+  const desc = (head(SH[S[key]]).DESCRIPTION || '').split(/\.\s/)[0]; if (desc) { const d0 = desc.replace(/^[^:]+:\s*/, ''); box.appendChild(el('p', {class: 'note', translate: 'no'}, d0.charAt(0).toUpperCase() + d0.slice(1) + (/[.!?]$/.test(d0) ? '' : '.'))); }
   if (SH[S[key]].native) { const n = ENGINE && ENGINE.nativeOf(slot + ':src'); const hint = n && n.pointerHint ? n.pointerHint() : '';
     box.appendChild(el('p', {class: 'note'}, hint ? 'On the poster: ' + hint : 'One of Palinopsia\'s engines. ' + (['gen-marble','gen-relief','gen-fur','gen-diffuse'].includes(S[key]) ? 'Click or drag on the poster to draw in it.' : 'It runs by itself.'))); }
   const acts = el('div', {class: 'two'}); const d = el('button', null, 'Dice its settings'), z = el('button', null, 'Its defaults');
@@ -968,6 +968,9 @@ $('bRedo').onclick = () => { if (!fut.length) return; hist.push(last); restore(f
 $('bSeed').onclick = () => { S.seed = Math.floor(Math.random() * 1e9); LAY = null; dirty = true; commit(); };
 $('bPlay').onclick = () => { set('animate', !S.animate); syncUI(); commit(); };
 $('bRand').onclick = randomize;
+// English or French (src/i18n.js, src/fr.js); English unless this browser chose French.
+function langMarks() { const l = window.I18N ? I18N.lang() : 'en'; document.querySelectorAll('#bLang span').forEach(s => s.classList.toggle('on', s.dataset.l === l)); }
+if (window.I18N) { $('bLang').onclick = () => { I18N.set(I18N.lang() === 'en' ? 'fr' : 'en'); langMarks(); }; langMarks(); } else $('bLang').hidden = true;
 $('bVar').onclick = () => variation();
 function randomize() {
   const r = Math.random; const P = Object.keys(PALETTES);

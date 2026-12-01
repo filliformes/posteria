@@ -208,6 +208,8 @@ I18N.add({'PSD with layers': 'PSD avec calques', 'SVG with vectors': 'SVG vector
   'PSD: each part on its own layer (Photoshop), at the size above. SVG: words, shapes and outlines as vectors, pictures and grain inside it (Illustrator).':
     'PSD : chaque partie sur son propre calque (Photoshop), à la taille ci-dessus. SVG : mots, formes et contours en vectoriel, images et grain intégrés (Illustrator).'});
 I18N.rule(/^The (PSD|SVG) export failed: (.+)$/, m => "L'export " + m[1] + ' a échoué' + S + ': ' + m[2]);
+I18N.add({'Randomize this section': 'Cette section au hasard', "This section's defaults": 'Les réglages par défaut de cette section'});
+I18N.rule(/^(.+): back to its defaults\.$/, (m, tr) => tr(m[1]) + S + ': réglages par défaut.');
 I18N.add({'Caption place': 'Place de la légende', 'Under, on the side of the code': 'Dessous, du côté du code', 'Under, centred': 'Dessous, centrée', 'Under, left': 'Dessous, à gauche',
   'Under, right': 'Dessous, à droite', 'Over, centred': 'Dessus, centrée', 'Over, left': 'Dessus, à gauche', 'Over, right': 'Dessus, à droite', 'Left of the code': 'À gauche du code', 'Right of the code': 'À droite du code',
   'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.':

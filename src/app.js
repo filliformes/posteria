@@ -1724,7 +1724,12 @@ function buildUI() {
     if (jump) { const b = el('button', {class: 'chip'}, g); b.onclick = () => { const pn = document.querySelector('.panel'), hd = document.querySelector('.head'); const top = h.offsetTop - (getComputedStyle(hd).position === 'sticky' ? hd.offsetHeight : 0); if (pn.scrollHeight > pn.clientHeight) pn.scrollTo({top, behavior: 'smooth'}); else h.scrollIntoView({behavior: 'smooth'}); }; jump.appendChild(b); }
     for (const t of list) { const [title, open, ctrls] = byTitle[t]; done.add(t);
       const d = el('details', {'data-k': title}); if (title in folds ? folds[title] : open) d.open = true;
-      const sm = el('summary'); const tx = el('span', {class: 'st'}); tx.append(el('b', null, title)); if (HINTS[title]) tx.append(el('small', null, HINTS[title])); sm.appendChild(tx); d.appendChild(sm);
+      const sm = el('summary'); const tx = el('span', {class: 'st'}); tx.append(el('b', null, title)); if (HINTS[title]) tx.append(el('small', null, HINTS[title])); sm.appendChild(tx);
+      // as in Palinopsia: dice this section, or put it back to its defaults (the words typed stay)
+      const tools = el('span', {class: 'sectools'}); const tb = (cls, label, svg, fn) => { const b = el('button', {class: 'stool ' + cls, title: label, 'aria-label': label}); b.innerHTML = svg; b.onclick = e => { e.preventDefault(); e.stopPropagation(); fn(); }; tools.appendChild(b); };
+      if (!NO_DICE.includes(title)) tb('dice', 'Randomize this section', DICE_SVG, () => diceSection(title));
+      if (title !== 'Settings') tb('back', 'This section\'s defaults', BACK_SVG, () => defaultsSection(title));
+      sm.appendChild(tools); d.appendChild(sm);
       const sec = el('div', {class: 'sec'}); d.appendChild(sec);
       for (const c of ctrls) { const row = makeCtrl(c); rowsBy[c.k] = {row, c}; sec.appendChild(row); }
       root.appendChild(d); }
@@ -1953,6 +1958,45 @@ function fxChain(slot) {
 }
 // The dice of the Background and Middle sections: everything in that part at once (source and its settings,
 // effects, colours, tones, how it shows); the rest of the poster stays. Undo goes back.
+// Section dice and defaults. What a section holds: the keys of its controls, and what lives behind its custom
+// controls. Words people typed (the texts, the link, the caption, the session's name, the sponsors) are never touched.
+const NO_DICE = ['Format', 'Export', 'Settings'];
+const DICE_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="13" r="1.5" fill="currentColor"/><circle cx="10" cy="10" r="1.5" fill="currentColor"/></svg>';
+const BACK_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5.2 8.5A5.5 5.5 0 1 1 5 12.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.4 4.2v4.6H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const WORDS = ['text', 'brand', 'sub', 'date', 'time', 'place', 'addr', 'blockA', 'blockB', 'blockC', 'qrUrl', 'qrCaption', 'sponsors', 'sessionName', 'cw', 'ch', 'showText', 'spoOn'];
+const SECTION_EXTRA = {Middle: ['midSrc', 'midVals', 'midFx'], Background: ['bgSrc', 'bgVals', 'bgFx'], Colour: ['palette', 'bg', 'ink', 'a1', 'a2'], Elements: ['el'], 'Living letters': ['lpFx', 'lpTitle'],
+  'Frame text': ['comp'], Export: ['imgType', 'exportScale', 'vidRepeat']};
+function sectionKeys(title) {
+  const sec = SECTIONS.find(x => x[0] === title); if (!sec) return []; const ks = new Set(SECTION_EXTRA[title] || []);
+  for (const c of sec[2]) { if (c.t === 'pair') { ks.add(c.a.k); ks.add(c.b.k); } else if (c.k[0] !== '_') ks.add(c.k); }
+  return [...ks].filter(k => k in DEF && !WORDS.includes(k));
+}
+function defaultsSection(title) {
+  for (const k of sectionKeys(title)) S[k] = JSON.parse(JSON.stringify(DEF[k]));
+  if (title === 'Format') fit(); LAY = null; dirty = true; commit(); syncUI(); toast(title + ': back to its defaults.');
+}
+function diceSection(title) {
+  const r = Math.random;
+  if (title === 'Background' || title === 'Middle') { diceSlot(title === 'Background' ? 'bg' : 'mid'); return; }
+  if (title === 'Colour') { applyPalette(pick(r, Object.keys(PALETTES))); if (r() < .5) [S.a1, S.a2] = [S.a2, S.a1]; LAY = null; dirty = true; commit(); syncUI(); return; }
+  if (title === 'Living letters') { const ids = LP_TYPES.map(t => t[0]).sort(() => r() - .5).slice(0, 1 + Math.floor(r() * 2));
+    S.lpFx = ids.map(id => { const v = {}; for (const [k, d] of Object.entries(LPT[id][2])) { const x = lerp(d[1], d[2], .2 + r() * .6); v[k] = d[4] ? Math.round(x) : +x.toFixed(3); } return {id, v}; }); dirty = true; commit(); syncUI(); return; }
+  if (title === 'Elements') { const el2 = Object.assign({}, S.el);
+    for (const k of TEXT_ELS) { const e = Object.assign({}, el2[k] || {}); e.blend = r() < .6 ? 'normal' : pick(r, ['multiply', 'difference', 'exclusion', 'overlay', 'screen', 'softlight']);
+      e.depth = pick(r, ['none', 'none', 'extrude', 'shadow', 'fade']); e.dAmt = +(.15 + r() * .5).toFixed(2); e.dAng = Math.round(r() * 360); e.tiltX = r() < .25 ? +((r() - .5) * .8).toFixed(2) : 0; e.tiltY = r() < .25 ? +((r() - .5) * .8).toFixed(2) : 0; e.bevel = r() < .3 ? +(r() * .8).toFixed(2) : 0; el2[k] = e; }
+    S.el = el2; dirty = true; commit(); syncUI(); return; }
+  // any other section: each of its controls drawn at random, sliders towards the middle of their range
+  const sec = SECTIONS.find(x => x[0] === title); if (!sec) return;
+  for (const c of sec[2]) { if (!(c.k in DEF) || WORDS.includes(c.k)) continue;
+    if (c.t === 'rng') { const x = c.min + (c.max - c.min) * (.1 + (r() + r()) / 2 * .8); S[c.k] = c.step >= 1 ? Math.round(x) : +x.toFixed(3); }
+    else if (c.t === 'sel') { const v = pick(r, c.o)[0]; S[c.k] = typeof DEF[c.k] === 'number' ? +v : v; }
+    else if (c.t === 'chk') S[c.k] = r() < .5;
+    else if (c.t === 'font') S[c.k] = c.same && r() < .3 ? 'same' : pick(r, Object.keys(FONTMETA)); }
+  if (title === 'Frame text' && S.frame === 'off') S.frame = 'bands';
+  if (title === 'Shapes' && S.spKind === 'none') S.spKind = pick(r, ['discs', 'bars', 'arcs', 'blobs', 'stripes']);
+  if (title === 'Finish' && !(S.grain > 0)) S.grain = +(.2 + r() * .4).toFixed(2);
+  LAY = null; dirty = true; commit(); syncUI();
+}
 function diceSlot(slot) {
   const r = Math.random, srcs = GEN_IDS.filter(i => i !== 'solid-color'), BL = ['normal', 'normal', 'normal', 'multiply', 'screen', 'overlay', 'softlight', 'difference', 'exclusion', 'lighten', 'darken', 'add', '50add'];
   if (slot === 'bg') {

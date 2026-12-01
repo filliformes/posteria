@@ -28,7 +28,9 @@ The top bar:
 | EN / FR | | the language of the interface (English by default, remembered) |
 
 Under them, a bar jumps to each of the panel's five groups. Every section shows, next to its
-name, what it holds. On and off are switches; short choices are buttons side by side; short
+name, what it holds, and two buttons, as in Palinopsia: a dice that randomizes that section and a
+curved arrow that puts it back to its defaults (the words typed are never touched). On and off are
+switches; short choices are buttons side by side; short
 fields sit two to a line. The panel's width can be dragged by its left edge (or set with the
 arrow keys on it); a double click goes back to the usual width.
 

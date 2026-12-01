@@ -480,7 +480,7 @@ let LAY = null;
 function layout(W, H) {
   const r = rng(S.seed); const mn = Math.min(W, H);
   // the sponsors' line first: the rest of the poster is laid out above it
-  const SP = sponsorsGeom(W, H, mn), Hf = SP ? H - SP.reserve : H; const F = frameGeom(W, Hf, mn); F.res = H - Hf;
+  const SP = sponsorsGeom(W, H, mn), spMoved = !!(E('sponsors').dx || E('sponsors').dy), Hf = SP && !spMoved ? H - SP.reserve : H; const F = frameGeom(W, Hf, mn); F.res = H - Hf;
   for (const it of F.items) { const e = (S.el || {})[it.k]; if (e && (e.dx || e.dy)) { it.x += e.dx * W; it.y += e.dy * H; } }
   if (SP) { const e = E('sponsors'); moveSponsors(SP, e.dx * W, e.dy * H); }
   const QR = qrPlace(F, W, Hf, mn, SP ? [SP.box] : []); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0;
@@ -1358,13 +1358,31 @@ const sendPtr = (t, phase, e) => { const ev = {phase, pid: 0, u: clamp(t.u, 0, 1
   try { t.src.pointer(ev); } catch (err) {} dirty = true; };
 // Unlocked elements: outlined on the preview, dragged with the pointer, put back with a double click.
 let SEL = 'title', dragEl = null, hoverEl = null;
-function elBoxes() {
+// raw: the exact boxes (for snapping); otherwise padded a little (easier to grab, and to see)
+function elBoxes(raw) {
   if (!LAY) return []; const out = [], g = {};
   if (S.frame !== 'off') for (const it of LAY.F.items) { const b = itemBox(it, LAY.F.ff); g[it.k] = g[it.k] ? union(g[it.k], b) : b; }
-  for (const k of TEXT_ELS) if (g[k]) { const p = LAY.F.fs * .3; out.push({k, b: [g[k][0] - p, g[k][1] - p, g[k][2] + p, g[k][3] + p]}); }
-  if (LAY.sp) { const p = LAY.F.fs * .3, b = LAY.sp.box; out.push({k: 'sponsors', b: [b[0] - p, b[1] - p, b[2] + p, b[3] + p]}); }
-  if (LAY.qr) { const Q = LAY.qr, q = Q.v / Q.n * 4, b = [Q.x - q, Q.y - q, Q.x + Q.v + q, Q.y + Q.v + q]; out.push({k: 'qr', b: Q.c ? union(b, Q.c.box) : b}); }
+  for (const k of TEXT_ELS) if (g[k]) { const p = raw ? 0 : LAY.F.fs * .3; out.push({k, b: [g[k][0] - p, g[k][1] - p, g[k][2] + p, g[k][3] + p]}); }
+  if (LAY.sp) { const p = raw ? 0 : LAY.F.fs * .3, b = LAY.sp.box; out.push({k: 'sponsors', b: [b[0] - p, b[1] - p, b[2] + p, b[3] + p]}); }
+  if (LAY.qr) { const Q = LAY.qr, q = raw ? 0 : Q.v / Q.n * 4, b = [Q.x - q, Q.y - q, Q.x + Q.v + q, Q.y + Q.v + q]; out.push({k: 'qr', b: Q.c ? union(b, Q.c.box) : b}); }
   return out;
+}
+// Magnetic guides: while dragging, an element's edges and centre snap to the sheet's edges, margins and
+// centre lines, to the main text's area, and to the other elements' edges and centres (Alt: no snapping).
+function snapTargets(k) {
+  const W = LAY.W, H = LAY.H, m = LAY.F.m, Z = LAY.Z, xs = [[0], [m], [W / 2, 'c'], [W - m], [W], [Z.x0], [Z.x1]], ys = [[0], [m], [H / 2, 'c'], [H - m], [H], [Z.y0], [Z.y1]];
+  for (const o of elBoxes(true)) if (o.k !== k) { const b = o.b; xs.push([b[0], o.k], [(b[0] + b[2]) / 2, o.k], [b[2], o.k]); ys.push([b[1], o.k], [(b[1] + b[3]) / 2, o.k], [b[3], o.k]); }
+  return {xs, ys};
+}
+function snapMove(d, dx, dy) {
+  const th = 7 * LAY.W / Math.max(1, view.clientWidth), b = d.b0, guides = [];
+  const axis = (lo, hi, delta, ts) => { const es = [lo + delta, (lo + hi) / 2 + delta, hi + delta]; let best = null;
+    for (const e of es) for (const t of ts) { const dd = t[0] - e; if (Math.abs(dd) < th && (!best || Math.abs(dd) < Math.abs(best))) best = dd; }
+    if (best === null) return [delta, []]; const nd = delta + best, hit = [];
+    for (const e of [lo + nd, (lo + hi) / 2 + nd, hi + nd]) for (const t of ts) if (Math.abs(t[0] - e) < .5 && !hit.includes(t[0])) hit.push(t[0]);
+    return [nd, hit]; };
+  const [nx, gx] = axis(b[0], b[2], dx, d.t.xs), [ny, gy] = axis(b[1], b[3], dy, d.t.ys);
+  gx.forEach(x => guides.push(['v', x])); gy.forEach(y => guides.push(['h', y])); return {dx: nx, dy: ny, guides};
 }
 const posterPt = e => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * LAY.W, (e.clientY - r.top) / r.height * LAY.H]; };
 function hitEl(e) { if (!LAY) return null; const [x, y] = posterPt(e); const bs = elBoxes().filter(o => E(o.k).open);
@@ -1373,6 +1391,8 @@ function drawOverlay(x) {
   const open = elBoxes().filter(o => E(o.k).open); if (!open.length) return;
   const u = view.width / Math.max(1, view.clientWidth) / K; // poster units in a screen pixel
   x.save(); x.setTransform(K, 0, 0, K, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+  if (dragEl && dragEl.guides) { x.setLineDash([]); x.lineWidth = 1.5 * u; x.strokeStyle = '#ff2bd6'; x.beginPath();
+    for (const [o, v] of dragEl.guides) { if (o === 'v') { x.moveTo(v, 0); x.lineTo(v, LAY.H); } else { x.moveTo(0, v); x.lineTo(LAY.W, v); } } x.stroke(); }
   for (const o of open) { const [x0, y0, x1, y1] = o.b, on = o.k === SEL || o.k === hoverEl || (dragEl && dragEl.k === o.k);
     if (on) { x.fillStyle = 'rgba(255,75,31,.12)'; x.fillRect(x0, y0, x1 - x0, y1 - y0); }
     x.setLineDash([]); x.lineWidth = 4 * u; x.strokeStyle = 'rgba(0,0,0,.5)'; x.strokeRect(x0, y0, x1 - x0, y1 - y0);
@@ -1387,13 +1407,14 @@ view.addEventListener('pointerdown', e => {
   const k = hitEl(e);
   if (k) { e.preventDefault(); const [x, y] = posterPt(e);
     if (k === 'qr' && S.qrSpot !== 'custom' && LAY.qr) { const Q = LAY.qr; S.qrX = (Q.x + Q.v / 2) / LAY.W; S.qrY = (Q.y + Q.v / 2) / LAY.H; S.qrSpot = 'custom'; }
-    const e0 = E(k); dragEl = {k, x, y, dx: e0.dx, dy: e0.dy, qx: S.qrX, qy: S.qrY}; try { view.setPointerCapture(e.pointerId); } catch (err) {}
+    const e0 = E(k), b0 = (elBoxes(true).find(o => o.k === k) || {}).b; dragEl = {k, x, y, dx: e0.dx, dy: e0.dy, qx: S.qrX, qy: S.qrY, b0, t: snapTargets(k), guides: null}; try { view.setPointerCapture(e.pointerId); } catch (err) {}
     if (SEL !== k) { SEL = k; syncUI(); } dirty = true; return; }
   const t = pointerTarget(e); if (!t) return; e.preventDefault(); drawing = t.src; try { view.setPointerCapture(e.pointerId); } catch (err) {} sendPtr(t, 'down', e); });
 view.addEventListener('pointermove', e => {
-  if (dragEl) { const [x, y] = posterPt(e), d = dragEl, W = LAY.W, H = LAY.H;
-    if (d.k === 'qr') { S.qrX = clamp(d.qx + (x - d.x) / W, 0, 1); S.qrY = clamp(d.qy + (y - d.y) / H, 0, 1); }
-    else setEl(d.k, {dx: clamp(d.dx + (x - d.x) / W, -1, 1), dy: clamp(d.dy + (y - d.y) / H, -1, 1)});
+  if (dragEl) { const [x, y] = posterPt(e), d = dragEl, W = LAY.W, H = LAY.H; let mx = x - d.x, my = y - d.y;
+    if (d.b0 && !e.altKey) { const s = snapMove(d, mx, my); mx = s.dx; my = s.dy; d.guides = s.guides; } else d.guides = null;
+    if (d.k === 'qr') { S.qrX = clamp(d.qx + mx / W, 0, 1); S.qrY = clamp(d.qy + my / H, 0, 1); }
+    else setEl(d.k, {dx: clamp(d.dx + mx / W, -1, 1), dy: clamp(d.dy + my / H, -1, 1)});
     LAY = null; dirty = true; return; }
   if (!drawing) { const h = hitEl(e); if (h !== hoverEl) { hoverEl = h; dirty = true; } view.style.cursor = h ? 'move' : pointerTarget(e) ? 'crosshair' : ''; return; } const t = pointerTarget(e); if (t && t.src === drawing) sendPtr(t, 'move', e); });
 const ptrEnd = phase => e => { if (dragEl) { dragEl = null; dirty = true; commit(); syncUI(); return; } if (!drawing) return; const t = pointerTarget(e) || {src: drawing, u: 0, v: 0}; t.src = drawing; t.slot = null; sendPtr(t, phase, e); drawing = null; };
@@ -1642,7 +1663,7 @@ function elementsUI() {
   const box = el('div', {class: 'sec', style: 'padding:0'}); const ks = elPresent();
   if (!ks.length) { box.appendChild(el('p', {class: 'note'}, 'Nothing to move yet: write a title, a date or a block under Frame text.')); return box; }
   if (!ks.includes(SEL)) SEL = ks[0];
-  box.appendChild(el('p', {class: 'note'}, 'Everything is locked to start with. An unlocked element is outlined on the poster: drag it there. A double click puts it back.'));
+  box.appendChild(el('p', {class: 'note'}, 'Everything is locked to start with. An unlocked element is outlined on the poster: drag it there; it snaps to the margins, the centre and the other elements (hold Alt to move it freely). A double click puts it back.'));
   const list = el('div', {class: 'ellist'});
   for (const k of ks) { const e = E(k), moved = k === 'qr' ? S.qrSpot === 'custom' : !!(e.dx || e.dy);
     const r = el('div', {class: 'elrow' + (k === SEL ? ' on' : '')});

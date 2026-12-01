@@ -1355,7 +1355,11 @@ function fit() { const st = $('scroller'); const [W, H] = dims(); const bw = st.
   view.style.width = cw + 'px'; view.style.height = chh + 'px'; const dpr = Math.min(2, window.devicePixelRatio || 1); K = Math.min(cw * dpr / W, (ZOOM === null || ZOOM <= fitScale ? 1600 : 4096) / Math.max(W, H)); view.width = Math.round(W * K); view.height = Math.round(H * K);
   $('badge').textContent = (FMT[S.format].w ? FMT[S.format].g + ' ' + FMT[S.format].l + ', ' : '') + W + ' × ' + H + ' px'; dirty = true; zoomUI(); }
 function zoomUI() { const z = ZOOM === null ? fitScale : ZOOM; $('zRange').value = zToR(z); $('zVal').textContent = ZOOM === null ? 'Fit' : Math.round(z * 100) + '%';
-  const sc = $('scroller'), big = view.offsetWidth > sc.clientWidth - 40 || view.offsetHeight > sc.clientHeight - 70; $('nav').hidden = !big; drawNav(); }
+  // zoomed in: the navigator (unless hidden), and room to scroll the poster's far edges out from under it and the bar
+  const sc = $('scroller'), big = view.offsetWidth > sc.clientWidth - 40 || view.offsetHeight > sc.clientHeight - 70; $('nav').hidden = !big || navOff;
+  const nw = nav.hidden ? 0 : 196, nh = nav.hidden ? 0 : 190; view.style.marginRight = big ? 'max(0px, ' + nw + 'px)' : ''; view.style.marginBottom = big ? (nh + 40) + 'px' : '';
+  $('zNav').hidden = !big; $('zNav').setAttribute('aria-pressed', String(!navOff)); drawNav(); }
+let navOff = false;
 // Zoom to z, keeping the poster point under (cx, cy) (screen coordinates; default the window's centre) where it is.
 function setZoom(z, cx, cy) {
   const sc = $('scroller'), r = sc.getBoundingClientRect(); if (cx === undefined) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
@@ -1388,7 +1392,7 @@ function drawNav() {
   sc.addEventListener('pointermove', e => { if (!pan) return; sc.scrollLeft = pan.l - (e.clientX - pan.x); sc.scrollTop = pan.t - (e.clientY - pan.y); });
   const endPan = () => { pan = null; sc.classList.remove('panning'); }; sc.addEventListener('pointerup', endPan); sc.addEventListener('pointercancel', endPan);
   $('zRange').oninput = () => setZoom(rToZ(+$('zRange').value)); $('zIn').onclick = () => setZoom((ZOOM === null ? fitScale : ZOOM) * 1.25); $('zOut').onclick = () => setZoom((ZOOM === null ? fitScale : ZOOM) / 1.25);
-  $('zFit').onclick = () => { ZOOM = null; fit(); }; $('z100').onclick = () => setZoom(1);
+  $('zFit').onclick = () => { ZOOM = null; fit(); }; $('zNav').onclick = () => { navOff = !navOff; zoomUI(); }; $('z100').onclick = () => setZoom(1);
 }
 const ro = new ResizeObserver(fit); ro.observe($('scroller'));
 // The pointer on the poster draws in a native engine that takes it (Marbling's drops, Relief's

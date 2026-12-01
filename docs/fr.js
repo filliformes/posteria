@@ -194,6 +194,7 @@ I18N.add({'Words': 'Mots', 'Look': 'Apparence', 'Pictures': 'Images', 'Extras': 
   'Your image or a shader in the centre': 'Votre image ou un shader au centre', 'A shader behind everything': 'Un shader derrière tout', 'Pictures inside letters, cells and shapes': 'Des images dans les lettres, les cases et les formes',
   'A link as a code': 'Un lien en code', 'Logos along the foot': "Des logos au pied de l'affiche", 'Animation and its loop': 'Animation et boucle', 'Size for print or social media': "Taille pour l'impression ou les réseaux",
   'Image or video': 'Image ou vidéo', 'Save and open sessions': 'Enregistrer et ouvrir des sessions'});
+I18N.add({'Show or hide the navigator': 'Afficher ou masquer le navigateur'});
 I18N.add({'Caption place': 'Place de la légende', 'Under, on the side of the code': 'Dessous, du côté du code', 'Under, centred': 'Dessous, centrée', 'Under, left': 'Dessous, à gauche',
   'Under, right': 'Dessous, à droite', 'Over, centred': 'Dessus, centrée', 'Over, left': 'Dessus, à gauche', 'Over, right': 'Dessus, à droite', 'Left of the code': 'À gauche du code', 'Right of the code': 'À droite du code',
   'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.':

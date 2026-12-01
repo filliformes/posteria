@@ -17,11 +17,14 @@ const FONTNAMES = Object.fromEntries(Object.entries(FONTMETA).map(([k, m]) => [k
 const fonts = {};
 const fontLoading = {};
 // A typeface that is not read yet is fetched; meanwhile the poster is set in Archivo Black, then redrawn.
-function loadFont(k) {
+const fontFailed = {};
+// again: a typeface that failed is asked once more (it was chosen again)
+function loadFont(k, again) {
+  if (again && fontFailed[k]) { delete fontFailed[k]; delete fontLoading[k]; }
   const m = FONTMETA[k]; if (fonts[k] || !m || !m[2] || !window.opentype) return Promise.resolve(fonts[k]);
   return fontLoading[k] || (fontLoading[k] = fetch('fonts/' + m[2]).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(b => { fonts[k] = opentype.parse(b); geomCache.clear(); LAY = null; dirty = true; return fonts[k]; })
-    .catch(e => { delete fontLoading[k]; toast('Could not read the typeface ' + m[0] + '.'); console.warn('Posteria font', k, e); }));
+    .catch(e => { fontFailed[k] = true; toast('Could not read the typeface ' + m[0] + '.'); console.warn('Posteria font', k, e); }));
 }
 function fontOf(k) { if (fonts[k]) return fonts[k]; if (k !== 'upload') loadFont(k); return fonts.archivo; }
 const $ = id => document.getElementById(id);
@@ -94,7 +97,10 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /* ---------- glyph geometry ---------- */
-const geomCache = new Map();
+const geomCache = (() => { const m = new Map(); let pts = 0; const n = g => g.cs.reduce((a, c) => a + c.length, 0);
+  return {has: k => m.has(k), get: k => { const g = m.get(k); m.delete(k); m.set(k, g); return g; }, // a use makes it the newest
+    set(k, g) { if (m.has(k)) pts -= n(m.get(k)); m.set(k, g); pts += n(g); for (const [o, og] of m) { if (pts <= 4e5 || m.size <= 1) break; m.delete(o); pts -= n(og); } },
+    clear() { m.clear(); pts = 0; }, get size() { return m.size; }}; })();
 // curves become straight steps of about FLAT units (glyphs are set at 100): smooth even on a letter a sheet high
 const FLAT = .35;
 function geom(fontKey, str) {
@@ -117,7 +123,6 @@ function geom(fontKey, str) {
   for (const c of cs) for (const p of c) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
   const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
   const out = {cs: cs.map(c => c.map(p => [(p[0] - x0) / w, (p[1] - y0) / h])), aspect: cs.length ? w / h : 1, str};
-  if (geomCache.size > 3000) geomCache.clear();
   geomCache.set(key, out); return out;
 }
 function fillGeom(ctx, g, map) {
@@ -188,8 +193,9 @@ function frameGeom(W, H, mnR) {
   // the address belongs to the place: right under it, a step smaller, on the same alignment (or after it, on one line)
   const addr = tagged(prep(S.addr || ''), 'facts'); if (addr) addr.sec = true; const placeAll = place && addr ? place + ', ' + addr : place || addr;
   const wOf = (arr, size) => Math.max(0, ...arr.map(t => t ? textW(ff, t, size) : 0));
-  let fs = mn * .024 * S.frameSize, items, topH, botH, rail;
-  for (let it = 0; it < 10; it++) {
+  let fs = mn * .024 * S.frameSize, items, topH, botH, rail; const ROUNDS = 30;
+  const desc = (t, z) => t && /[gjpqyçGJQ,;]/.test(t) ? z * .24 : 0; // how far a title with descenders reaches below its baseline
+  for (let it = 0; it < ROUNDS; it++) {
     const TS = S.titleSize || 1, SS = S.subSize || 1, B = fs * 2.1 * TS, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
     const put = (t, x, y, size, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size, al, rot, tr: S.frameTracking || 0}); };
     if (blocks.length) {
@@ -199,17 +205,18 @@ function frameGeom(W, H, mnR) {
       // too wide side by side (large type): the blocks stacked in one column before any shrinking
       const widthOf = cs => cs.length === 1 ? wOf(cs[0][0], fs) : cs.reduce((w, c) => w + wOf(c[0], fs), 0) + gap * (cs.length - 1);
       if (widthOf(cols) > avail && blocks.length > 1 && S.frameSize > 2) { const st = blocks.reduce((a, b, i) => i ? [...a, '', ...b] : [...b], []); if (wOf(st, fs) <= avail) cols = [[st, 'l']]; }
-      if (widthOf(cols) > avail && it < 9) { fs *= .88; continue; } // (the last round always places everything)
+      if (widthOf(cols) > avail && it < ROUNDS - 1) { fs *= .88; continue; } // (the last round always places everything)
       const n = Math.max(...cols.map(c => c[0].length)); const by = H - m - (n - 1) * lead;
       cols.forEach(([b, al]) => b.forEach((t, k) => put(t, al === 'l' ? m : al === 'r' ? W - m : W / 2, by + (n - b.length + k) * lead, fs, al)));
       botH = cf + (n - 1) * lead;
     }
     if (S.frame === 'side') {
       // rails run from the top margin down to just above the bottom blocks, their type shrunk to fit
-      const len = H - 2 * m - (botH ? botH + fs * 1.2 : 0), yb = m + len;
+      const len = Math.max(H * .1, H - 2 * m - (botH ? botH + fs * 1.2 : 0)), yb = m + len;
       const Bs = brand ? Math.min(B, B * len / textW(ff, brand, B)) : B, ss = sub ? Math.min(fs * SS, fs * SS * len / textW(ff, sub, fs * SS)) : fs;
-      rail = (brand ? capH(ff, Bs) : 0) + (sub ? lead - capH(ff, fs) + capH(ff, ss) : 0) + fs * .2;
-      put(brand, m + capH(ff, Bs), yb, Bs, 'l', -1); if (sub) put(sub, m + capH(ff, Bs) + lead - capH(ff, fs) + capH(ff, ss), yb, ss, 'l', -1);
+      const so = Math.max(lead - capH(ff, fs), desc(brand, Bs) + fs * .3) + capH(ff, ss); // the subtitle clear of the title's descenders
+      rail = (brand ? capH(ff, Bs) : 0) + (sub ? so : 0) + fs * .2;
+      put(brand, m + capH(ff, Bs), yb, Bs, 'l', -1); if (sub) put(sub, m + capH(ff, Bs) + so, yb, ss, 'l', -1);
       const rt = tagged([date, time, placeAll].filter(Boolean).join('   '), 'facts'); const rs = rt ? Math.min(fs, fs * len / textW(ff, rt, fs)) : fs;
       put(rt, W - m - capH(ff, rs), m, rs, 'l', 1);
     } else {
@@ -218,13 +225,13 @@ function frameGeom(W, H, mnR) {
       const column = (ls, x, y, al, last) => { let h = 0; ls.forEach((t, n) => { const sz = t.sec ? fs * .8 : n === ls.length - 1 && last ? fs * last : fs; if (n) h += t.sec ? lead * .82 : lead * (last ? 1.15 : 1); put(t, x, y + h, sz, al); }); return h; };
       if (!brand || bw + fs * 2 + rw <= avail) {
         // title on the left, the facts in a column on the right
-        const y = m + capH(ff, B); put(brand, m, brand ? y : m + cf, brand ? B : fs, 'l'); const sd = lead + capH(ff, fs * SS) - capH(ff, fs); if (sub) put(sub, m, (brand ? y : m) + sd, fs * SS, 'l');
+        const y = m + capH(ff, B); put(brand, m, brand ? y : m + cf, brand ? B : fs, 'l'); const sd = Math.max(lead - capH(ff, fs), desc(brand, B) + fs * .3) + capH(ff, fs * SS); if (sub) put(sub, m, (brand ? y : m) + sd, fs * SS, 'l');
         const rh = column(right, W - m, m + cf, 'r');
         topH = Math.max((brand ? capH(ff, B) : 0) + (sub ? sd : 0), right.length ? cf + rh : 0);
       } else {
         // title across the top, centred, then the date on the left and place and time on the right
         const Bt = Math.min(B, B * avail / bw); let y = m + capH(ff, Bt); put(brand, W / 2, y, Bt, 'c');
-        if (sub) { y += lead * 1.15 + capH(ff, fs * .8 * SS) - capH(ff, fs * .8); put(sub, W / 2, y, fs * .8 * SS, 'c'); }
+        if (sub) { y += Math.max(lead * 1.15 - capH(ff, fs * .8), desc(brand, Bt) + fs * .3) + capH(ff, fs * .8 * SS); put(sub, W / 2, y, fs * .8 * SS, 'c'); }
         const rr = [place, addr, time].filter(Boolean); y += lead * 2.2; const rowTop = y;
         const rh = column(rr, W - m, y, 'r', rr[rr.length - 1] === time ? 1.35 : 0);
         if (date) put(date, m, y + rh, fs * 1.35, 'l');
@@ -233,12 +240,14 @@ function frameGeom(W, H, mnR) {
     }
     const zh = H - 2 * m - (S.frame === 'bands' ? topH + botH + fs * 2.4 : S.frame === 'side' ? botH + fs * 1.2 : 0);
     const need = Math.max(.14, .42 * Math.min(1, 2 / S.frameSize)); // a larger frame text leaves the main text less room
-    if (zh > H * need || S.frame === 'off' || S.frame === 'overlay') break; fs *= .88;
+    const fits = topH + botH < (H - 2 * m) * .92; // the frame text itself on the sheet, whatever the frame
+    if (fits && (zh > H * need || S.frame === 'off' || S.frame === 'overlay')) break; if (it < ROUNDS - 1) fs *= .88;
   }
   const zone = {x0: m, y0: m, x1: W - m, y1: H - m};
   if (S.frame === 'bands') { zone.y0 = m + topH + (topH ? fs * 1.6 : 0); zone.y1 = H - m - botH - (botH ? fs * 1.6 : 0); }
   if (S.frame === 'side') { zone.x0 = m + rail + fs; zone.x1 = W - m - rail - fs; zone.y1 = H - m - botH - (botH ? fs * 1.2 : 0); }
-  return {zone, m, fs, ff, items};
+  keepZone(zone, W, H);
+  return {zone, m, fs, ff, items: S.frame === 'off' ? [] : items};
 }
 /* ---------- composition: the Variation button ---------- */
 // A composed layout places the title, the facts (date, time, place) and the blocks, and gives the
@@ -261,16 +270,19 @@ function variation() {
   S.frame = 'composed'; LAY = null; dirty = true; commit(); syncUI();
   toast('Composition: ' + COMP_NAMES[t] + ', ' + S.comp.cols + ' columns');
 }
+// never inside out: at the worst a thin band in the middle of what is left
+function keepZone(z, W, H) { if (!(z.x1 - z.x0 >= W * .05)) { const c = (z.x0 + z.x1) / 2; z.x0 = clamp(c - W * .025, 0, W * .95); z.x1 = z.x0 + W * .05; }
+  if (!(z.y1 - z.y0 >= H * .05)) { const c = (z.y0 + z.y1) / 2; z.y0 = clamp(c - H * .025, 0, H * .95); z.y1 = z.y0 + H * .05; } return z; }
 function compGeom(W, H, mnR) {
   const textW = (f, t, z) => textWT(f, t, z, S.frameTracking || 0);
   const c = S.comp; const mn = mnR || Math.min(W, H), m = mn * S.margin; const ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont);
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
   const blocks = ['blockA', 'blockB', 'blockC'].map(k => lines(S[k]).map(t => tagged(t, k))).filter(b => b.length);
-  const brand = prep(S.brand), sub = prep(S.sub), facts = [S.date, S.time, S.place, S.addr || ''].map((t, i) => { const x = tagged(prep(t), 'facts'); if (x && i === 3) x.sec = true; return x; }).filter(Boolean);
+  const brand = prep(S.brand), sub = prep(S.sub), facts = [S.date, S.time, S.place, S.addr || ''].map((t, i) => { const x = tagged(prep(t), 'facts'); if (x && i === 3) x.sec = true; if (x && i === 0) x.date = true; return x; }).filter(Boolean);
   const N = c.cols, ratio = c.ratio, A = c.flip ? 'r' : 'l', O = A === 'l' ? 'r' : 'l';
   const tw = (t, s) => t ? textW(ff, t, s) : 0, ch = s => capH(ff, s);
   let s0 = mn * .02 * S.frameSize, items, zone;
-  for (let it = 0; it < 9; it++, s0 *= .88) {
+  for (let it = 0; it < 24; it++) {
     items = []; const lead = s => s * 1.22 * S.leading, gut = Math.max(s0 * 1.2, mn * .015);
     const colW = (W - 2 * m - gut * (N - 1)) / N, cx = i => m + i * (colW + gut), cr = i => cx(i) + colW;
     const span = (a, b) => A === 'l' ? [cx(a), cr(b)] : [W - cr(b), W - cx(a)]; // columns a..b counted from the dominant side
@@ -302,7 +314,7 @@ function compGeom(W, H, mnR) {
     const tDesc = T => T.length ? T[0].s * .24 : 0; // how far a large title reaches below its last baseline
     const SS = S.subSize || 1, subL = sub ? [{t: sub, s: s0 * SS}] : [];
     const dateS = s0 * (c.dateBig ? ratio * ratio : ratio);
-    const factsL = facts.map((t, i) => ({t, s: i === 0 && !t.sec ? dateS : s0 * (c.dateBig ? 1 : ratio) * (t.sec ? .8 : 1)}));
+    const factsL = facts.map(t => ({t, s: t.date ? dateS : s0 * (c.dateBig ? 1 : ratio) * (t.sec ? .8 : 1)}));
     const fitLines = (ls, w) => { const k = Math.min(1, ...ls.map(l => w / Math.max(1, tw(l.t, l.s)))); return ls.map(l => ({t: l.t, s: l.s * k})); };
     const blockL = b => b.map(t => ({t, s: s0}));
     const blocksH = () => Math.max(0, ...blocks.map(b => stackH(blockL(b))), blocks.length === 3 ? stackH(blockL([...blocks[1], '', ...blocks[2]])) : 0);
@@ -348,7 +360,7 @@ function compGeom(W, H, mnR) {
     } else if (t === 4) { // diagonal: the title high on one side, the facts low on the other
       const [tx0, tx1] = span(0, Math.max(0, Math.ceil(N * .67) - 1)); const T = title(tx1 - tx0, s0 * ratio ** 7, 3, H * .26);
       let y = m + down(T, tx0, tx1, m, A) + tDesc(T); if (subL.length) y += lead(s0) * .3 + down(fitLines(subL, tx1 - tx0), tx0, tx1, y + lead(s0) * .3, A);
-      const [fx0, fx1] = span(Math.floor(N / 2), N - 1); const fh = up(fitLines(factsL.map((l, i) => i === 0 ? {t: l.t, s: s0 * ratio * ratio} : l), fx1 - fx0), fx0, fx1, H - m, O);
+      const [fx0, fx1] = span(Math.floor(N / 2), N - 1); const fh = up(fitLines(factsL.map(l => l.t.date ? {t: l.t, s: s0 * ratio * ratio} : l), fx1 - fx0), fx0, fx1, H - m, O);
       const [bx0, bx1] = span(0, Math.floor(N / 2) - 1); const bh = blockStack(bx0, bx1, H - m, A);
       const [zx0, zx1] = span(N > 4 ? 1 : 0, N - 1); zone = {x0: zx0, y0: y + gut * 1.4, x1: zx1, y1: H - m - Math.max(fh, bh) - gut * 1.4};
     } else if (t === 5) { // centred: one axis down the middle
@@ -369,7 +381,9 @@ function compGeom(W, H, mnR) {
     for (let a = 0; a < boxes.length && !clash; a++) for (let b = a + 1; b < boxes.length; b++) if (overlap(boxes[a], boxes[b]) > 1) { clash = true; break; }
     const big = Math.min(1, 2 / S.frameSize); // a larger frame text leaves the main text less room
     if (!clash && zone.y1 - zone.y0 > H * Math.max(.12, .3 * big) && zone.x1 - zone.x0 > W * Math.max(.2, .35 * big)) break;
+    if (it < 23) s0 *= .88;
   }
+  keepZone(zone, W, H);
   return {zone, m, fs: s0, ff, items};
 }
 // The rectangle a frame text item covers (its cap height above the baseline, a little below it).
@@ -415,7 +429,7 @@ function qrPlace(F, W, H, mnR, extra) {
   const url = (S.qrUrl || '').trim(); if (!url || !window.PQR) return null; const M = qrMatrix(url); if (!M) return null;
   const mn = mnR || Math.min(W, H), m = F.m; let vs = mn * .12 * S.qrSize; const cap = prep(S.qrCaption || ''), capS = F.fs * .9 * (S.qrCapSize || 1);
   const ff = F.ff;
-  const obstacles = [...F.items.map(i => itemBox(i, ff)), ...(extra || [])];
+  const obstacles = [...(S.frame === 'off' ? [] : F.items).map(i => itemBox(i, ff)), ...(extra || [])];
   // what the code takes: itself, its quiet zone and its caption
   const foot = (x, y, v) => { const q = v / M.n * 4, c = qrCap(x, y, v, M.n, cap, capS, ff, W), b = [x - q, y - q, x + v + q, y + v + q]; return c ? union(b, c.box) : b; };
   const make = (x, y, v) => ({x, y, v, n: M.n, cap, capS, c: qrCap(x, y, v, M.n, cap, capS, ff, W)});
@@ -436,11 +450,11 @@ function qrPlace(F, W, H, mnR, extra) {
       for (const k of want) { const [ax, ay, pen] = corners[k]; const dx = (ax > W / 2 ? ax - f[2] : f[0] - ax) / W, dy = (ay > H / 2 ? ay - f[3] : f[1] - ay) / H;
         const sc = zo * 4 + Math.hypot(Math.max(0, dx), Math.max(0, dy)) * 3 + pen; if (!best || sc < best.sc) best = {sc, x, y, zo}; }
     }
-    if (best && (best.zo === 0 || tries === 3)) {
+    if (best && (best.zo === 0 || tries === 3 || S.frame === 'off' || S.frame === 'overlay')) { // (no frame: the area covers the sheet, shrinking cannot help)
       if (best.zo > 0) { // the main text's area gives way: from below or from above, whichever keeps more of it
-        const f = foot(best.x, best.y, vs), g = F.fs;
-        if (f[1] > (Z.y0 + Z.y1) / 2) Z.y1 = Math.min(Z.y1, f[1] - g); else if (f[3] < (Z.y0 + Z.y1) / 2) Z.y0 = Math.max(Z.y0, f[3] + g);
-        else if (f[0] > (Z.x0 + Z.x1) / 2) Z.x1 = Math.min(Z.x1, f[0] - g); else Z.x0 = Math.max(Z.x0, f[2] + g);
+        const f = foot(best.x, best.y, vs), g = F.fs, a = z => z.x1 > z.x0 && z.y1 > z.y0 ? (z.x1 - z.x0) * (z.y1 - z.y0) : 0;
+        const cuts = [{...Z, y1: Math.min(Z.y1, f[1] - g)}, {...Z, y0: Math.max(Z.y0, f[3] + g)}, {...Z, x1: Math.min(Z.x1, f[0] - g)}, {...Z, x0: Math.max(Z.x0, f[2] + g)}];
+        const kept = cuts.reduce((b, z) => a(z) > a(b) ? z : b); if (a(kept) > 0) Object.assign(Z, kept);
       }
       return make(best.x, best.y, vs);
     }
@@ -487,9 +501,10 @@ let LAY = null;
 function layout(W, H) {
   const r = rng(S.seed); const mn = Math.min(W, H);
   // the sponsors' line first: the rest of the poster is laid out above it
-  const SP = sponsorsGeom(W, H, mn), spMoved = !!(E('sponsors').dx || E('sponsors').dy), Hf = SP && !spMoved ? H - SP.reserve : H; const F = frameGeom(W, Hf, mn); F.res = H - Hf;
-  for (const it of F.items) { const e = (S.el || {})[it.k]; if (e && (e.dx || e.dy)) { it.x += e.dx * W; it.y += e.dy * H; } }
-  if (SP) { const e = E('sponsors'); moveSponsors(SP, e.dx * W, e.dy * H); }
+  // moved up or down by more than its own band, the line gives that band back to the rest
+  const SP = sponsorsGeom(W, H, mn), spE = E('sponsors'), spMoved = SP && Math.abs((+spE.dy || 0) * H) >= SP.reserve, Hf = SP && !spMoved ? H - SP.reserve : H; const F = frameGeom(W, Hf, mn); F.res = H - Hf;
+  for (const it of F.items) { const e = E(it.k), dx = +e.dx || 0, dy = +e.dy || 0; if (dx || dy) { it.x += dx * W; it.y += dy * H; } }
+  if (SP) moveSponsors(SP, (+spE.dx || 0) * W, (+spE.dy || 0) * H);
   const QR = qrPlace(F, W, Hf, mn, SP ? [SP.box] : []); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0;
   const gap = S.gap * mn * .012; const cells = []; const colr = () => S.colorMode === 'ink' ? 'ink' : S.colorMode === 'two' ? (r() < .25 ? 'a1' : 'ink') : pick(r, ['ink', 'ink', 'a1', 'a2']);
   const zq = [[Z.x0, Z.y0], [Z.x1, Z.y0], [Z.x1, Z.y1], [Z.x0, Z.y1]];
@@ -523,7 +538,7 @@ function layout(W, H) {
   } else if (style === 'orbit') {
     const L = lines(); const R = Math.min(zw, zh) / 2; const c = [(Z.x0 + Z.x1) / 2, (Z.y0 + Z.y1) / 2];
     const wts = L.map(() => .7 + r() * .6); const ws = wts.reduce((a, b) => a + b, 0) || 1; let ro = R;
-    L.forEach((s, i) => { const t = wts[i] / ws * R * .92; cells.push({orbit: true, c, ro, t: t - gap, g: geom(S.font, s), col: colr(), a0: r() * TAU, dir: i % 2 ? -1 : 1}); ro -= t; });
+    L.forEach((s, i) => { const t = wts[i] / ws * R * .92; cells.push({orbit: true, c, ro, t: Math.max(t * .3, t - Math.min(gap, t * .5)), g: geom(S.font, s), col: colr(), a0: r() * TAU, dir: i % 2 ? -1 : 1}); ro -= t; });
   } else {
     const ch = chunks(r);
     ch.forEach((s, i) => { const g = geom(S.font, s); let h = mn * (.07 + r() * r() * .32) * (1 - S.pad * 1.4); let w = h * Math.min(g.aspect, 6); const sx = Math.exp((r() - .5) * 2.4 * S.stretch); w *= sx; h /= Math.sqrt(sx); const rot = (r() - .5) * S.jitter * 2.4;
@@ -715,7 +730,7 @@ function contours(px, w, h) {
     const m = Math.hypot(gx, gy); n++; if (m < .08) continue; tot += m;
     let t = Math.atan2(gy, gx); if (t < 0) t += Math.PI; bins[Math.min(35, Math.floor(t / Math.PI * 36))] += m;
   }
-  if (!tot) return {straight: 0, diagonal: 0, round: .5, texture: 0};
+  if (!tot) return {straight: 0, diagonal: 0, round: 0, texture: 0};
   const share = c => [-1, 0, 1].reduce((s, k) => s + bins[(c + k + 36) % 36], 0) / tot; // 3 bins = 15° around a direction
   const st = share(0) + share(18), dg = share(9) + share(27);  // each pair covers 30° of 180: 1/6 when evenly spread
   // round: the share of contours away from the four main directions (2/3 when evenly spread, a pixel circle reads
@@ -816,7 +831,7 @@ function posterFromImage() {
 
 /* ---------- drawing ---------- */
 const layers = {};
-function layer(n, w, h) { let c = layers[n]; if (!c) { c = layers[n] = document.createElement('canvas'); } if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h); return [c, x]; }
+function layer(n, w, h) { let c = layers[n]; if (!c) { c = layers[n] = document.createElement('canvas'); } if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext('2d'); if (x.reset) x.reset(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h); return [c, x]; }
 /* ---------- grain ---------- */
 // Six kinds, each a 512 px tile made once (per colour where it takes one), laid over the sheet in its own way:
 //   film: fine grey grain (overlay); colour: grain in red, green and blue (overlay); riso: clumped specks in the ink and
@@ -828,7 +843,7 @@ const GRAINS = [['film', 'Film'], ['colour', 'Colour noise'], ['riso', 'Riso'], 
 // once per kind, roughness, size, colour and sheet; when it moves, three different draws take turns.
 const grainCache = new Map(); let GTAB = null;
 function grainSheet(type, rough, col, gw, gh, v) {
-  const key = [type, rough, col || '', gw, gh, v].join('|'); if (grainCache.has(key)) return grainCache.get(key);
+  const key = [type, rough, col || '', gw, gh, v, S.seed % 1000].join('|'); if (grainCache.has(key)) return grainCache.get(key);
   if (grainCache.size > 4) grainCache.delete(grainCache.keys().next().value);
   const c = document.createElement('canvas'); c.width = gw; c.height = gh; const x = c.getContext('2d'), d = x.createImageData(gw, gh), D = d.data;
   const seed = 9 + type.length * 31 + v * 977 + (S.seed % 1000), r = rng(seed);
@@ -934,8 +949,10 @@ function renderParts(ctx, k, W, H, opt) {
     if (S.bgArea === 'band') { const Z = LAY.Z; x.beginPath(); if (W >= H) { const bw = W * S.bandSize; x.rect(W / 2 - bw / 2, 0, bw, H); } else { const bh = H * S.bandSize; const cy = (Z.y0 + Z.y1) / 2; x.rect(0, cy - bh / 2, W, bh); } x.clip(); }
     drawPic(x, P.bg); });
   let shp = null;
-  if (S.spKind !== 'none' && S.spCount && want(S.spLayer === 'behind' ? 'shapesB' : 'shapesO')) { const [c, x] = layer('shapes', pw, phh); x.setTransform(k, 0, 0, k, 0, 0); drawShapes(x, mn, W, H); const fp = pic(S.fillShapes); if (fp) { x.globalCompositeOperation = 'source-in'; drawPic(x, fp); } shp = c; }
-  const putShapes = () => { if (shp) composite(ctx, k, S.spBlend, S.spAlpha, 'sp', x => { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(shp, 0, 0); }); };
+  const vecShapes = opt && opt.vec && !pic(S.fillShapes);
+  if (S.spKind !== 'none' && S.spCount && want(S.spLayer === 'behind' ? 'shapesB' : 'shapesO') && vecShapes) shp = 'vec';
+  else if (S.spKind !== 'none' && S.spCount && want(S.spLayer === 'behind' ? 'shapesB' : 'shapesO')) { const [c, x] = layer('shapes', pw, phh); x.setTransform(k, 0, 0, k, 0, 0); drawShapes(x, mn, W, H); const fp = pic(S.fillShapes); if (fp) { x.globalCompositeOperation = 'source-in'; drawPic(x, fp); } shp = c; }
+  const putShapes = () => { if (shp === 'vec') composite(ctx, k, S.spBlend, S.spAlpha, 'sp', x => drawShapes(x, mn, W, H)); else if (shp) composite(ctx, k, S.spBlend, S.spAlpha, 'sp', x => { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(shp, 0, 0); }); };
   if (S.spLayer === 'behind') putShapes();
   if (P.mid && want('mid')) { const A = LAY.img.A, aw = A.x1 - A.x0, ah = A.y1 - A.y0; const ic = P.mid.c;
     composite(ctx, k, S.imgBlend, S.imgAlpha, 'img', x => {
@@ -1014,16 +1031,17 @@ in vec2 uv; out vec4 o;
 uniform sampler2D base, top, uState;
 uniform int mode;
 uniform float opacity;
+uniform vec2 uOff, uSc; // where this tile sits in the sheet (uv), for the modes that look around
 ${GLSL}
 void main(){
   vec4 B = texture(base, uv), T = texture(top, uv);
   vec3 lw = vec3(0.299, 0.587, 0.114); vec3 c;
   if (mode == 15) {
     float lb = dot(B.rgb, lw), lt = dot(T.rgb, lw);
-    c = mix(texture(base, uv + vec2(0.0, (lt - 0.5) * 0.12)).rgb, texture(top, uv + vec2((lb - 0.5) * 0.12, 0.0)).rgb, 0.5);
+    c = mix(texture(base, uv + vec2(0.0, (lt - 0.5) * 0.12 / uSc.y)).rgb, texture(top, uv + vec2((lb - 0.5) * 0.12 / uSc.x, 0.0)).rgb, 0.5);
   } else if (mode == 16) c = mix(B.rgb, T.rgb, smoothstep(0.04, 0.2, dot(T.rgb, lw)));
   else if (mode == 17) {
-    float phi = texture(uState, uv).r;
+    float phi = texture(uState, uOff + uv * uSc).r;
     vec3 front = mix(B.rgb, T.rgb, smoothstep(0.35, 0.65, phi));
     c = mix(front, (B.rgb + T.rgb) * 0.5, (1.0 - abs(phi - 0.5) * 2.0) * 0.4);
   } else c = blendMode(mode, B.rgb, T.rgb);
@@ -1080,12 +1098,14 @@ precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; void main(
     gl.drawArrays(gl.TRIANGLES, 0, 3); F.cur = nx; return F.s[nx].t;
   }
   // base and top: canvases of one size; returns a canvas holding the result (opaque where the base is), or null.
-  function pass(base, top, mode, alpha, key) {
+  // R (a tile of a large sheet): {x, y, w, h, W, H}; Consume then reads the field the preview grew, at the tile's place.
+  function pass(base, top, mode, alpha, key, R) {
     const w = base.width, h = base.height; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) return null;
     upload(texB, base); upload(texT, top); let st = texB;
-    if (mode === 'consume') st = stepField(field(key, w, h));
+    if (mode === 'consume') { if (!R) st = stepField(field(key, w, h)); else { let F = fields.get(key); if (!F) { const s = Math.min(1, 1024 / Math.max(R.W, R.H)); F = field(key, Math.max(8, Math.round(R.W * s)), Math.max(8, Math.round(R.H * s))); } st = F.s[F.cur].t; } }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(P.p);
+    if (R) { gl.uniform2f(P.u('uOff'), R.x / R.W, (R.H - R.y - R.h) / R.H); gl.uniform2f(P.u('uSc'), R.w / R.W, R.h / R.H); } else { gl.uniform2f(P.u('uOff'), 0, 0); gl.uniform2f(P.u('uSc'), 1, 1); }
     bindT(0, texB, P.u('base')); bindT(1, texT, P.u('top')); bindT(2, st, P.u('uState')); gl.uniform1i(P.u('mode'), MODE_IX[mode]); gl.uniform1f(P.u('opacity'), alpha);
     gl.drawArrays(gl.TRIANGLES, 0, 3); return cv;
   }
@@ -1094,13 +1114,17 @@ precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; void main(
     // Draws top (a canvas the size of ctx's) over ctx in a shader mode; large sheets go in tiles.
     run(ctx, top, mode, alpha, key) {
       if (!init()) return false; const W = ctx.canvas.width, H = ctx.canvas.height;
-      const T = W <= maxT && H <= maxT ? Math.max(W, H) : 2048;
+      const tiled = W > maxT || H > maxT;
+      // Weave looks up to 6 % of the sheet away: its tiles take that much more around them, so no seam shows
+      const mx = mode === 'weave' && tiled ? Math.ceil(W * .06) + 2 : 0, my = mx ? Math.ceil(H * .06) + 2 : 0;
+      const T = tiled ? Math.max(256, Math.min(2048, maxT - 2 * Math.max(mx, my))) : Math.max(W, H);
       try {
         for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) {
-          const tw = Math.min(T, W - x), th = Math.min(T, H - y); let b = ctx.canvas, t = top;
-          if (tw !== W || th !== H) { const [bc, bx] = layer('blTileB', tw, th), [tc, tx] = layer('blTileT', tw, th); bx.drawImage(ctx.canvas, -x, -y); tx.drawImage(top, -x, -y); b = bc; t = tc; }
-          const out = pass(b, t, mode, alpha, key + (T < Math.max(W, H) ? ':' + x + ',' + y : '')); if (!out) return false;
-          ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(out, 0, 0, tw, th, x, y, tw, th); ctx.restore();
+          const tw = Math.min(T, W - x), th = Math.min(T, H - y); let b = ctx.canvas, t = top, R = null;
+          const ex = Math.max(0, x - mx), ey = Math.max(0, y - my), ew = Math.min(W, x + tw + mx) - ex, eh = Math.min(H, y + th + my) - ey;
+          if (ew !== W || eh !== H) { const [bc, bx] = layer('blTileB', ew, eh), [tc, tx] = layer('blTileT', ew, eh); bx.drawImage(ctx.canvas, -ex, -ey); tx.drawImage(top, -ex, -ey); b = bc; t = tc; R = {x: ex, y: ey, w: ew, h: eh, W, H}; }
+          const out = pass(b, t, mode, alpha, key, R); if (!out) return false;
+          ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(out, x - ex, y - ey, tw, th, x, y, tw, th); ctx.restore();
         }
         return true;
       } catch (e) { console.warn('Posteria blend', e); return false; }
@@ -1113,7 +1137,7 @@ function composite(ctx, k, mode, alpha, key, draw) {
   mode = OLD_BLEND[mode] || mode; if (ROPT && ROPT.only) { mode = 'normal'; alpha = 1; } const op = CANVAS_OP[mode];
   if (ctx.isRecorder) { ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = op || 'source-over'; draw(ctx); ctx.restore(); return; }
   if (!op && MODE_IX[mode] !== undefined) {
-    const cv = ctx.canvas; const [c, x] = layer('blendTop', cv.width, cv.height); x.setTransform(k, 0, 0, k, 0, 0); draw(x);
+    const cv = ctx.canvas; const [c, x] = layer('blendTop', cv.width, cv.height); x.setTransform(k, 0, 0, k, 0, 0); x.save(); draw(x); x.restore();
     if (BL.run(ctx, c, mode, alpha, key)) return;
     if (!blendWarned) { blendWarned = true; toast('This browser cannot draw that blend mode: Normal is used instead.'); }
   }
@@ -1194,7 +1218,7 @@ function drawElement(ctx, F, items, e, W, H, k, key) {
   const a = e.dAng * Math.PI / 180, dir = [Math.cos(a), Math.sin(a)], L = e.depth !== 'none' ? depthLen(e, size, W, H) : 0;
   if (L) b = union(b, [b[0] + dir[0] * L, b[1] + dir[1] * L, b[2] + dir[0] * L, b[3] + dir[1] * L]);
   const X0 = Math.max(0, Math.floor(b[0] * k)), Y0 = Math.max(0, Math.floor(b[1] * k)), X1 = Math.min(Math.round(W * k), Math.ceil(b[2] * k)), Y1 = Math.min(Math.round(H * k), Math.ceil(b[3] * k));
-  if (X1 - X0 < 1 || Y1 - Y0 < 1) return;
+  if (!(X1 - X0 >= 1 && Y1 - Y0 >= 1)) return;
   const [fc, fx] = layer('elFace', X1 - X0, Y1 - Y0); fx.setTransform(k, 0, 0, k, -X0, -Y0); fx.fillStyle = col; fx.beginPath(); items.forEach(it => itemPath(fx, ff, it, proj)); fx.fill();
   if (lpTitle(key)) { // Living letters on the title, worked at the scale of its own letters (about 120 px a size), so a layer
     // does to it what it does to the big letters of the centre
@@ -1208,6 +1232,7 @@ function drawElement(ctx, F, items, e, W, H, k, key) {
   composite(ctx, k, e.blend, e.alpha, 'el:' + key, x => { x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(oc, X0, Y0); x.restore(); });
 }
 function drawFrame(ctx, F, W, H, k, only) {
+  if (!lpTitle('title')) LPX.drop('t');
   if (S.frame === 'off') return; const groups = {};
   for (const it of F.items) (groups[it.k] = groups[it.k] || []).push(it);
   for (const key in groups) if (!only || only === key) drawElement(ctx, F, groups[key], E(key), W, H, k, key);
@@ -1239,7 +1264,7 @@ function sponsorsGeom(W, H, mn) {
 function moveSponsors(SP, dx, dy) { if (!SP || !(dx || dy)) return; for (const i of SP.items) { i.x += dx; i.y += dy; i.cx += dx; i.cb += dy; } SP.box = [SP.box[0] + dx, SP.box[1] + dy, SP.box[2] + dx, SP.box[3] + dy]; }
 // A logo in one colour: its shape from its transparency, or for an opaque picture from its darkness.
 function logoTint(l, col) {
-  if (l.tints[col]) return l.tints[col];
+  if (l.tints[col]) return l.tints[col]; l.tints = {}; // only the colour in use is kept
   const c = document.createElement('canvas'); c.width = l.c.width; c.height = l.c.height; const x = c.getContext('2d'); x.drawImage(l.c, 0, 0);
   const d = x.getImageData(0, 0, c.width, c.height), p = d.data, [r, g, b] = hex3(col).map(v => Math.round(v * 255));
   for (let i = 0; i < p.length; i += 4) { const a = l.opaque ? clamp((1 - (p[i] * .299 + p[i + 1] * .587 + p[i + 2] * .114) / 255 - .06) / .84, 0, 1) * 255 : p[i + 3]; p[i] = r; p[i + 1] = g; p[i + 2] = b; p[i + 3] = a; }
@@ -1257,7 +1282,9 @@ async function logoFrom(blob, name) {
   let src, w, h;
   if (/svg/.test(blob.type) || /\.svg$/i.test(name)) {
     let txt = await blob.text(); const vb = txt.match(/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
-    if (vb && !/<svg[^>]*\swidth=/i.test(txt)) { const s = 1024 / Math.max(+vb[1], +vb[2]); txt = txt.replace(/<svg/i, `<svg width="${Math.round(vb[1] * s)}" height="${Math.round(vb[2] * s)}"`); }
+    const tag = (txt.match(/<svg[^>]*>/i) || [''])[0];
+    if (vb && !/\swidth\s*=\s*["']\s*[\d.]+\s*(px)?\s*["']/i.test(tag)) { const s = 1024 / Math.max(+vb[1], +vb[2]); // no size of its own (or a percentage): drawn 1024 px wide
+      txt = txt.replace(tag, tag.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/gi, '').replace(/<svg/i, `<svg width="${Math.round(vb[1] * s)}" height="${Math.round(vb[2] * s)}"`)); }
     const url = URL.createObjectURL(new Blob([txt], {type: 'image/svg+xml'})); src = new Image(); src.src = url; await src.decode(); URL.revokeObjectURL(url); w = src.naturalWidth || 512; h = src.naturalHeight || 512;
   } else { src = await createImageBitmap(blob); w = src.width; h = src.height; }
   const s = Math.min(1, 1024 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
@@ -1388,7 +1415,7 @@ void main(){ float v = texture(t, uv).r, w = fwidth(v) * .7 + 1e-4, a = smoothst
     const sc = opts.scale || Math.min(1, 1200 / Math.max(opts.W, opts.H)), W = Math.max(8, Math.round(opts.W * sc)), Hh = Math.max(8, Math.round(opts.H * sc));
     gl.activeTexture(gl.TEXTURE0); param(tOrg, gl.LINEAR_MIPMAP_LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    let A = tgt('A', W, Hh), B = tgt('B', W, Hh); pass('init', A, tOrg); const swap = () => { const x = A; A = B; B = x; };
+    let A = tgt(slot + 'A', W, Hh), B = tgt(slot + 'B', W, Hh); pass('init', A, tOrg); const swap = () => { const x = A; A = B; B = x; };
     const live = new Set();
     chain.forEach((fx, n) => { const v = lpVals(fx), id = fx.id;
       if (id === 'blur' || id === 'weight') { const r = id === 'blur' ? v.radius : Math.abs(v.amount) * 18; pass('blur', B, A.t, {d: [1 / W, 0], r}); swap(); pass('blur', B, A.t, {d: [0, 1 / Hh], r}); swap();
@@ -1397,7 +1424,7 @@ void main(){ float v = texture(t, uv).r, w = fwidth(v) * .7 + 1e-4, a = smoothst
         pass('blur', B, A.t, {d: [1 / W, 0], r: v.unity}); swap(); pass('blur', B, A.t, {d: [0, 1 / Hh], r: v.unity}); swap(); pass('thresh', B, A.t, {th: v.threshold}); swap(); }
       else if (id === 'pixel') { pass('pixel', B, A.t, {px: v.size, off: [v.x, v.y]}); swap(); }
       else if (id === 'poly') { pass('poly', B, A.t, {cell: v.cell}); swap(); }
-      else if (id === 'quality') { const sw = Math.max(2, Math.round(W * v.res * .25)), sh = Math.max(2, Math.round(Hh * v.res * .25)); let a = tgt('qa', sw, sh), b = tgt('qb', sw, sh);
+      else if (id === 'quality') { const sw = Math.max(2, Math.round(W * v.res * .25)), sh = Math.max(2, Math.round(Hh * v.res * .25)); let a = tgt(slot + 'qa', sw, sh), b = tgt(slot + 'qb', sw, sh);
         pass('copy', a, A.t); for (let i = 0; i < Math.round(v.sharpen); i++) { pass('sharp', b, a.t); const x = a; a = b; b = x; }
         pass('up', B, a.t, {Rs: [sw, sh], nearest: v.smooth > .5 ? 0 : 1, th: v.threshold}); swap(); }
       else if (id === 'rd' || id === 'ch') {
@@ -1418,7 +1445,9 @@ void main(){ float v = texture(t, uv).r, w = fwidth(v) * .7 + 1e-4, a = smoothst
     pass('fin', null, A.t, {ink: hex3(opts.ink)}, {org: tOrg});
     return cv;
   }
-  return {run, busy: () => busy};
+  // a slot no longer worked: its simulations and targets go
+  function drop(slot) { if (!gl) return; for (const [n, s] of sims) if (n.startsWith(slot)) { kill(s.a); kill(s.b); kill(s.m); sims.delete(n); } for (const [n, x] of T) if (n.startsWith(slot)) { kill(x); T.delete(n); } }
+  return {run, drop, busy: () => busy};
 })();
 // The letters' layer, worked by the living layers that are on.
 function livingLetters(tc, tx, W, H) {
@@ -1525,7 +1554,7 @@ function snapMove(d, dx, dy) {
   gx.forEach(x => guides.push(['v', x])); gy.forEach(y => guides.push(['h', y])); return {dx: nx, dy: ny, guides};
 }
 const posterPt = e => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * LAY.W, (e.clientY - r.top) / r.height * LAY.H]; };
-function hitEl(e) { if (!LAY) return null; const [x, y] = posterPt(e); const bs = elBoxes().filter(o => E(o.k).open);
+function hitEl(e) { if (!LAY) { const [W, H] = dims(); layout(W, H); } const [x, y] = posterPt(e); const bs = elBoxes().filter(o => E(o.k).open);
   for (let i = bs.length - 1; i >= 0; i--) { const b = bs[i].b; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) return bs[i].k; } return null; }
 function drawOverlay(x) {
   const open = elBoxes().filter(o => E(o.k).open); if (!open.length) return;
@@ -1544,20 +1573,23 @@ function drawOverlay(x) {
 function putBack(k) { if (k === 'qr') S.qrSpot = 'auto'; else setEl(k, {dx: 0, dy: 0}); LAY = null; dirty = true; commit(); syncUI(); }
 view.addEventListener('dblclick', e => { const k = hitEl(e); if (k) { e.preventDefault(); putBack(k); } });
 view.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return; // the middle button pans the view, the right one does nothing here
   const k = hitEl(e);
-  if (k) { e.preventDefault(); const [x, y] = posterPt(e);
-    if (k === 'qr' && S.qrSpot !== 'custom' && LAY.qr) { const Q = LAY.qr; S.qrX = (Q.x + Q.v / 2) / LAY.W; S.qrY = (Q.y + Q.v / 2) / LAY.H; S.qrSpot = 'custom'; }
-    const e0 = E(k), b0 = (elBoxes(true).find(o => o.k === k) || {}).b; dragEl = {k, x, y, dx: e0.dx, dy: e0.dy, qx: S.qrX, qy: S.qrY, b0, t: snapTargets(k), guides: null}; try { view.setPointerCapture(e.pointerId); } catch (err) {}
+  if (k) { e.preventDefault(); const [x, y] = posterPt(e); let qx = S.qrX, qy = S.qrY;
+    if (k === 'qr' && S.qrSpot !== 'custom' && LAY.qr) { const Q = LAY.qr; qx = (Q.x + Q.v / 2) / LAY.W; qy = (Q.y + Q.v / 2) / LAY.H; }
+    const e0 = E(k), b0 = (elBoxes(true).find(o => o.k === k) || {}).b; dragEl = {k, x, y, dx: +e0.dx || 0, dy: +e0.dy || 0, qx, qy, b0, t: snapTargets(k), guides: null}; try { view.setPointerCapture(e.pointerId); } catch (err) {}
     if (SEL !== k) { SEL = k; syncUI(); } dirty = true; return; }
   const t = pointerTarget(e); if (!t) return; e.preventDefault(); drawing = t.src; try { view.setPointerCapture(e.pointerId); } catch (err) {} sendPtr(t, 'down', e); });
 view.addEventListener('pointermove', e => {
+  if ((dragEl || drawing) && e.pointerType === 'mouse' && !(e.buttons & 1)) { ptrEnd('up')(e); return; } // the button came up elsewhere
+  if (!LAY) { const [W, H] = dims(); layout(W, H); }
   if (dragEl) { const [x, y] = posterPt(e), d = dragEl, W = LAY.W, H = LAY.H; let mx = x - d.x, my = y - d.y;
     if (d.b0 && !e.altKey) { const s = snapMove(d, mx, my); mx = s.dx; my = s.dy; d.guides = s.guides; } else d.guides = null;
-    if (d.k === 'qr') { S.qrX = clamp(d.qx + mx / W, 0, 1); S.qrY = clamp(d.qy + my / H, 0, 1); }
+    if (d.k === 'qr') { S.qrSpot = 'custom'; S.qrX = clamp(d.qx + mx / W, 0, 1); S.qrY = clamp(d.qy + my / H, 0, 1); }
     else setEl(d.k, {dx: clamp(d.dx + mx / W, -1, 1), dy: clamp(d.dy + my / H, -1, 1)});
     LAY = null; dirty = true; return; }
   if (!drawing) { const h = hitEl(e); if (h !== hoverEl) { hoverEl = h; dirty = true; } view.style.cursor = h ? 'move' : pointerTarget(e) ? 'crosshair' : ''; return; } const t = pointerTarget(e); if (t && t.src === drawing) sendPtr(t, 'move', e); });
-const ptrEnd = phase => e => { if (dragEl) { dragEl = null; dirty = true; commit(); syncUI(); return; } if (!drawing) return; const t = pointerTarget(e) || {src: drawing, u: 0, v: 0}; t.src = drawing; t.slot = null; sendPtr(t, phase, e); drawing = null; };
+function ptrEnd(phase) { return e => { if (dragEl) { dragEl = null; dirty = true; commit(); syncUI(); return; } if (!drawing) return; const t = pointerTarget(e) || {src: drawing, u: 0, v: 0}; t.src = drawing; t.slot = null; sendPtr(t, phase, e); drawing = null; }; }
 view.addEventListener('pointerleave', () => { if (hoverEl && !dragEl) { hoverEl = null; dirty = true; } });
 view.addEventListener('pointerup', ptrEnd('up')); view.addEventListener('pointercancel', ptrEnd('cancel'));
 view.style.touchAction = 'none';
@@ -1580,7 +1612,7 @@ function frame(now) {
 /* ---------- controls ---------- */
 const fontOpts = () => [...Object.entries(FONTNAMES), ...(fonts.upload ? [['upload', fonts.upload.names.fullName ? fonts.upload.names.fullName.en : 'Uploaded']] : [])];
 const TONES = [['own','Its own colours'],['palette','Poster palette'],['duotone','Two colours']];
-const STEPS = [[0,'Smooth'],[2,'2'],[3,'3'],[4,'4'],[5,'5'],[8,'8']];
+const STEPS = [[0,'Continuous'],[2,'2'],[3,'3'],[4,'4'],[5,'5'],[8,'8']];
 const FILLS = [['none','Their own colour'],['bg','Background picture'],['mid','Middle picture']];
 const MIDON = () => S.midPic === 'source' || (S.midPic === 'image' && IMG.has);
 const SECTIONS = [
@@ -1599,7 +1631,7 @@ const SECTIONS = [
   {k:'imgPieces', l:'Pieces', t:'rng', min:2, max:40, step:1, show:()=>MIDON()&&S.imgLayout==='cut', note:'Pieces follow the Layout style: Grid gives rectangles, the others angled cuts.'},
   {k:'imgShift', l:'Piece shift', t:'rng', min:0, max:1, step:.01, show:()=>MIDON()&&S.imgLayout==='cut'},
   {k:'imgArea', l:'Area', t:'sel', o:[['zone','Middle area'],['full','Whole sheet']], show:()=>MIDON()},
-  {k:'imgFit', l:'Fit', t:'sel', o:[['cover','Fill'],['contain','Fit inside']], show:()=>S.midPic==='image'},
+  {k:'imgFit', l:'Framing', t:'sel', o:[['cover','Fill'],['contain','Fit inside']], show:()=>S.midPic==='image'},
   {k:'imgZoom', l:'Zoom', t:'rng', min:.3, max:4, step:.01, show:()=>S.midPic==='image'},
   {k:'imgPanX', l:'Move across', t:'rng', min:-1, max:1, step:.01, show:()=>S.midPic==='image'},
   {k:'imgPanY', l:'Move down', t:'rng', min:-1, max:1, step:.01, show:()=>S.midPic==='image'},
@@ -1750,7 +1782,7 @@ function makeCtrl(c) {
       for (const fam of FONT_FAMS) { const og = el('optgroup', {label: fam}); for (const k in FONTMETA) if (FONTMETA[k][1] === fam) og.appendChild(el('option', {value: k, translate: 'no'}, FONTMETA[k][0])); s.appendChild(og); }
       const og = el('optgroup', {label: 'Your own'}); if (fonts.upload) og.appendChild(el('option', {value: 'upload', translate: 'no'}, fonts.upload.names.fullName ? fonts.upload.names.fullName.en : 'Uploaded')); og.appendChild(el('option', {value: '_up'}, 'Upload a font…')); s.appendChild(og); }
     else c.o.forEach(([v, t]) => s.appendChild(el('option', {value: v}, t)));
-    s.value = S[c.k]; s.onchange = () => { if (s.value === '_up') { s.value = S[c.k]; upTarget = c.k; $('fontFile').click(); return; } set(c.k, typeof DEF[c.k] === 'number' ? +s.value : s.value); commit(); }; row.appendChild(s); }
+    s.value = S[c.k]; s.onchange = () => { if (s.value === '_up') { s.value = S[c.k]; upTarget = c.k; $('fontFile').click(); return; } if (c.t === 'font') loadFont(s.value, true); set(c.k, typeof DEF[c.k] === 'number' ? +s.value : s.value); commit(); }; row.appendChild(s); }
   else if (c.t === 'chk') { row.className = 'row tog'; lab(); const sw = el('span', {class: 'switch'}); const i = el('input', {type: 'checkbox', id, role: 'switch'}); i.checked = !!S[c.k]; i.onchange = () => { set(c.k, i.checked); commit(); }; sw.append(i, el('i')); row.appendChild(sw); }
   else if (c.t === 'pair') { row.className = 'row pair'; for (const h of [c.a, c.b]) { const cid = 'c_' + h.k, f = el('div', {class: 'half'}); f.appendChild(el('label', {for: cid}, h.l));
       const i = el('input', {type: h.t === 'num' ? 'number' : 'text', id: cid}); i.value = S[h.k]; i.oninput = () => set(h.k, h.t === 'num' ? +i.value : i.value); i.onchange = commit; f.appendChild(i); row.appendChild(f); } }
@@ -2018,14 +2050,18 @@ function resetAll() { S = Object.assign({}, DEF); IMG.has = false; IMG.blob = nu
 // a button that asks for a second tap within 3 s
 function armed(b, label, again, fn) { b.onclick = () => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; b.classList.remove('arm'); fn(); } else { b.dataset.armed = 1; b.textContent = again; b.classList.add('arm'); setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; b.classList.remove('arm'); } }, 3000); } }; }
 function vis() { for (const k in rowsBy) { const {row, c} = rowsBy[k]; row.hidden = c.show ? !c.show() : false; } $('drop').hidden = !(S.midPic === 'image' && !IMG.has); }
-function syncUI() { buildUI(); dirty = true; }
+// the panel rebuilt, the focus (keyboard) put back on the same control
+function syncUI() { const root = $('sections'), q = 'button, input, select, textarea, summary', a = document.activeElement, i = a && root.contains(a) ? [...root.querySelectorAll(q)].indexOf(a) : -1;
+  buildUI(); if (i >= 0) { const b = root.querySelectorAll(q)[i]; if (b) b.focus({preventScroll: true}); }
+  const bp = $('bPlay'); if (bp) bp.textContent = S.animate ? 'Pause' : 'Play'; dirty = true; }
 function applyPalette(n) { const p = PALETTES[n]; S.palette = n; [S.bg, S.ink, S.a1, S.a2] = p; }
 
 /* ---------- state, history ---------- */
 const hist = [], fut = []; let last = JSON.stringify(S);
 function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','grainType','grainSize','grainRough','grainMove','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat','spoColor'].includes(k);
   if (relay) LAY = null; if (k === 'format' || k === 'cw' || k === 'ch') fit(); dirty = true; vis(); if (k === 'animate') $('bPlay').textContent = v ? 'Pause' : 'Play'; }
-function commit() { const now = JSON.stringify(S); if (now === last) return; hist.push(last); if (hist.length > 100) hist.shift(); fut.length = 0; last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} undoBtns(); }
+const noAnim = j => j.replace(/"animate":(true|false),?/, '');
+function commit() { const now = JSON.stringify(S); if (now === last) return; if (noAnim(now) === noAnim(last)) { last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} return; } hist.push(last); if (hist.length > 100) hist.shift(); fut.length = 0; last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} undoBtns(); }
 // Values this build cannot serve (from an older or newer session) go back to their defaults.
 function sanitize() {
   if (!FMT[S.format]) S.format = DEF.format;
@@ -2034,8 +2070,17 @@ function sanitize() {
   if (!FONTNAMES[S.frameFont] && S.frameFont !== 'same' && !(S.frameFont === 'upload' && fonts.upload)) S.frameFont = DEF.frameFont;
   if (S.bgSrc !== 'none' && !SH[S.bgSrc]) S.bgSrc = DEF.bgSrc; if (!SH[S.midSrc]) S.midSrc = DEF.midSrc;
   S.bgFx = S.bgFx.filter(f => f && SH[f.id]); S.midFx = S.midFx.filter(f => f && SH[f.id]); S.lpFx = (S.lpFx || []).filter(f => f && LPT[f.id]);
+  for (const k in DEF) { const d = DEF[k], v = S[k];
+    if (typeof d === 'string' && typeof v !== 'string') S[k] = v === null || v === undefined || typeof v === 'object' ? d : String(v);
+    else if (typeof d === 'number' && typeof v !== 'number') { const n = parseFloat(v); S[k] = isFinite(n) ? n : d; }
+    else if (typeof d === 'number' && !isFinite(v)) S[k] = d;
+    else if (typeof d === 'boolean' && typeof v !== 'boolean') S[k] = !!v; }
+  S.sponsors = (Array.isArray(S.sponsors) ? S.sponsors : []).filter(x => x && typeof x === 'object').slice(0, 10).map(x => ({...x, id: typeof x.id === 'string' ? x.id : '', cap: typeof x.cap === 'string' ? x.cap : ''}));
+  if (!S.el || typeof S.el !== 'object' || Array.isArray(S.el)) S.el = {}; for (const k in S.el) if (!S.el[k] || typeof S.el[k] !== 'object') delete S.el[k];
+  if (S.comp && !(Number.isInteger(S.comp.t) && [4, 6, 12].includes(S.comp.cols))) S.comp = {...COMP_DEF};
+  S.perLine = Math.max(0, Math.round(+S.perLine || 0));
 }
-function restore(js) { S = migrate(Object.assign({}, DEF, JSON.parse(js))); sanitize(); if (!fonts.upload) { if (S.font === 'upload') S.font = 'anton'; if (S.frameFont === 'upload') S.frameFont = 'grotesk'; } last = js; LAY = null; fit(); syncUI(); try { localStorage.setItem('posteria.v2', js); } catch (e) {} undoBtns(); }
+function restore(js) { const anim = S.animate; S = migrate(Object.assign({}, DEF, JSON.parse(js))); sanitize(); S.animate = anim; keepSoon(); if (!fonts.upload) { if (S.font === 'upload') S.font = 'anton'; if (S.frameFont === 'upload') S.frameFont = 'grotesk'; } last = js; LAY = null; fit(); syncUI(); try { localStorage.setItem('posteria.v2', js); } catch (e) {} undoBtns(); }
 function undoBtns() { $('bUndo').disabled = !hist.length; $('bRedo').disabled = !fut.length; }
 $('bUndo').onclick = () => { if (!hist.length) return; fut.push(last); restore(hist.pop()); };
 $('bRedo').onclick = () => { if (!fut.length) return; hist.push(last); restore(fut.pop()); };
@@ -2082,11 +2127,13 @@ function useFont(buf, name) { fonts.upload = opentype.parse(buf.slice(0)); FONTU
 // What this browser kept, read once before the first frame (never more than 2 s).
 async function loadKept() {
   const all = (async () => {
-    const im = await kget('image'); if (im && im.blob) await useImageBlob(im.blob, im.name);
-    const ft = await kget('font'); if (ft && ft.buf) useFont(ft.buf, ft.name);
-    const dr = await kget('draw'); if (dr && typeof dr === 'object') DRAW = dr;
-    const lg = await kget('logos'); if (lg && typeof lg === 'object') for (const id in lg) { try { LOGOS[id] = await logoFrom(lg[id].blob, lg[id].name); } catch (e) {} }
-  })().catch(e => console.warn('Posteria: nothing kept could be read', e));
+    const one = async (n, f) => { try { const v = await kget(n); if (v) await f(v); } catch (e) { console.warn('Posteria: the kept ' + n + ' could not be read', e); } };
+    await one('image', im => im.blob && useImageBlob(im.blob, im.name));
+    await one('font', ft => ft.buf && useFont(ft.buf, ft.name));
+    await one('draw', dr => { if (typeof dr === 'object') DRAW = dr; });
+    await one('logos', async lg => { if (typeof lg === 'object') for (const id in lg) { try { LOGOS[id] = await logoFrom(lg[id].blob, lg[id].name); } catch (e) {} } });
+    LAY = null; dirty = true; // when it arrives after the first frame
+  })();
   await Promise.race([all, new Promise(r => setTimeout(r, 2000))]);
 }
 const toB64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -2102,7 +2149,8 @@ async function saveSession() {
 }
 async function openSession(o) {
   if (o.font && o.font.data) useFont(b64(o.font.data), o.font.name); else { FONTUP = null; delete fonts.upload; }
-  if (o.image && o.image.data) await useImageBlob(new Blob([b64(o.image.data)], {type: o.image.type || 'image/png'}), o.image.name); else { IMG.has = false; IMG.blob = null; IMG.name = ''; }
+  let imgOk = false; if (o.image && o.image.data) { try { await useImageBlob(new Blob([b64(o.image.data)], {type: o.image.type || 'image/png'}), o.image.name); imgOk = true; } catch (e) { toast("The session's image could not be read: the rest is opened."); } }
+  if (!imgOk) { IMG.has = false; IMG.blob = null; IMG.name = ''; }
   DRAW = o.draw && typeof o.draw === 'object' ? o.draw : {};
   for (const l of Array.isArray(o.logos) ? o.logos : []) { try { LOGOS[l.id] = await logoFrom(new Blob([b64(l.data)], {type: l.type}), l.name); } catch (e) {} }
   if (ENGINE) { ENGINE.dropNative('bg:src'); ENGINE.dropNative('mid:src'); } // new engines replay the drawings
@@ -2179,11 +2227,14 @@ function cropped(c) {
   for (let y = 0; y < h; y++) { const row = y * w * 4; let any = false; for (let x = 0; x < w; x++) if (d[row + x * 4 + 3]) { any = true; if (x < x0) x0 = x; if (x > x1) x1 = x; } if (any) { if (y < y0) y0 = y; y1 = y; } }
   if (x1 < 0) return null; const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, -x0, -y0); return {canvas: o, left: x0, top: y0};
 }
+const WEBKIT = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+// at most 8000 px a side; on Safari also about 16 megapixels (its canvas limit)
+const exportK = (W, H) => Math.min(S.exportScale, 8000 / Math.max(W, H), WEBKIT ? Math.sqrt(16.7e6 / (W * H)) : Infinity);
 const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('could not load ' + src)); document.head.appendChild(s); });
 async function exportPSD() {
   try { if (!window.PPSD) await loadScript(window.POSTERIA_PSD || 'psd.js'); } catch (e) { toast('The PSD writer could not be loaded.'); return; }
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
-  const [W, H] = dims(); let k = S.exportScale; k = Math.min(k, 8000 / Math.max(W, H), Math.sqrt(16.7e6 / (W * H)));
+  const [W, H] = dims(), k = exportK(W, H);
   const pw = Math.round(W * k), ph = Math.round(H * k), keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true; toast('Making the PSD…');
   await new Promise(r => setTimeout(r, 30));
   try {
@@ -2238,7 +2289,9 @@ function svgRecorder(W, H) {
       if (!(sw > 0 && sh > 0 && dw && dh)) return;
       const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(sw)); c.height = Math.max(1, Math.round(sh)); c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
       const m = mul(st.m, [dw / c.width, 0, 0, dh / c.height, dx, dy]);
-      out.push('<image width="' + c.width + '" height="' + c.height + '" preserveAspectRatio="none" transform="matrix(' + m.map(f).join(' ') + ')" href="' + c.toDataURL('image/png') + '"' + common() + '/>'); },
+      const url = c.toDataURL('image/png'), look = (st.alpha < 1 ? ' opacity="' + f(st.alpha) + '"' : '') + (OPS[st.op] ? ' style="mix-blend-mode:' + OPS[st.op] + '"' : '');
+      const im = '<image width="' + c.width + '" height="' + c.height + '" preserveAspectRatio="none" transform="matrix(' + m.map(f).join(' ') + ')" href="' + url + '" xlink:href="' + url + '"' + look + '/>';
+      out.push(st.clip ? '<g clip-path="url(#' + st.clip + ')">' + im + '</g>' : im); },
     group(name, blend, alpha) { const cb = CSS_BLEND[blend]; out.push('<g id="' + esc(name.replace(/[^\w-]+/g, '-')) + '" data-name="' + esc(name) + '"' + (alpha < 1 ? ' opacity="' + f(alpha) + '"' : '') + (cb ? ' style="mix-blend-mode:' + cb + '"' : '') + '>'); },
     endGroup() { out.push('</g>'); },
     svg() { return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">\n<title>Posteria</title>\n' + (defs.length ? '<defs>' + defs.join('') + '</defs>\n' : '') + out.join('\n') + '\n</svg>\n'; }
@@ -2257,16 +2310,15 @@ async function exportSVG() {
   finally { exporting = false; PH = keep; dirty = true; }
 }
 
-function vidType() { if (!window.MediaRecorder) return null; for (const t of ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (MediaRecorder.isTypeSupported(t)) return t; return null; }
+function vidType() { if (!window.MediaRecorder) return null; for (const t of ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (MediaRecorder.isTypeSupported(t)) return t; return null; }
 function videoNote() { const t = vidType(); if (!t) return 'This browser cannot record video.'; return 'Records the loop (or several) in real time as ' + (t.includes('mp4') ? 'MP4' : 'WebM') + '. Type, shapes and grain loop seamlessly; most shaders run on their own clock and do not. Large print sizes are scaled to 1920 px on the long side.' + (t.includes('mp4') ? '' : ' Instagram wants MP4: Safari and recent Chrome record it.'); }
 async function exportImage() {
-  // At most 8000 px a side and about 16 megapixels (Safari's canvas limit).
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
-  const [W, H] = dims(); let k = S.exportScale; k = Math.min(k, 8000 / Math.max(W, H), Math.sqrt(16.7e6 / (W * H))); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const [W, H] = dims(), k = exportK(W, H); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
   const keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true;
   try { layout(W, H); const cx = c.getContext('2d'); if (!cx) throw new Error('the browser refused a canvas this large'); render(cx, k, W, H); }
   catch (e) { toast('The export failed: ' + (e.message || e)); return; } finally { exporting = false; PH = keep; dirty = true; }
-  const type = 'image/' + S.imgType; c.toBlob(b => { if (!b) { toast('The image was too large for this browser.'); return; } saveFile(b, fileBase() + '.' + (S.imgType === 'jpeg' ? 'jpg' : S.imgType)); }, type, S.jpgQ);
+  const type = 'image/' + S.imgType; c.toBlob(b => { if (!b) { toast('The image was too large for this browser.'); return; } const ext = (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg'); if (b.type !== type) toast('This browser wrote ' + ext.toUpperCase() + ' instead.'); saveFile(b, fileBase() + '.' + ext); }, type, S.jpgQ);
   if (k < S.exportScale) toast('Scaled down to ' + c.width + ' × ' + c.height + ' px, the most this browser takes.');
 }
 async function exportVideo() {
@@ -2276,8 +2328,7 @@ async function exportVideo() {
   const stream = c.captureStream(30); const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 14e6}); const parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
   const dur = S.loop * Math.min(S.vidRepeat, Math.max(1, Math.floor(60 / S.loop))); layout(W, H); recording = rec; $('rec').hidden = false; $('vprog').hidden = false; $('bVid').disabled = true;
   PH = 0; VTIME = 0; render(cx, k, W, H);
-  const done = new Promise(res => rec.onstop = res); rec.start(500); const start = performance.now();
-  let failed = null;
+  let failed = null; const done = new Promise(res => rec.onstop = res); rec.onerror = e => { failed = e.error || new Error('the recorder stopped'); }; rec.start(500); const start = performance.now();
   await new Promise(res => { const step = () => { const s = (performance.now() - start) / 1000; if (s >= dur) { res(); return; } PH = phaseAt(s); VTIME = s; try { if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H); render(cx, k, W, H); } catch (e) { failed = e; res(); return; } view.width && vctx.drawImage(c, 0, 0, view.width, view.height); $('vprog').firstChild.style.width = (s / dur * 100) + '%'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
   rec.stop(); await done; VTIME = null; recording = null; $('rec').hidden = true; $('vprog').hidden = true; $('bVid').disabled = false; dirty = true;
   if (failed) { toast('The recording stopped: ' + (failed.message || failed)); return; }
@@ -2300,11 +2351,13 @@ let tt; function toast(m) { let t = document.querySelector('.toast'); if (!t) { 
 })();
 
 /* ---------- keys ---------- */
-document.addEventListener('keydown', e => { const tag = (e.target.tagName || '').toLowerCase(); if (['input','textarea','select'].includes(tag)) return;
+document.addEventListener('keydown', e => { const t = e.target, tag = (t.tagName || '').toLowerCase();
+  const typing = tag === 'textarea' || t.isContentEditable || (tag === 'input' && !['range','checkbox','radio','color','button','submit','reset','file'].includes(t.type)); if (typing) return;
+  const control = ['input','select','button','summary','a'].includes(tag); // their own keys stay theirs; Ctrl shortcuts still work
   if ((e.ctrlKey || e.metaKey) && ['=', '+', '-', '0', '1'].includes(e.key)) { e.preventDefault(); const z = ZOOM === null ? fitScale : ZOOM;
     if (e.key === '0') { ZOOM = null; fit(); } else if (e.key === '1') setZoom(1); else setZoom(e.key === '-' ? z / 1.25 : z * 1.25); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? $('bRedo') : $('bUndo')).click(); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || control) return;
   if (e.key === 'r' || e.key === 'R') randomize(); else if (e.key === 'n' || e.key === 'N') $('bSeed').click(); else if (e.key === 'v' || e.key === 'V') variation(); else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); } });
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v2')) S.animate = false; } catch (e) {}
 
@@ -2316,7 +2369,7 @@ async function boot() {
   await loadKept();
   sanitize();
   await Promise.race([Promise.all([S.font, S.frameFont].map(loadFont)), new Promise(r => setTimeout(r, 3000))]);
-  if (!ENGINE) toast('This browser has no WebGL2: shaders and images are off.'); buildUI(); undoBtns(); $('bPlay').textContent = S.animate ? 'Pause' : 'Play'; fit(); last = JSON.stringify(S); requestAnimationFrame(frame);
+  if (!ENGINE) toast('This browser has no WebGL2: shaders and images are off.'); try { buildUI(); } catch (e) { console.error('Posteria panel', e); toast('Part of the panel could not be built: Init brings the basic poster back.'); } undoBtns(); $('bPlay').textContent = S.animate ? 'Pause' : 'Play'; fit(); last = JSON.stringify(S); requestAnimationFrame(frame);
 }
 if (window.opentype) boot(); else window.addEventListener('load', () => window.opentype ? boot() : (document.body.textContent = 'opentype.js did not load.'));
 }

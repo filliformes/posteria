@@ -24,11 +24,11 @@ I18N.add({
   'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.': "JPG, PNG, WebP ou GIF (première image). Vous pouvez aussi la déposer sur l'affiche.",
   'Whole': 'Entière', 'Cut into pieces': 'Découpée en morceaux', 'Pieces': 'Morceaux', 'Piece shift': 'Décalage des morceaux',
   'Pieces follow the Layout style: Grid gives rectangles, the others angled cuts.': 'Les morceaux suivent le style de mise en page : Grille donne des rectangles, les autres des coupes en biais.',
-  'Area': 'Zone', 'Middle area': 'Zone centrale', 'Whole sheet': 'Toute la feuille', 'Fit': 'Cadrage', 'Fill': 'Remplir', 'Fit inside': 'Contenir',
+  'Area': 'Zone', 'Middle area': 'Zone centrale', 'Whole sheet': 'Toute la feuille', 'Framing': 'Cadrage', 'Fill': 'Remplir', 'Fit inside': 'Contenir',
   'Zoom': 'Zoom', 'Move across': 'Déplacer en largeur', 'Move down': 'Déplacer en hauteur', 'Blend': 'Fusion', 'Normal': 'Normal',
   'Multiply': 'Produit', 'Screen': 'Superposition', 'Overlay': 'Incrustation', 'Difference': 'Différence', 'Luminosity': 'Luminosité',
   'Hard light': 'Lumière crue', 'Opacity': 'Opacité', 'Colours': 'Couleurs', 'Its own colours': 'Ses propres couleurs',
-  'Poster palette': "Palette de l'affiche", 'Two colours': 'Deux couleurs', 'Tones': 'Tons', 'Smooth': 'Continu',
+  'Poster palette': "Palette de l'affiche", 'Two colours': 'Deux couleurs', 'Tones': 'Tons', 'Continuous': 'Continu',
   // sources and effects
   'Source': 'Source', 'Dice its settings': 'Ses réglages au hasard', 'Its defaults': 'Ses réglages par défaut', 'Its settings': 'Ses réglages',
   "One of Palinopsia's engines.": 'Un des moteurs de Palinopsia.', 'Click or drag on the poster to draw in it.': "Cliquez ou glissez sur l'affiche pour y dessiner.",
@@ -67,10 +67,10 @@ I18N.add({
   'Leading': 'Interligne', 'Crop marks': 'Traits de coupe', 'Title': 'Titre', 'Subtitle': 'Sous-titre', 'Date': 'Date', 'Time': 'Heure', 'Place': 'Lieu',
   'Block 1': 'Bloc 1', 'Block 2': 'Bloc 2', 'Block 3': 'Bloc 3', 'New variation': 'Nouvelle variation', 'Compose a variation': 'Composer une variation',
   'Masthead': 'En-tête', 'Title at the foot': 'Titre en pied', 'Sidebar': 'Colonne latérale', 'Vertical title': 'Titre vertical', 'Diagonal': 'Diagonale',
-  'Centred': 'Centrée',
+  'Centred': 'Au centre',
   // QR
   'Link': 'Lien', 'Caption': 'Légende', 'Spot': 'Emplacement', 'Best place': 'Meilleur endroit', 'Lower right': 'En bas à droite', 'Lower left': 'En bas à gauche',
-  'Upper right': 'En haut à droite', 'Upper left': 'En haut à gauche', 'Where I put it': 'Là où je le place', 'Across': 'Horizontal', 'Down': 'Vertical',
+  'Upper right': 'En haut à droite', 'Upper left': 'En haut à gauche', 'Where I put it': 'Là où je le place',
   'Leave it empty for no code. Check it with your phone before printing.': "Laissez vide pour ne pas avoir de code. Vérifiez-le avec votre téléphone avant d'imprimer.",
   'This link is too long for a QR code.': 'Ce lien est trop long pour un code QR.',
   // motion and finish
@@ -163,7 +163,7 @@ I18N.add({
   'This browser cannot draw that blend mode: Normal is used instead.': 'Ce navigateur ne peut pas dessiner ce mode de fusion : Normal le remplace.',
   'To place it yourself, unlock it under Elements and drag it on the poster.': "Pour le placer vous-même, déverrouillez-le dans Éléments et faites-le glisser sur l'affiche.",
   'Sponsors line': 'Ligne des commanditaires', 'Logo size': 'Taille des logos', 'Logo colour': 'Couleur des logos', 'Their own colours': 'Leurs propres couleurs',
-  'Alignment': 'Alignement', 'Spread across': 'Répartis', 'Centred': 'Centrés', 'Left': 'À gauche', 'Right': 'À droite',
+  'Alignment': 'Alignement', 'Spread across': 'Répartis', 'Left': 'À gauche', 'Right': 'À droite',
   'One colour works best with transparent PNG or SVG logos; on an opaque picture, its dark parts take the colour.':
     'Une seule couleur fonctionne mieux avec des logos PNG transparents ou SVG ; sur une image opaque, ce sont ses parties sombres qui prennent la couleur.',
   '+ Add a sponsor': '+ Ajouter un commanditaire', 'Logo…': 'Logo…', 'Replace the logo': 'Remplacer le logo', 'Add a logo': 'Ajouter un logo',
@@ -235,3 +235,7 @@ I18N.add({"Living letters follow Ivan Murit's LivingPath (GPL-3.0, github.com/iv
   "Les lettres vivantes suivent LivingPath d'Ivan Murit (GPL-3.0, github.com/ivangrozny/LivingPath) : ses calques et leurs paramètres, réécrits ici pour WebGL2."});
 I18N.rule(/^Line under the logo (\d+)$/, m => 'Ligne sous le logo ' + m[1]);
 })();
+I18N.add({"The session's image could not be read: the rest is opened.": "L'image de la session n'a pas pu être lue : le reste est ouvert.",
+  'Part of the panel could not be built: Init brings the basic poster back.': "Une partie du panneau n'a pas pu être construite : Init ramène l'affiche de base.",
+  'Framing': 'Cadrage', 'Continuous': 'Continu'});
+I18N.rule(/^This browser wrote (\w+) instead\.$/, m => 'Ce navigateur a écrit du ' + m[1] + ' à la place.');

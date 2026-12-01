@@ -5,9 +5,11 @@ import * as esbuild from 'esbuild'
 import fs from 'fs'
 import path from 'path'
 import { execSync } from 'child_process'
+import { fileURLToPath } from 'url'
 import { buildNatives } from './natives.mjs'
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+process.chdir(ROOT) // esbuild's metafile paths are relative to the current folder
 const arg = process.argv.indexOf('--palinopsia')
 const PALROOT = path.resolve(arg > 0 ? process.argv[arg + 1] : path.join(ROOT, '..', 'palinopsia'))
 const PAL = path.join(PALROOT, 'src/renderer/src')
@@ -86,10 +88,12 @@ await esbuild.build({ stdin: { contents: "import qrcode from 'qrcode-generator';
 const psdMeta = (await esbuild.build({ metafile: true, stdin: { contents: "import { writePsd } from 'ag-psd'; window.PPSD = { writePsd };", resolveDir: ROOT }, bundle: true, format: 'iife', minify: true, legalComments: 'inline',
   outfile: path.join(OUT, 'psd.js'), logLevel: 'warning', banner: { js: '/* ag-psd, Copyright (c) 2016 Agamnentzar, MIT License. */' } })).metafile
 
-// (the PSD writer's package joins the bundled npm licences)
-{ const scan = globalThis.__scan; const before = fs.readFileSync(path.join(ROOT, 'licenses/npm-bundled.txt'), 'utf8');
-  if (!before.includes('==== ag-psd')) { const d = path.join(ROOT, 'node_modules/ag-psd'), pj = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')), lf = fs.readdirSync(d).find((f) => /^licen[cs]e/i.test(f));
-    fs.writeFileSync(path.join(ROOT, 'licenses/npm-bundled.txt'), before.replace('npm packages bundled into docs/isf.js and docs/natives.js', 'npm packages bundled into docs/isf.js, docs/natives.js and docs/psd.js') + '==== ag-psd ' + pj.version + ' (' + pj.license + '), Agamnentzar\n' + fs.readFileSync(path.join(d, lf), 'utf8') + '\n\n') } }
+// (the PSD writer's packages join the bundled npm licences: ag-psd and what it carries)
+{ const pk = new Map(); for (const k of Object.keys(psdMeta.inputs)) { const m = k.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/); if (m) pk.set(m[1], path.join(ROOT, k.slice(0, k.indexOf('node_modules/') + 13), m[1])) }
+  let txt = fs.readFileSync(path.join(ROOT, 'licenses/npm-bundled.txt'), 'utf8').replace('npm packages bundled into docs/isf.js and docs/natives.js', 'npm packages bundled into docs/isf.js, docs/natives.js and docs/psd.js');
+  for (const [name, d] of [...pk].sort()) { if (txt.includes('==== ' + name + ' ')) continue; const pj = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')), lf = fs.readdirSync(d).find((f) => /^licen[cs]e/i.test(f));
+    txt += '==== ' + name + ' ' + pj.version + ' (' + (pj.license || 'see text') + ')' + (pj.author ? ', ' + (pj.author.name || pj.author) : '') + '\n' + (lf ? fs.readFileSync(path.join(d, lf), 'utf8') : '(no license file in the package; license as declared above)') + '\n\n' }
+  fs.writeFileSync(path.join(ROOT, 'licenses/npm-bundled.txt'), txt); console.log('PSD writer packages:', [...pk.keys()].join(', ')) }
 
 // 4. Fonts (SIL OFL 1.1).
 const FONTS = { anton: 'anton-latin-400-normal.woff', archivo: 'archivo-black-latin-400-normal.woff', grotesk: 'space-grotesk-latin-700-normal.woff', serif: 'dm-serif-display-latin-400-normal.woff', mono: 'major-mono-display-latin-400-normal.woff' }

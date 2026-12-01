@@ -40,6 +40,7 @@ Ideas behind those shaders and engines (no code taken), as Palinopsia's register
   Frederik De Bleser, MIT License. Loaded from cdnjs. Text: `licenses/MIT-opentype.js.txt`.
 - **ag-psd** 34.1.0 by Agamnentzar (MIT, https://github.com/Agamnentzar/ag-psd): writes the layered PSD
   export, bundled into `docs/psd.js` (licence in `licenses/npm-bundled.txt`).
+- **pako** 2.1.0 by Vitaly Puzrin and Andrei Tuputcyn ((MIT AND Zlib), https://github.com/nodeca/pako) and **base64-js** 1.5.1 by Jameson Little (MIT, https://github.com/beatgammit/base64-js): carried inside docs/psd.js by ag-psd. Texts: licenses/npm-bundled.txt.
 
 ## 3. Fonts
 

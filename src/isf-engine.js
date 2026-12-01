@@ -155,6 +155,7 @@ export function createEngine() {
   }
   // One step: a shader drawn into the target `key`, reading `input` (a handle) as inputImage.
   function step(key, source, values, time, w, h, input, images) {
+    used.add(key) // a shader that does not compile stays known as such until its source changes
     const r = renderer(key, source); if (!r) return null
     for (const n in values) { const v = values[n]; if (v !== undefined && v !== null) r.setValue(n, v) }
     if (r.uniforms.inputImage) r.setValue('inputImage', input || handle(blankFor(), 1, 1))
@@ -202,14 +203,16 @@ export function createEngine() {
   // Palinopsia's native engines (docs/natives.js, global PNAT): one per key, made at a fixed
   // working size and kept across preview and export, so what grows or is drawn in it stays.
   const natives = new Map()
+  const failedNat = new Map() // key -> id whose engine could not be made: not retried every frame
   function native(key, id, values, time, w, h, side, ops) {
     const N = window.PNAT; if (!N) return null
+    if (failedNat.get(key) === id + ':' + w + 'x' + h) { used.add(key); return null }
     let n = natives.get(key)
     if (n && (n.id !== id || n.w !== w || n.h !== h)) { try { n.src.dispose() } catch (e) {} natives.delete(key); n = null }
     if (!n) {
       try { const made = N.collectEngines(() => N.make(id, gl, w, h)); n = { id, w, h, src: made.value, engines: made.engines } }
-      catch (e) { errors.set(key, String(e.message || e)); return null }
-      natives.set(key, n); errors.delete(key)
+      catch (e) { errors.set(key, String(e.message || e)); failedNat.set(key, id + ':' + w + 'x' + h); used.add(key); return null }
+      natives.set(key, n); errors.delete(key); failedNat.delete(key)
     }
     const t = target(key + '#out', w, h); used.add(key)
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
@@ -234,6 +237,7 @@ export function createEngine() {
   function sweep() {
     for (const [k, r] of renderers) if (!used.has(k)) { try { r.cleanup() } catch (e) {} renderers.delete(k); freeTarget(k); errors.delete(k) }
     for (const k of [...natives.keys()]) if (!used.has(k)) dropNative(k)
+    for (const k of [...failedNat.keys()]) if (!used.has(k)) failedNat.delete(k)
     used.clear()
   }
   return { gl, canvas, step, chain, present, upload, freeUpload, sweep, errors, handle, native, nativeOf, dropNative }

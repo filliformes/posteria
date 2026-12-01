@@ -198,6 +198,7 @@ I18N.add({'Show or hide the navigator': 'Afficher ou masquer le navigateur'});
 I18N.add({'Kind': 'Sorte', 'Film': 'Film', 'Colour noise': 'Bruit coloré', 'Riso': 'Riso', 'Paper': 'Papier', 'Photocopy': 'Photocopie', 'Dust and hairs': 'Poussières et cheveux',
   'Grain size': 'Taille du grain', 'Roughness': 'Rugosité', 'Grain moves': 'Grain animé',
   'As in a print where the colours did not line up: a copy of the centre letters in Accent 2, slightly off, under the ink.': "Comme une impression où les couleurs ne tombent pas juste : une copie des lettres du centre en Accent 2, un peu décalée, sous l'encre."});
+I18N.add({'Also on the title': 'Aussi sur le titre'});
 I18N.add({'Caption place': 'Place de la légende', 'Under, on the side of the code': 'Dessous, du côté du code', 'Under, centred': 'Dessous, centrée', 'Under, left': 'Dessous, à gauche',
   'Under, right': 'Dessous, à droite', 'Over, centred': 'Dessus, centrée', 'Over, left': 'Dessus, à gauche', 'Over, right': 'Dessus, à droite', 'Left of the code': 'À gauche du code', 'Right of the code': 'À droite du code',
   'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.':

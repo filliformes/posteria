@@ -59,7 +59,7 @@ const DEF = {
  midPic:'none', showText:true, midSrc:'organic', midVals:{}, midFx:[], midTone:'own', midSteps:0,
  fillLetters:'none', fillCells:'bg', fillShapes:'none', shSpeed:1,
  spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'normal', spLayer:'behind', spArea:'zone',
- lpFx:[], el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
+ lpFx:[], lpTitle:false, el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
  comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrCapPos:'auto', qrSpot:'auto', qrX:.9, qrY:.92,
  frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, frameTracking:0, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'JEU FORMES•ONDES', sub:'PAR LE LABORATOIRE FORMES•ONDES', date:'27 JANVIER 2027', time:'19H - 23H', place:'LA CALE', addr:'6838 ST-HUBERT',
@@ -1097,7 +1097,8 @@ const tagged = (t, k) => t ? Object.assign(new String(t), {k}) : '';
 const infoCol = () => S.infoColor === 'a1' ? S.a1 : S.infoColor === 'a2' ? S.a2 : S.ink;
 const mixHex = (a, b, t) => { const A = hex3(a), B = hex3(b); return '#' + A.map((v, i) => Math.round(lerp(v, B[i], t) * 255).toString(16).padStart(2, '0')).join(''); };
 const union = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
-const plainEl = e => (OLD_BLEND[e.blend] || e.blend) === 'normal' && e.alpha >= 1 && e.depth === 'none' && !e.tiltX && !e.tiltY && !e.bevel;
+const lpTitle = k => k === 'title' && S.lpTitle && lpOn();
+const plainEl = (e, k) => (OLD_BLEND[e.blend] || e.blend) === 'normal' && e.alpha >= 1 && e.depth === 'none' && !e.tiltX && !e.tiltY && !e.bevel && !lpTitle(k);
 // a text item's outline into the current path; proj (poster point -> poster point) bends it in perspective
 function itemPath(x, ff, it, proj) {
   const tr = it.tr || 0, w = textWT(ff, it.t, it.size, tr), x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0;
@@ -1150,16 +1151,21 @@ function bevelOn(fc, fx, e, sizePx) {
 }
 function drawElement(ctx, F, items, e, W, H, k, key) {
   const col = infoCol(), ff = F.ff;
-  if (plainEl(e)) { ctx.fillStyle = col; ctx.beginPath(); items.forEach(it => itemPath(ctx, ff, it)); ctx.fill(); return; }
+  if (plainEl(e, key)) { ctx.fillStyle = col; ctx.beginPath(); items.forEach(it => itemPath(ctx, ff, it)); ctx.fill(); return; }
   let b = items.map(it => itemBox(it, ff)).reduce(union); const size = items.reduce((s, it) => s + it.size, 0) / items.length;
   let proj = null;
   if (e.tiltX || e.tiltY) { proj = tiltProj(b, e); const pts = [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map(p => proj(p[0], p[1])); b = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
-  const pad = size * .5; b = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+  const pad = size * (lpTitle(key) ? 1.2 : .5); b = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
   const a = e.dAng * Math.PI / 180, dir = [Math.cos(a), Math.sin(a)], L = e.depth !== 'none' ? depthLen(e, size, W, H) : 0;
   if (L) b = union(b, [b[0] + dir[0] * L, b[1] + dir[1] * L, b[2] + dir[0] * L, b[3] + dir[1] * L]);
   const X0 = Math.max(0, Math.floor(b[0] * k)), Y0 = Math.max(0, Math.floor(b[1] * k)), X1 = Math.min(Math.round(W * k), Math.ceil(b[2] * k)), Y1 = Math.min(Math.round(H * k), Math.ceil(b[3] * k));
   if (X1 - X0 < 1 || Y1 - Y0 < 1) return;
   const [fc, fx] = layer('elFace', X1 - X0, Y1 - Y0); fx.setTransform(k, 0, 0, k, -X0, -Y0); fx.fillStyle = col; fx.beginPath(); items.forEach(it => itemPath(fx, ff, it, proj)); fx.fill();
+  if (lpTitle(key)) { // Living letters on the title, worked at the scale of its own letters (about 120 px a size), so a layer
+    // does to it what it does to the big letters of the centre
+    const bw = (X1 - X0) / k, bh = (Y1 - Y0) / k, chain = S.lpFx.filter(f => LPT[f.id] && !f.off);
+    const out = LPX.run(fc, chain, JSON.stringify([S.brand, S.sub, S.frameSize, S.titleSize, S.frameFont, S.font, Math.round(bw), Math.round(bh)]), {W: bw, H: bh, scale: Math.min(120 / size, 2048 / Math.max(bw, bh)), ink: col, slot: 't', moving: false, finish: exporting});
+    if (out) { fx.save(); fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalCompositeOperation = 'copy'; fx.drawImage(out, 0, 0, fc.width, fc.height); fx.restore(); } }
   const [oc, ox] = layer('elOut', X1 - X0, Y1 - Y0);
   if (L) ox.drawImage(depthCanvas(fc, e, dir, L * k, depthColour(e, col)), 0, 0);
   if (e.bevel > 0) bevelOn(fc, fx, e, size * k);
@@ -1342,8 +1348,9 @@ void main(){ float v = texture(t, uv).r, w = fwidth(v) * .7 + 1e-4, a = smoothst
   let busy = false;
   // src: the letters' layer (device pixels); returns a canvas the same size, or null
   function run(src, chain, key, opts) {
-    if (!init()) return null; busy = false;
-    const sc = Math.min(1, 1200 / Math.max(opts.W, opts.H)), W = Math.max(8, Math.round(opts.W * sc)), Hh = Math.max(8, Math.round(opts.H * sc));
+    if (!init()) return null; const slot = opts.slot || 'c'; if (slot === 'c') busy = false;
+    // the working scale: the sheet's (1200 px on its long side), also for a part of it (the title's box)
+    const sc = opts.scale || Math.min(1, 1200 / Math.max(opts.W, opts.H)), W = Math.max(8, Math.round(opts.W * sc)), Hh = Math.max(8, Math.round(opts.H * sc));
     gl.activeTexture(gl.TEXTURE0); param(tOrg, gl.LINEAR_MIPMAP_LINEAR); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     let A = tgt('A', W, Hh), B = tgt('B', W, Hh); pass('init', A, tOrg); const swap = () => { const x = A; A = B; B = x; };
@@ -1360,8 +1367,8 @@ void main(){ float v = texture(t, uv).r, w = fwidth(v) * .7 + 1e-4, a = smoothst
         pass('up', B, a.t, {Rs: [sw, sh], nearest: v.smooth > .5 ? 0 : 1, th: v.threshold}); swap(); }
       else if (id === 'rd' || id === 'ch') {
         const sw = Math.max(16, Math.round(W * v.size)), sh = Math.max(16, Math.round(Hh * v.size)), sk = key + ':' + n + ':' + id + ':' + sw + 'x' + sh + ':' + JSON.stringify(id === 'ch' ? [v.depth, v.noise] : []);
-        live.add(n); let s = sims.get(n);
-        if (!s || s.key !== sk) { if (s) { kill(s.a); kill(s.b); kill(s.m); } s = {key: sk, a: target(sw, sh), b: target(sw, sh), m: target(sw, sh), done: 0}; sims.set(n, s);
+        const sn = slot + n; live.add(sn); let s = sims.get(sn);
+        if (!s || s.key !== sk) { if (s) { kill(s.a); kill(s.b); kill(s.m); } s = {key: sk, a: target(sw, sh), b: target(sw, sh), m: target(sw, sh), done: 0}; sims.set(sn, s);
           pass('copy', s.m, A.t); if (id === 'rd') pass('rdinit', s.a, A.t); else pass('chinit', s.a, A.t, {depth: v.depth, nz: v.noise}, {mk: s.m.t}); }
         else pass('copy', s.m, A.t); // the letters as they are now: the pattern follows them
         const want = Math.round(v.steps), per = opts.finish ? Infinity : id === 'rd' ? 40 : 30; let k = Math.min(Math.max(0, want - s.done), per);
@@ -1370,7 +1377,7 @@ void main(){ float v = texture(t, uv).r, w = fwidth(v) * .7 + 1e-4, a = smoothst
         s.done += k; if (s.done < want) busy = true;
         if (id === 'rd') pass('rdout', B, s.a.t, {th: v.threshold, inv: v.invert}); else pass('chout', B, s.a.t, {th: v.threshold}); swap(); }
     });
-    for (const [n, s] of sims) if (!live.has(n)) { kill(s.a); kill(s.b); kill(s.m); sims.delete(n); }
+    for (const [n, s] of sims) if (n.startsWith(slot) && !live.has(n)) { kill(s.a); kill(s.b); kill(s.m); sims.delete(n); }
     // back at full size (capped at 4096 a side; drawn scaled above that)
     const cs = Math.min(1, 4096 / Math.max(src.width, src.height)); cv.width = Math.round(src.width * cs); cv.height = Math.round(src.height * cs);
     pass('fin', null, A.t, {ink: hex3(opts.ink)}, {org: tOrg});
@@ -1740,7 +1747,9 @@ function makeCtrl(c) {
 // Living letters: LivingPath's layers on the main text, top to bottom, each with its switch, and one for all.
 function livingUI() {
   const box = el('div', {class: 'sec', style: 'padding:0'}); const list = S.lpFx || []; const put = l => { S.lpFx = l; dirty = true; };
-  if (!S.showText) box.appendChild(el('p', {class: 'note warn'}, 'The centre text is hidden (Text, Show the centre text): these layers work on its letters, so nothing shows for now.'));
+  const tg = el('div', {class: 'row tog'}); tg.appendChild(el('label', {for: 'c_lpTitle'}, 'Also on the title')); const sw = el('span', {class: 'switch'}); const ti = el('input', {type: 'checkbox', id: 'c_lpTitle', role: 'switch'}); ti.checked = !!S.lpTitle;
+  ti.onchange = () => { S.lpTitle = ti.checked; dirty = true; commit(); syncUI(); }; sw.append(ti, el('i')); tg.appendChild(sw); box.appendChild(tg);
+  if (!S.showText && !S.lpTitle) box.appendChild(el('p', {class: 'note warn'}, 'The centre text is hidden (Text, Show the centre text): these layers work on its letters, so nothing shows for now.'));
   box.appendChild(el('p', {class: 'note'}, 'The letters of the main text, reworked by a stack of algorithmic layers, after Ivan Murit\'s LivingPath. Reaction-diffusion and phase separation grow for a few seconds.'));
   const POWER = '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M10 2.5v7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 5.2a6.2 6.2 0 1 0 8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const head = el('div', {class: 'fxhead'}); head.appendChild(el('label', null, 'Layers, applied top to bottom'));

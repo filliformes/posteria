@@ -30,7 +30,8 @@ browser.
 - **Living letters:** the main text's letters reworked by a stack of algorithmic layers, after Ivan
   Murit's LivingPath (GPL-3.0): melt (blur and threshold), grain (noise), pixels, quality loss, weight
   (dilate or erode), facets (polygonize), reaction-diffusion (Gray-Scott) and phase separation
-  (Cahn-Hilliard); each layer and the whole stack can be switched off. Rewritten for WebGL2 from
+  (Cahn-Hilliard); each layer and the whole stack can be switched off, and the stack can also
+  work the title (at the scale of its own letters). Rewritten for WebGL2 from
   LivingPath's plugins, at one working size so the preview and the export agree.
 - **Effect switches:** each effect of the background and middle chains has its own on / off
   switch, and each chain one for all its effects, as in Palinopsia.

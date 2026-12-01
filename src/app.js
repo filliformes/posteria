@@ -1337,10 +1337,52 @@ function livingLetters(tc, tx, W, H) {
 const view = $('view'), vctx = view.getContext('2d');
 function dims() { const f = FMT[S.format]; return f.w ? [f.w, f.h] : [clamp(+S.cw || 1080, 64, 8000), clamp(+S.ch || 1080, 64, 8000)]; }
 let K = 1, dirty = true, settle = 0;
-function fit() { const st = $('stage'); const [W, H] = dims(); const bw = st.clientWidth - 32, bh = st.clientHeight - 48; const sc = Math.min(bw / W, bh / H); const cw = Math.max(40, Math.floor(W * sc)), chh = Math.max(40, Math.floor(H * sc));
-  view.style.width = cw + 'px'; view.style.height = chh + 'px'; const dpr = Math.min(2, window.devicePixelRatio || 1); K = Math.min(cw * dpr / W, 1600 / Math.max(W, H)); view.width = Math.round(W * K); view.height = Math.round(H * K);
-  $('badge').textContent = (FMT[S.format].w ? FMT[S.format].g + ' ' + FMT[S.format].l + ', ' : '') + W + ' × ' + H + ' px'; dirty = true; }
-const ro = new ResizeObserver(fit); ro.observe($('stage'));
+// Zoom: ZOOM null = the whole poster in the window; otherwise CSS pixels per poster pixel (1 = 100%, one poster
+// pixel per screen point). The picture is drawn at most 1600 px on its long side when fitted, 4096 when zoomed.
+let ZOOM = null, fitScale = 1;
+const zmin = () => Math.min(fitScale, .05), zmax = 4;
+const zToR = z => Math.log(z / zmin()) / Math.log(zmax / zmin()), rToZ = r => zmin() * Math.pow(zmax / zmin(), r);
+function fit() { const st = $('scroller'); const [W, H] = dims(); const bw = st.clientWidth - 48, bh = st.clientHeight - 76; fitScale = Math.max(.01, Math.min(bw / W, bh / H));
+  const sc = ZOOM === null ? fitScale : ZOOM; const cw = Math.max(40, Math.floor(W * sc)), chh = Math.max(40, Math.floor(H * sc));
+  view.style.width = cw + 'px'; view.style.height = chh + 'px'; const dpr = Math.min(2, window.devicePixelRatio || 1); K = Math.min(cw * dpr / W, (ZOOM === null || ZOOM <= fitScale ? 1600 : 4096) / Math.max(W, H)); view.width = Math.round(W * K); view.height = Math.round(H * K);
+  $('badge').textContent = (FMT[S.format].w ? FMT[S.format].g + ' ' + FMT[S.format].l + ', ' : '') + W + ' × ' + H + ' px'; dirty = true; zoomUI(); }
+function zoomUI() { const z = ZOOM === null ? fitScale : ZOOM; $('zRange').value = zToR(z); $('zVal').textContent = ZOOM === null ? 'Fit' : Math.round(z * 100) + '%';
+  const sc = $('scroller'), big = view.offsetWidth > sc.clientWidth - 40 || view.offsetHeight > sc.clientHeight - 70; $('nav').hidden = !big; drawNav(); }
+// Zoom to z, keeping the poster point under (cx, cy) (screen coordinates; default the window's centre) where it is.
+function setZoom(z, cx, cy) {
+  const sc = $('scroller'), r = sc.getBoundingClientRect(); if (cx === undefined) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+  const v = view.getBoundingClientRect(), u = (cx - v.left) / v.width, w = (cy - v.top) / v.height;
+  z = clamp(z, zmin(), zmax); ZOOM = Math.abs(z - fitScale) < .002 ? null : z; fit();
+  const v2 = view.getBoundingClientRect(); sc.scrollLeft += (v2.left + u * v2.width) - cx; sc.scrollTop += (v2.top + w * v2.height) - cy; drawNav();
+}
+const nav = $('nav'), nctx = nav.getContext('2d');
+// The navigator: the whole poster, small, with the part on screen framed; drag in it to move around.
+function drawNav() {
+  if (nav.hidden || !LAY) return; const [W, H] = dims(), nw = Math.round(W >= H ? 168 : 168 * W / H), nh = Math.round(nw * H / W);
+  if (nav.width !== nw * 2) { nav.width = nw * 2; nav.height = nh * 2; nav.style.width = nw + 'px'; nav.style.height = nh + 'px'; }
+  nctx.drawImage(view, 0, 0, nav.width, nav.height);
+  const sc = $('scroller'), v = view.getBoundingClientRect(), r = sc.getBoundingClientRect();
+  const x0 = clamp((r.left - v.left) / v.width, 0, 1), y0 = clamp((r.top - v.top) / v.height, 0, 1), x1 = clamp((r.right - v.left) / v.width, 0, 1), y1 = clamp((r.bottom - v.top) / v.height, 0, 1);
+  nctx.fillStyle = '#0007'; nctx.beginPath(); nctx.rect(0, 0, nav.width, nav.height); nctx.rect(x0 * nav.width, y0 * nav.height, (x1 - x0) * nav.width, (y1 - y0) * nav.height); nctx.fill('evenodd');
+  const rr = [x0 * nav.width, y0 * nav.height, (x1 - x0) * nav.width, (y1 - y0) * nav.height]; nctx.strokeStyle = '#000'; nctx.lineWidth = 6; nctx.strokeRect(...rr); nctx.strokeStyle = '#fff'; nctx.lineWidth = 3; nctx.strokeRect(...rr);
+}
+{ const sc = $('scroller'); let navDrag = false;
+  const navTo = e => { const r = nav.getBoundingClientRect(), u = clamp((e.clientX - r.left) / r.width, 0, 1), w = clamp((e.clientY - r.top) / r.height, 0, 1);
+    sc.scrollLeft = u * view.offsetWidth + view.offsetLeft - sc.clientWidth / 2; sc.scrollTop = w * view.offsetHeight + view.offsetTop - sc.clientHeight / 2; drawNav(); };
+  nav.addEventListener('pointerdown', e => { navDrag = true; try { nav.setPointerCapture(e.pointerId); } catch (er) {} navTo(e); });
+  nav.addEventListener('pointermove', e => { if (navDrag) navTo(e); });
+  nav.addEventListener('pointerup', () => navDrag = false); nav.addEventListener('pointercancel', () => navDrag = false);
+  sc.addEventListener('scroll', drawNav);
+  // Ctrl (or a pinch on a trackpad) and the wheel: zoom where the pointer is
+  sc.addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const z = ZOOM === null ? fitScale : ZOOM; setZoom(z * Math.exp(-e.deltaY * .0025), e.clientX, e.clientY); }, {passive: false});
+  // the middle button drags the view around
+  let pan = null; sc.addEventListener('pointerdown', e => { if (e.button !== 1) return; e.preventDefault(); pan = {x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop}; sc.classList.add('panning'); try { sc.setPointerCapture(e.pointerId); } catch (er) {} });
+  sc.addEventListener('pointermove', e => { if (!pan) return; sc.scrollLeft = pan.l - (e.clientX - pan.x); sc.scrollTop = pan.t - (e.clientY - pan.y); });
+  const endPan = () => { pan = null; sc.classList.remove('panning'); }; sc.addEventListener('pointerup', endPan); sc.addEventListener('pointercancel', endPan);
+  $('zRange').oninput = () => setZoom(rToZ(+$('zRange').value)); $('zIn').onclick = () => setZoom((ZOOM === null ? fitScale : ZOOM) * 1.25); $('zOut').onclick = () => setZoom((ZOOM === null ? fitScale : ZOOM) / 1.25);
+  $('zFit').onclick = () => { ZOOM = null; fit(); }; $('z100').onclick = () => setZoom(1);
+}
+const ro = new ResizeObserver(fit); ro.observe($('scroller'));
 // The pointer on the poster draws in a native engine that takes it (Marbling's drops, Relief's
 // strokes, Fur's brushing, Diffusion's curves): the middle where it shows, else the background.
 function pointerTarget(e) {
@@ -1430,8 +1472,8 @@ function frame(now) {
     const [W, H] = dims();
     if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H);
     if (dirty || (lpOn() && LPX.busy())) settle = now + 3000;
-    if (S.animate) { PH = phaseAt((now - t0) / 1000); render(vctx, K, W, H); drawOverlay(vctx); }
-    else if (now < settle) { PH = TAU * S.cycles * S.still; render(vctx, K, W, H); drawOverlay(vctx); }
+    if (S.animate) { PH = phaseAt((now - t0) / 1000); render(vctx, K, W, H); drawOverlay(vctx); if (!nav.hidden && (now | 0) % 3 === 0) drawNav(); }
+    else if (now < settle) { PH = TAU * S.cycles * S.still; render(vctx, K, W, H); drawOverlay(vctx); drawNav(); }
     dirty = false;
   } } catch (e) { dirty = false; const m = String(e && e.message || e); if (m !== frameErr) { frameErr = m; console.error('Posteria frame', e); toast('Something failed while drawing: ' + m); } }
   requestAnimationFrame(frame);
@@ -1975,6 +2017,8 @@ let tt; function toast(m) { let t = document.querySelector('.toast'); if (!t) { 
 
 /* ---------- keys ---------- */
 document.addEventListener('keydown', e => { const tag = (e.target.tagName || '').toLowerCase(); if (['input','textarea','select'].includes(tag)) return;
+  if ((e.ctrlKey || e.metaKey) && ['=', '+', '-', '0', '1'].includes(e.key)) { e.preventDefault(); const z = ZOOM === null ? fitScale : ZOOM;
+    if (e.key === '0') { ZOOM = null; fit(); } else if (e.key === '1') setZoom(1); else setZoom(e.key === '-' ? z / 1.25 : z * 1.25); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? $('bRedo') : $('bUndo')).click(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'r' || e.key === 'R') randomize(); else if (e.key === 'n' || e.key === 'N') $('bSeed').click(); else if (e.key === 'v' || e.key === 'V') variation(); else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); } });

@@ -184,6 +184,8 @@ I18N.rule(/^(\d+) of (\d+) effects on: click to turn them all on$/, m => m[1] + 
 I18N.add({'The centre text is hidden (Text, Show the centre text): these layers work on its letters, so nothing shows for now.': "Le texte du centre est masqué (Texte, Afficher le texte du centre) : ces calques travaillent ses lettres, rien ne se voit donc pour l'instant."});
 I18N.add({'Everything is locked to start with. An unlocked element is outlined on the poster: drag it there; it snaps to the margins, the centre and the other elements (hold Alt to move it freely). A double click puts it back.':
   "Tout est verrouillé au départ. Un élément déverrouillé est encadré sur l'affiche : faites-le glisser ; il s'aimante aux marges, au centre et aux autres éléments (Alt enfoncée pour le déplacer librement). Un double clic le remet en place."});
+I18N.add({'Zoom out (Ctrl −)': 'Dézoomer (Ctrl −)', 'Zoom in (Ctrl +)': 'Zoomer (Ctrl +)', 'Zoom out': 'Dézoomer', 'Zoom in': 'Zoomer', 'Fit': 'Ajuster',
+  'Whole poster (Ctrl 0)': 'Toute l\'affiche (Ctrl 0)', 'Actual pixels (Ctrl 1)': 'Pixels réels (Ctrl 1)', 'Navigator: drag to move around the poster': "Navigateur : glisser pour se déplacer dans l'affiche"});
 I18N.add({'Caption place': 'Place de la légende', 'Under, on the side of the code': 'Dessous, du côté du code', 'Under, centred': 'Dessous, centrée', 'Under, left': 'Dessous, à gauche',
   'Under, right': 'Dessous, à droite', 'Over, centred': 'Dessus, centrée', 'Over, left': 'Dessus, à gauche', 'Over, right': 'Dessus, à droite', 'Left of the code': 'À gauche du code', 'Right of the code': 'À droite du code',
   'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.':

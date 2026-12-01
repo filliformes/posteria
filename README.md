@@ -70,6 +70,12 @@ browser.
   foot of the poster (the rest of the layout moves up to make room); balanced by eye (a wide logo
   sits lower than a square one), in their own colours or in one of the poster's.
 - **Randomize** (R), **New layout** (N), undo and redo.
+- **Zoom:** the bar under the poster (or Ctrl + the wheel, Ctrl + / − / 0 / 1): from the whole poster
+  to 400%, 100% being one poster pixel per screen point. Zoomed in, a navigator shows the whole
+  poster with the part on screen framed: drag in it to move around (or scroll, or drag with the
+  middle button).
+- **Magnetic guides:** a dragged element snaps to the margins, the centre lines, the main text's
+  area and the other elements (Alt to move it freely).
 - **Panel width:** drag the panel's left edge (or use the arrow keys on it); a double click
   goes back to the usual width.
 - **English or French:** the EN / FR switch in the top bar (English by default, remembered in this

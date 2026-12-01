@@ -21,9 +21,18 @@ body{margin:0;background:var(--table);color:var(--ink);font:14px/1.4 Archivo,sys
 .grip::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:transparent;transition:background .15s}
 .grip:hover::after,.grip.on::after,.grip:focus-visible::after{background:var(--sig)}
 .grip:focus-visible{outline:none}
-.stage{position:relative;display:grid;place-items:center;padding:24px;padding-left:max(24px,env(safe-area-inset-left,0px));overflow:hidden}
-.stage canvas{display:block;outline:1px solid #ffffff22;background:#000}
-.badge{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:12px;color:#c9c9cf;font-size:13px;white-space:nowrap}
+.stage{position:relative;overflow:hidden;min-height:0}
+.scroller{position:absolute;inset:0;overflow:auto;display:flex;padding:24px 24px 52px;padding-left:max(24px,env(safe-area-inset-left,0px));overscroll-behavior:contain}
+.scroller canvas{display:block;margin:auto;outline:1px solid #ffffff22;background:#000;flex:none}
+.scroller.panning{cursor:grabbing}
+.zoombar{position:absolute;right:12px;bottom:8px;display:flex;align-items:center;gap:4px;background:#2a2a2ee6;border:1px solid #ffffff1f;border-radius:10px;padding:3px 6px;color:#e6e6ea;z-index:3}
+.zoombar input[type=range]{width:110px;height:24px}
+.zb{min-height:28px;height:28px;width:28px;padding:0;background:transparent;border:0;color:#e6e6ea;font-size:17px;line-height:1}
+.zb.wide{width:auto;padding:0 7px;font-size:12px;border:1px solid #ffffff26}
+.zb:hover{background:#ffffff14}
+.zv{min-width:42px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+.nav{position:absolute;right:12px;bottom:48px;border:1px solid #ffffff40;border-radius:6px;background:#000;box-shadow:0 4px 18px #0008;cursor:pointer;z-index:3;touch-action:none}
+.badge{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:14px;z-index:2;pointer-events:none;color:#c9c9cf;font-size:13px;white-space:nowrap}
 .rec{position:absolute;inset:auto 16px 12px auto;color:#fff;background:var(--sig);padding:4px 10px;border-radius:99px;font-size:13px}
 .panel{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding-right:env(safe-area-inset-right,0px)}
 .head{position:sticky;top:0;z-index:3;background:var(--panel);padding:16px 16px 12px;border-bottom:1px solid var(--line)}
@@ -102,7 +111,16 @@ button.logo canvas{max-width:100%;max-height:100%}
 
 <div class="app">
   <main class="stage" id="stage">
-    <canvas id="view" aria-label="Poster preview"></canvas>
+    <div class="scroller" id="scroller"><canvas id="view" aria-label="Poster preview"></canvas></div>
+    <canvas class="nav" id="nav" hidden aria-label="Navigator: drag to move around the poster"></canvas>
+    <div class="zoombar" id="zoombar">
+      <button class="zb" id="zOut" title="Zoom out (Ctrl −)" aria-label="Zoom out">−</button>
+      <input type="range" id="zRange" min="0" max="1" step="0.001" aria-label="Zoom">
+      <button class="zb" id="zIn" title="Zoom in (Ctrl +)" aria-label="Zoom in">+</button>
+      <span class="zv" id="zVal">Fit</span>
+      <button class="zb wide" id="zFit" title="Whole poster (Ctrl 0)">Fit</button>
+      <button class="zb wide" id="z100" title="Actual pixels (Ctrl 1)" translate="no">100%</button>
+    </div>
     <div class="badge" id="badge"></div>
     <div class="rec" id="rec" hidden>Recording</div>
     <div class="drop" id="drop" hidden><p>Drop an image here</p><button id="bImgStage">Load image…</button></div>

@@ -816,46 +816,56 @@ function layer(n, w, h) { let c = layers[n]; if (!c) { c = layers[n] = document.
 //   white flecks where the drum missed (multiply, screen); paper: mottling and fibres (multiply); photocopy: toner
 //   specks and dark clumps (multiply); dust: white and dark specks and a few hairs (on top).
 const GRAINS = [['film', 'Film'], ['colour', 'Colour noise'], ['riso', 'Riso'], ['paper', 'Paper'], ['copy', 'Photocopy'], ['dust', 'Dust and hairs']];
-const grainTiles = {};
-function grainTile(type, rough, col) {
-  const key = type + '|' + rough + '|' + (col || ''); if (grainTiles[key]) return grainTiles[key];
-  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), d = x.createImageData(N, N), D = d.data, r = rng(9 + type.length * 31);
-  const g = () => { let u = 0; for (let k = 0; k < 4; k++) u += r(); return (u - 2) / 1.15; }; // about gaussian
-  // smooth value noise on a wrapping lattice (the tile repeats without a seam)
-  const lat = (n, sd) => { const rr = rng(sd), L = new Float32Array(n * n).map(() => rr()); return (px, py) => { const fx = px / N * n, fy = py / N * n, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-    const a = L[(iy % n) * n + ix % n], b = L[(iy % n) * n + (ix + 1) % n], cc = L[((iy + 1) % n) * n + ix % n], dd = L[((iy + 1) % n) * n + (ix + 1) % n]; return lerp(lerp(a, b, sx), lerp(cc, dd, sx), sy); }; };
-  const k = .5 + rough; // roughness: 0 soft, 1 harsh
-  const [cr, cg, cb] = col ? hex3(col).map(v => v * 255) : [0, 0, 0];
+// The grain is made over the whole sheet (no tile, so nothing repeats), at its own resolution: one grain pixel is
+// (sheet's shorter side / 1400) x size poster pixels, so the preview and the export show the same grain. It is made
+// once per kind, roughness, size, colour and sheet; when it moves, three different draws take turns.
+const grainCache = new Map(); let GTAB = null;
+function grainSheet(type, rough, col, gw, gh, v) {
+  const key = [type, rough, col || '', gw, gh, v].join('|'); if (grainCache.has(key)) return grainCache.get(key);
+  if (grainCache.size > 4) grainCache.delete(grainCache.keys().next().value);
+  const c = document.createElement('canvas'); c.width = gw; c.height = gh; const x = c.getContext('2d'), d = x.createImageData(gw, gh), D = d.data;
+  const seed = 9 + type.length * 31 + v * 977 + (S.seed % 1000), r = rng(seed);
+  // about gaussian, fast: a table of normal values read by a cheap generator (a sheet holds millions of pixels)
+  if (!GTAB) { const t = rng(4242); GTAB = new Float32Array(65536); for (let i = 0; i < 65536; i++) GTAB[i] = (t() + t() + t() + t() - 2) / 1.15; }
+  let st = seed >>> 0; const g = () => { st = (Math.imul(st, 1664525) + 1013904223) >>> 0; return GTAB[st >>> 16]; };
+  // value noise with cells of `cell` grain pixels (lattice computed once, then interpolated)
+  const noise = (cell, sd) => { const nx = Math.ceil(gw / cell) + 2, ny = Math.ceil(gh / cell) + 2, rr = rng(seed + sd), L = new Float32Array(nx * ny); for (let i = 0; i < L.length; i++) L[i] = rr();
+    return (px, py) => { const fx = px / cell, fy = py / cell, ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), o = iy * nx + ix;
+      return (L[o] * (1 - sx) + L[o + 1] * sx) * (1 - sy) + (L[o + nx] * (1 - sx) + L[o + nx + 1] * sx) * sy; }; };
+  const k = .5 + rough, [cr, cg, cb] = col ? hex3(col).map(q => q * 255) : [0, 0, 0];
   if (type === 'film' || type === 'colour') {
-    for (let i = 0; i < D.length; i += 4) { if (type === 'film') { const v = 128 + g() * 46 * k; D[i] = D[i + 1] = D[i + 2] = v; } else { D[i] = 128 + g() * 72 * k; D[i + 1] = 128 + g() * 72 * k; D[i + 2] = 128 + g() * 72 * k; } D[i + 3] = 255; }
+    const clump = noise(3, 1); // film grain clusters a little
+    for (let y = 0, i = 0; y < gh; y++) for (let xx = 0; xx < gw; xx++, i += 4) { const m = .7 + clump(xx, y) * .6;
+      if (type === 'film') { const q = 128 + g() * 46 * k * m; D[i] = D[i + 1] = D[i + 2] = q; } else { D[i] = 128 + g() * 72 * k * m; D[i + 1] = 128 + g() * 72 * k * m; D[i + 2] = 128 + g() * 72 * k * m; } D[i + 3] = 255; }
   } else if (type === 'paper') {
-    const n1 = lat(8, 3), n2 = lat(32, 4), n3 = lat(128, 5);
-    for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) { const i = (y * N + xx) * 4, v = 255 - (n1(xx, y) * 22 + n2(xx, y) * 14 + n3(xx, y) * 10 + r() * 8) * k; D[i] = v; D[i + 1] = v * .985; D[i + 2] = v * .96; D[i + 3] = 255; }
+    const n1 = noise(90, 3), n2 = noise(24, 4), n3 = noise(6, 5);
+    for (let y = 0, i = 0; y < gh; y++) for (let xx = 0; xx < gw; xx++, i += 4) { const q = 255 - (n1(xx, y) * 22 + n2(xx, y) * 14 + n3(xx, y) * 10 + r() * 8) * k; D[i] = q; D[i + 1] = q * .985; D[i + 2] = q * .96; D[i + 3] = 255; }
   } else {
-    // clumps from a mid-scale noise, thresholded, plus single specks
-    const n1 = lat(type === 'riso' ? 64 : 96, 7), n2 = lat(160, 8);
-    for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) { const i = (y * N + xx) * 4, v = n1(xx, y) * .7 + n2(xx, y) * .3; let a = 0, w = 0;
-      if (type === 'riso') { a = clamp((v - .74 + rough * .08) * 9, 0, 1) * .9; if (r() < .006 * k) a = .7; w = clamp((.2 - v) * 8, 0, 1) * .55; }
-      else if (type === 'copy') { a = clamp((v - .78 + rough * .08) * 10, 0, 1); if (r() < .012 * k) a = 1; }
+    const n1 = noise(type === 'riso' ? 7 : 5, 7), n2 = noise(3, 8);
+    for (let y = 0, i = 0; y < gh; y++) for (let xx = 0; xx < gw; xx++, i += 4) { const q = n1(xx, y) * .7 + n2(xx, y) * .3; let a = 0, w = 0;
+      if (type === 'riso') { a = clamp((q - .74 + rough * .08) * 9, 0, 1) * .9; if (r() < .006 * k) a = .7; w = clamp((.2 - q) * 8, 0, 1) * .55; }
+      else if (type === 'copy') { a = clamp((q - .78 + rough * .08) * 10, 0, 1); if (r() < .012 * k) a = 1; }
       else { if (r() < .004 * k) w = 1; if (r() < .003 * k) a = .9; }
       if (type === 'dust') { D[i] = D[i + 1] = D[i + 2] = w ? 255 : 20; D[i + 3] = (w || a) * 255; }
       else { D[i] = cr; D[i + 1] = cg; D[i + 2] = cb; D[i + 3] = a * 255; if (w) { D[i] = D[i + 1] = D[i + 2] = 255; D[i + 3] = w * 255; } } }
   }
   x.putImageData(d, 0, 0);
-  if (type === 'dust') { const rr = rng(77); x.lineCap = 'round'; for (let h = 0; h < 7 + rough * 10; h++) { x.strokeStyle = rr() < .5 ? '#ffffffcc' : '#141414bb'; x.lineWidth = .6 + rr(); x.beginPath(); let px = rr() * N, py = rr() * N, a = rr() * TAU; x.moveTo(px, py); for (let s2 = 0; s2 < 14; s2++) { a += (rr() - .5) * .7; px += Math.cos(a) * 5; py += Math.sin(a) * 5; x.lineTo(px, py); } x.stroke(); } }
-  return grainTiles[key] = c;
+  if (type === 'paper') { // fibres
+    x.lineCap = 'round'; for (let f = 0, n = gw * gh / 1800; f < n; f++) { x.strokeStyle = r() < .6 ? 'rgba(90,80,60,' + (.06 + r() * .08 * k) + ')' : 'rgba(255,255,255,.25)'; x.lineWidth = .5 + r() * .7; x.beginPath();
+      let px = r() * gw, py = r() * gh, a = r() * TAU; x.moveTo(px, py); for (let s2 = 0; s2 < 5; s2++) { a += (r() - .5) * .8; px += Math.cos(a) * 3; py += Math.sin(a) * 3; x.lineTo(px, py); } x.stroke(); } }
+  if (type === 'dust') { x.lineCap = 'round'; for (let h = 0, n = (gw * gh / 60000) * (1 + rough * 1.5); h < n; h++) { x.strokeStyle = r() < .5 ? '#ffffffcc' : '#141414bb'; x.lineWidth = .6 + r(); x.beginPath();
+      let px = r() * gw, py = r() * gh, a = r() * TAU; x.moveTo(px, py); for (let s2 = 0, L = 8 + r() * 20; s2 < L; s2++) { a += (r() - .5) * .7; px += Math.cos(a) * 5; py += Math.sin(a) * 5; x.lineTo(px, py); } x.stroke(); } }
+  grainCache.set(key, c); return c;
 }
 function drawGrain(ctx, W, H, mn) {
   if (!(S.grain > 0)) return; const type = S.grainType || 'film', rough = Math.round((S.grainRough ?? .5) * 4) / 4;
-  const s = Math.max(.25, mn / 1400) * (S.grainSize || 1), move = S.animate && S.grainMove !== false ? (PH * 37) % 512 : 0;
-  const lay = (tile, op, a) => { const p = ctx.createPattern(tile, 'repeat'); p.setTransform(new DOMMatrix().scale(s).translate(move, move * .61)); ctx.globalCompositeOperation = op; ctx.globalAlpha = clamp(a, 0, 1); ctx.fillStyle = p; ctx.fillRect(0, 0, W, H); };
-  ctx.save();
-  if (type === 'film' || type === 'colour') lay(grainTile(type, rough), 'overlay', S.grain * .8);
-  else if (type === 'paper') lay(grainTile(type, rough), 'multiply', S.grain);
-  else if (type === 'riso') { const t = grainTile(type, rough, S.ink); lay(t, 'source-over', S.grain); }
-  else if (type === 'copy') lay(grainTile(type, rough, '#141414'), 'source-over', S.grain);
-  else lay(grainTile(type, rough), 'source-over', S.grain);
-  ctx.restore();
+  const s = Math.max(.25, mn / 1400) * (S.grainSize || 1), gw = Math.max(16, Math.min(2600, Math.round(W / s))), gh = Math.max(16, Math.min(2600, Math.round(H / s)));
+  const v = S.animate && S.grainMove !== false ? Math.floor((PH / TAU) * 36) % 3 : 0;
+  const col = type === 'riso' ? S.ink : type === 'copy' ? '#141414' : '';
+  const sheet = grainSheet(type, rough, col, gw, gh, v);
+  ctx.save(); ctx.imageSmoothingEnabled = type === 'film' || type === 'colour' || type === 'paper';
+  ctx.globalCompositeOperation = type === 'film' || type === 'colour' ? 'overlay' : type === 'paper' ? 'multiply' : 'source-over';
+  ctx.globalAlpha = clamp(type === 'film' || type === 'colour' ? S.grain * .8 : S.grain, 0, 1); ctx.drawImage(sheet, 0, 0, W, H); ctx.restore();
 }
 function quadPath(ctx, q) { ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); }
 function drawBlank(ctx, c, q, mn, shImg, W, H) {

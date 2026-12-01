@@ -76,6 +76,9 @@ browser.
   middle button).
 - **Magnetic guides:** a dragged element snaps to the margins, the centre lines, the main text's
   area and the other elements (Alt to move it freely).
+- **The panel:** five groups (Words, Look, Pictures, Extras, Output) with a bar to jump to each,
+  a line under every section's name saying what it holds, switches for on / off, buttons for
+  short choices, and short fields two to a line.
 - **Panel width:** drag the panel's left edge (or use the arrow keys on it); a double click
   goes back to the usual width.
 - **English or French:** the EN / FR switch in the top bar (English by default, remembered in this

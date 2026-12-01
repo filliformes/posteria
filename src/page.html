@@ -38,6 +38,7 @@ body{margin:0;background:var(--table);color:var(--ink);font:14px/1.4 Archivo,sys
 .head{position:sticky;top:0;z-index:3;background:var(--panel);padding:16px 16px 12px;border-bottom:1px solid var(--line)}
 .head h1{margin:0 0 10px;font:800 26px/1.05 Archivo,sans-serif;letter-spacing:-.02em}
 .acts{display:flex;flex-wrap:wrap;gap:6px}
+button.icon{min-width:40px;padding:0 8px;font-size:19px;line-height:1}
 button,.btn{font:600 14px Archivo,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:40px;cursor:pointer}
 button:hover{border-color:var(--soft)}
 button:active{transform:translateY(1px)}
@@ -45,13 +46,33 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 button.main{background:var(--sig);color:var(--sigInk);border-color:var(--sig)}
 button:disabled{opacity:.45;cursor:default}
 details{border-bottom:1px solid var(--line)}
-summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:600;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+summary{list-style:none;cursor:pointer;padding:11px 16px;font-weight:600;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+summary .st{display:flex;flex-direction:column;gap:1px;min-width:0}
+summary .st small{font-weight:400;font-size:12.5px;color:var(--soft)}
+h2.grp{margin:0;padding:16px 16px 6px;font:800 11.5px/1 Archivo,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--sig);border-bottom:1px solid var(--line)}
+.jump{display:flex;gap:4px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+.jump .chip{min-height:30px;padding:4px 10px;font-size:13px;border-radius:99px;white-space:nowrap}
+.row.tog{grid-template-columns:minmax(0,1fr) auto}
+.switch{position:relative;display:inline-block;width:42px;height:24px}
+.switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .15s}
+.switch i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0004;transition:transform .15s}
+.switch input:checked+i{background:var(--sig)}
+.switch input:checked+i::after{transform:translateX(18px)}
+.switch input:focus-visible+i{outline:2px solid var(--sig);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--field)}
+.seg button{flex:1;min-height:36px;border:0;border-radius:0;background:transparent;padding:6px 6px;font-size:13px;font-weight:600}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-checked=true]{background:var(--ink);color:var(--panel)}
+.row.pair{grid-template-columns:1fr 1fr;gap:8px}
+.row.pair .half{display:grid;gap:3px}
+.row.pair .half label{color:var(--soft);font-size:13px}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"+";color:var(--soft);font-weight:400;font-size:18px}
 details[open]>summary::after{content:"–"}
 .sec{padding:0 16px 16px;display:grid;gap:10px}
-.row{display:grid;grid-template-columns:104px minmax(0,1fr) 46px;align-items:center;gap:8px}
-.row.wide{grid-template-columns:104px minmax(0,1fr)}
+.row{display:grid;grid-template-columns:clamp(96px,30%,150px) minmax(0,1fr) 46px;align-items:center;gap:8px}
+.row.wide{grid-template-columns:clamp(96px,30%,150px) minmax(0,1fr)}
 .row.col{grid-template-columns:1fr}
 .row>label{color:var(--soft)}
 .val{text-align:right;color:var(--soft);font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
@@ -132,11 +153,12 @@ button.logo canvas{max-width:100%;max-height:100%}
         <button class="main" id="bRand" title="R">Randomize</button>
         <button id="bSeed" title="N">New layout</button>
         <button id="bVar" title="V">Variation</button>
-        <button id="bUndo" title="Ctrl+Z">Undo</button>
-        <button id="bRedo">Redo</button>
+        <button id="bUndo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+        <button id="bRedo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
         <button id="bPlay" title="Space">Pause</button>
         <button id="bLang" class="lang" translate="no" title="English / Français" aria-label="English / Français"><span data-l="en">EN</span><span data-l="fr">FR</span></button>
       </div>
+      <nav class="jump" id="jump" aria-label="Sections"></nav>
     </div>
     <div id="sections"></div>
     <details class="credits">

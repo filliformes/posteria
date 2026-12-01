@@ -186,6 +186,14 @@ I18N.add({'Everything is locked to start with. An unlocked element is outlined o
   "Tout est verrouillé au départ. Un élément déverrouillé est encadré sur l'affiche : faites-le glisser ; il s'aimante aux marges, au centre et aux autres éléments (Alt enfoncée pour le déplacer librement). Un double clic le remet en place."});
 I18N.add({'Zoom out (Ctrl −)': 'Dézoomer (Ctrl −)', 'Zoom in (Ctrl +)': 'Zoomer (Ctrl +)', 'Zoom out': 'Dézoomer', 'Zoom in': 'Zoomer', 'Fit': 'Ajuster',
   'Whole poster (Ctrl 0)': 'Toute l\'affiche (Ctrl 0)', 'Actual pixels (Ctrl 1)': 'Pixels réels (Ctrl 1)', 'Navigator: drag to move around the poster': "Navigateur : glisser pour se déplacer dans l'affiche"});
+I18N.add({'Words': 'Mots', 'Look': 'Apparence', 'Pictures': 'Images', 'Extras': 'Ajouts', 'Output': 'Sortie', 'More': 'Autres', 'Sections': 'Sections',
+  'Undo (Ctrl+Z)': 'Annuler (Ctrl+Z)', 'Redo (Ctrl+Shift+Z)': 'Rétablir (Ctrl+Maj+Z)',
+  'The big words in the middle': 'Les grands mots du centre', 'Title, date, place and blocks': 'Titre, date, lieu et blocs', 'Typefaces and how the letters sit': 'Polices et tenue des lettres',
+  'Move blocks, blend and depth': 'Déplacer les blocs, fusion et profondeur', 'Palettes and the four colours': 'Palettes et les quatre couleurs', 'How the centre text is cut': 'Découpe du texte du centre',
+  'Discs, bars, stripes and more': 'Disques, barres, rayures et plus', 'Melt, grain, pixels, growth': 'Fonte, grain, pixels, croissance', 'Grain and misregistration': "Grain et décalage d'impression",
+  'Your image or a shader in the centre': 'Votre image ou un shader au centre', 'A shader behind everything': 'Un shader derrière tout', 'Pictures inside letters, cells and shapes': 'Des images dans les lettres, les cases et les formes',
+  'A link as a code': 'Un lien en code', 'Logos along the foot': "Des logos au pied de l'affiche", 'Animation and its loop': 'Animation et boucle', 'Size for print or social media': "Taille pour l'impression ou les réseaux",
+  'Image or video': 'Image ou vidéo', 'Save and open sessions': 'Enregistrer et ouvrir des sessions'});
 I18N.add({'Caption place': 'Place de la légende', 'Under, on the side of the code': 'Dessous, du côté du code', 'Under, centred': 'Dessous, centrée', 'Under, left': 'Dessous, à gauche',
   'Under, right': 'Dessous, à droite', 'Over, centred': 'Dessus, centrée', 'Over, left': 'Dessus, à gauche', 'Over, right': 'Dessus, à droite', 'Left of the code': 'À gauche du code', 'Right of the code': 'À droite du code',
   'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.':

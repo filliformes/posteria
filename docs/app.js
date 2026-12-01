@@ -1526,7 +1526,7 @@ const SECTIONS = [
   {k:'fillShapes', l:'Shapes', t:'sel', o:FILLS}]],
  ['Format', true, [
   {k:'format', l:'Size', t:'fmt'},
-  {k:'cw', l:'Width px', t:'num', show:()=>S.format==='custom'}, {k:'ch', l:'Height px', t:'num', show:()=>S.format==='custom'}]],
+  {k:'_wh', t:'pair', a:{k:'cw', l:'Width px', t:'num'}, b:{k:'ch', l:'Height px', t:'num'}, show:()=>S.format==='custom'}]],
  ['Layout', false, [
   {k:'style', l:'Style', t:'sel', o:[['shards','Shards (cut cells)'],['grid','Grid (modules)'],['stack','Stack (slanted rows)'],['wave','Wave'],['orbit','Orbit (rings)'],['scatter','Scatter']]},
   {k:'blanks', l:'Blank cells', t:'rng', min:0, max:1, step:.01, show:()=>['shards','grid'].includes(S.style)},
@@ -1568,7 +1568,7 @@ const SECTIONS = [
   {k:'cropMarks', l:'Crop marks', t:'chk'},
   {k:'infoColor', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2']], show:()=>S.frame!=='off'},
   {k:'brand', l:'Title', t:'txt', show:()=>S.frame!=='off'}, {k:'sub', l:'Subtitle', t:'txt', show:()=>S.frame!=='off'},
-  {k:'date', l:'Date', t:'txt', show:()=>S.frame!=='off'}, {k:'time', l:'Time', t:'txt', show:()=>S.frame!=='off'}, {k:'place', l:'Place', t:'txt', show:()=>S.frame!=='off'}, {k:'addr', l:'Address', t:'txt', show:()=>S.frame!=='off'},
+  {k:'_dt', t:'pair', a:{k:'date', l:'Date', t:'txt'}, b:{k:'time', l:'Time', t:'txt'}, show:()=>S.frame!=='off'}, {k:'_pa', t:'pair', a:{k:'place', l:'Place', t:'txt'}, b:{k:'addr', l:'Address', t:'txt'}, show:()=>S.frame!=='off'},
   {k:'blockA', l:'Block 1', t:'area', show:()=>S.frame!=='off'}, {k:'blockB', l:'Block 2', t:'area', show:()=>S.frame!=='off'}, {k:'blockC', l:'Block 3', t:'area', show:()=>S.frame!=='off'}]],
  ['Elements', false, [{k:'_els', t:'elements'}]],
  ['QR code', false, [
@@ -1605,12 +1605,26 @@ const fmtV = (c, v) => c.fmt ? c.fmt(v) : (Math.abs(v) < 10 && c.step < 1 ? (+v)
 function el(tag, attrs, html) { const e = document.createElement(tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (html != null) e.textContent = html; return e; }
 const rowsBy = {};
 const folds = {}; // open state of each fold, by its title, kept across rebuilds
+// The panel in five groups, each section with a line saying what it holds; the bar under the title jumps to a group.
+const GROUPS = [['Words', ['Text', 'Frame text', 'Type', 'Elements']], ['Look', ['Colour', 'Layout', 'Shapes', 'Living letters', 'Finish']],
+  ['Pictures', ['Middle', 'Background', 'Picture fills']], ['Extras', ['QR code', 'Sponsors', 'Motion']], ['Output', ['Format', 'Export', 'Settings']]];
+const HINTS = {'Text': 'The big words in the middle', 'Frame text': 'Title, date, place and blocks', 'Type': 'Typefaces and how the letters sit', 'Elements': 'Move blocks, blend and depth',
+  'Colour': 'Palettes and the four colours', 'Layout': 'How the centre text is cut', 'Shapes': 'Discs, bars, stripes and more', 'Living letters': 'Melt, grain, pixels, growth',
+  'Finish': 'Grain and misregistration', 'Middle': 'Your image or a shader in the centre', 'Background': 'A shader behind everything', 'Picture fills': 'Pictures inside letters, cells and shapes',
+  'QR code': 'A link as a code', 'Sponsors': 'Logos along the foot', 'Motion': 'Animation and its loop', 'Format': 'Size for print or social media', 'Export': 'Image or video', 'Settings': 'Save and open sessions'};
 function buildUI() {
   const root = $('sections'); root.querySelectorAll('details[data-k]').forEach(d => folds[d.dataset.k] = d.open); const keepTop = document.querySelector('.panel').scrollTop; root.textContent = '';
-  for (const [title, open, ctrls] of SECTIONS) {
-    const d = el('details', {'data-k': title}); if (title in folds ? folds[title] : open) d.open = true; d.appendChild(el('summary', null, title)); const sec = el('div', {class: 'sec'}); d.appendChild(sec);
-    for (const c of ctrls) { const row = makeCtrl(c); rowsBy[c.k] = {row, c}; sec.appendChild(row); }
-    root.appendChild(d);
+  const byTitle = Object.fromEntries(SECTIONS.map(s => [s[0], s])), done = new Set(), jump = $('jump'); if (jump) jump.textContent = '';
+  const groups = [...GROUPS, ['More', SECTIONS.map(s => s[0]).filter(t => !GROUPS.some(g => g[1].includes(t)))]];
+  for (const [g, titles] of groups) { const list = titles.filter(t => byTitle[t]); if (!list.length) continue;
+    const h = el('h2', {class: 'grp', id: 'grp-' + g}, g); root.appendChild(h);
+    if (jump) { const b = el('button', {class: 'chip'}, g); b.onclick = () => { const pn = document.querySelector('.panel'), hd = document.querySelector('.head'); const top = h.offsetTop - (getComputedStyle(hd).position === 'sticky' ? hd.offsetHeight : 0); if (pn.scrollHeight > pn.clientHeight) pn.scrollTo({top, behavior: 'smooth'}); else h.scrollIntoView({behavior: 'smooth'}); }; jump.appendChild(b); }
+    for (const t of list) { const [title, open, ctrls] = byTitle[t]; done.add(t);
+      const d = el('details', {'data-k': title}); if (title in folds ? folds[title] : open) d.open = true;
+      const sm = el('summary'); const tx = el('span', {class: 'st'}); tx.append(el('b', null, title)); if (HINTS[title]) tx.append(el('small', null, HINTS[title])); sm.appendChild(tx); d.appendChild(sm);
+      const sec = el('div', {class: 'sec'}); d.appendChild(sec);
+      for (const c of ctrls) { const row = makeCtrl(c); rowsBy[c.k] = {row, c}; sec.appendChild(row); }
+      root.appendChild(d); }
   }
   root.querySelectorAll('details[data-k]').forEach(d => { if (d.dataset.k in folds) d.open = folds[d.dataset.k]; });
   document.querySelector('.panel').scrollTop = keepTop;
@@ -1620,6 +1634,8 @@ function makeCtrl(c) {
   const id = 'c_' + c.k; let row = el('div', {class: 'row'}); const lab = () => row.appendChild(el('label', {for: id}, c.l));
   if (c.t === 'rng') { lab(); const i = el('input', {type: 'range', id, min: c.min, max: c.max, step: c.step}); i.value = S[c.k]; const v = el('span', {class: 'val'}, fmtV(c, S[c.k]));
     i.oninput = () => { set(c.k, +i.value, true); v.textContent = fmtV(c, +i.value); }; i.onchange = commit; i.ondblclick = () => { i.value = DEF[c.k]; i.oninput(); commit(); }; row.append(i, v); }
+  else if (c.t === 'sel' && !c.menu && c.o.length <= 3 && c.o.every(o => String(o[1]).length <= 12)) { row.className = 'row wide'; lab(); const g = el('div', {class: 'seg', role: 'radiogroup', id});
+    c.o.forEach(([v, t]) => { const b = el('button', {role: 'radio', 'aria-checked': String(String(S[c.k]) === String(v))}, t); b.onclick = () => { set(c.k, typeof DEF[c.k] === 'number' ? +v : v); commit(); g.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b))); syncUI(); }; g.appendChild(b); }); row.appendChild(g); }
   else if (c.t === 'sel' || c.t === 'font' || c.t === 'fmt') { row.className = 'row wide'; lab(); const s = el('select', {id});
     if (c.t === 'fmt') FORMATS.forEach(([g, l]) => { const og = el('optgroup', {label: g}); l.forEach(f => og.appendChild(el('option', {value: f[0]}, f[1] + (f[2] ? '  ' + f[2] + '×' + f[3] : '')))); s.appendChild(og); });
     else if (c.t === 'font') { if (c.same) s.appendChild(el('option', {value: 'same'}, 'Same as main text'));
@@ -1627,7 +1643,9 @@ function makeCtrl(c) {
       const og = el('optgroup', {label: 'Your own'}); if (fonts.upload) og.appendChild(el('option', {value: 'upload', translate: 'no'}, fonts.upload.names.fullName ? fonts.upload.names.fullName.en : 'Uploaded')); og.appendChild(el('option', {value: '_up'}, 'Upload a font…')); s.appendChild(og); }
     else c.o.forEach(([v, t]) => s.appendChild(el('option', {value: v}, t)));
     s.value = S[c.k]; s.onchange = () => { if (s.value === '_up') { s.value = S[c.k]; upTarget = c.k; $('fontFile').click(); return; } set(c.k, typeof DEF[c.k] === 'number' ? +s.value : s.value); commit(); }; row.appendChild(s); }
-  else if (c.t === 'chk') { row.className = 'row wide'; lab(); const w = el('div', {class: 'checks'}); const l = el('label'); const i = el('input', {type: 'checkbox', id}); i.checked = !!S[c.k]; i.onchange = () => { set(c.k, i.checked); commit(); }; l.append(i, document.createTextNode('On')); w.appendChild(l); row.appendChild(w); }
+  else if (c.t === 'chk') { row.className = 'row tog'; lab(); const sw = el('span', {class: 'switch'}); const i = el('input', {type: 'checkbox', id, role: 'switch'}); i.checked = !!S[c.k]; i.onchange = () => { set(c.k, i.checked); commit(); }; sw.append(i, el('i')); row.appendChild(sw); }
+  else if (c.t === 'pair') { row.className = 'row pair'; for (const h of [c.a, c.b]) { const cid = 'c_' + h.k, f = el('div', {class: 'half'}); f.appendChild(el('label', {for: cid}, h.l));
+      const i = el('input', {type: h.t === 'num' ? 'number' : 'text', id: cid}); i.value = S[h.k]; i.oninput = () => set(h.k, h.t === 'num' ? +i.value : i.value); i.onchange = commit; f.appendChild(i); row.appendChild(f); } }
   else if (c.t === 'txt' || c.t === 'num') { row.className = 'row wide'; lab(); const i = el('input', {type: c.t === 'num' ? 'number' : 'text', id}); i.value = S[c.k]; i.oninput = () => set(c.k, c.t === 'num' ? +i.value : i.value); i.onchange = commit; row.appendChild(i); }
   else if (c.t === 'area') { row.className = 'row col'; lab(); const i = el('textarea', {id, rows: c.k === 'text' ? 3 : 2}); i.value = S[c.k]; i.oninput = () => set(c.k, i.value); i.onchange = commit; row.appendChild(i); if (c.note) row.appendChild(el('p', {class: 'note'}, c.note)); }
   else if (c.t === 'pal') { row.className = 'row col'; const w = el('div', {class: 'swatches'});
@@ -1963,9 +1981,9 @@ async function saveFile(blob, name) {
 const fileBase = () => 'posteria-' + S.format + '-' + S.seed;
 function exportUI() {
   const box = el('div', {class: 'sec', style: 'padding:0'});
-  const r1 = el('div', {class: 'row wide'}); r1.appendChild(el('label', {for: 'c_imgType'}, 'Image'));
-  const s = el('select', {id: 'c_imgType'}); [['png','PNG'],['jpeg','JPG'],['webp','WebP']].forEach(([v, t]) => s.appendChild(el('option', {value: v}, t))); s.value = S.imgType; s.onchange = () => { S.imgType = s.value; commit(); }; r1.appendChild(s);
-  const r2 = el('div', {class: 'row wide'}); r2.appendChild(el('label', {for: 'c_exportScale'}, 'Scale')); const sc = el('select', {id: 'c_exportScale'}); [[.5,'½ ×'],[1,'1 ×'],[2,'2 ×']].forEach(([v, t]) => sc.appendChild(el('option', {value: v}, t))); sc.value = S.exportScale; sc.onchange = () => { S.exportScale = +sc.value; commit(); }; r2.appendChild(sc);
+  const seg = (id, label, opts, k) => { const r = el('div', {class: 'row wide'}); r.appendChild(el('label', {for: id}, label)); const g = el('div', {class: 'seg', role: 'radiogroup', id, translate: 'no'});
+    opts.forEach(([v, t]) => { const b = el('button', {role: 'radio', 'aria-checked': String(S[k] === v)}, t); b.onclick = () => { S[k] = v; commit(); g.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b))); }; g.appendChild(b); }); r.appendChild(g); return r; };
+  const r1 = seg('c_imgType', 'Image', [['png','PNG'],['jpeg','JPG'],['webp','WebP']], 'imgType'), r2 = seg('c_exportScale', 'Scale', [[.5,'½ ×'],[1,'1 ×'],[2,'2 ×']], 'exportScale');
   const bi = el('button', {class: 'main'}, 'Export image'); bi.onclick = exportImage;
   const r3 = el('div', {class: 'row wide'}); r3.appendChild(el('label', {for: 'c_vidRepeat'}, 'Video length')); const vr = el('select', {id: 'c_vidRepeat'}); [1, 2, 3, 5, 10].forEach(n => vr.appendChild(el('option', {value: n}, n === 1 ? '1 loop' : n + ' loops'))); vr.value = S.vidRepeat; vr.onchange = () => { S.vidRepeat = +vr.value; commit(); }; r3.appendChild(vr);
   const bv = el('button', null, 'Record video'); bv.id = 'bVid'; bv.onclick = exportVideo;

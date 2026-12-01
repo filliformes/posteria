@@ -71,7 +71,7 @@ const DEF = {
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
  animate:true, loop:6, cycles:1, still:.3, wobble:.15, motion:.35, drift:.4,
  grain:0, grainType:'film', grainSize:1, grainRough:.5, grainMove:true, misreg:0,
- exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1};
+ exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1, svgText:'edit'};
 let S = Object.assign({}, DEF);
 try { const s = JSON.parse(localStorage.getItem('posteria.v2') || 'null'); if (s) S = Object.assign({}, DEF, {addr: ''}, s); } catch (e) {}
 if (!FONTNAMES[S.font] && S.font !== 'upload') S.font = 'anton';
@@ -1210,6 +1210,7 @@ function bevelOn(fc, fx, e, sizePx) {
 }
 function drawElement(ctx, F, items, e, W, H, k, key) {
   const col = infoCol(), ff = F.ff;
+  if (ctx.editText && e.depth === 'none' && !e.tiltX && !e.tiltY && !e.bevel && !lpTitle(key)) { composite(ctx, k, e.blend, e.alpha, 'el:' + key, x => items.forEach(it => x.textItem(it, ff, col))); return; }
   if (plainEl(e, key)) { ctx.fillStyle = col; ctx.beginPath(); items.forEach(it => itemPath(ctx, ff, it)); ctx.fill(); return; }
   let b = items.map(it => itemBox(it, ff)).reduce(union); const size = items.reduce((s, it) => s + it.size, 0) / items.length;
   let proj = null;
@@ -1275,7 +1276,8 @@ function drawSponsors(ctx, SP) {
   for (const i of SP.items) {
     const l = i.id && LOGOS[i.id];
     if (l) ctx.drawImage(S.spoColor === 'original' ? l.c : logoTint(l, S.spoColor === 'bg' ? S.bg : C(S.spoColor)), i.x, i.y, i.w, i.h);
-    if (i.cap) { const w = textW(SP.ff, i.cap, i.cs); ctx.fillStyle = capCol; ctx.beginPath(); textPath(ctx, SP.ff, i.cap, i.cx - w / 2, i.cb, i.cs); ctx.fill(); }
+    if (i.cap && ctx.editText) ctx.textItem({t: i.cap, x: i.cx, y: i.cb, size: i.cs, al: 'c', tr: 0}, SP.ff, capCol);
+    else if (i.cap) { const w = textW(SP.ff, i.cap, i.cs); ctx.fillStyle = capCol; ctx.beginPath(); textPath(ctx, SP.ff, i.cap, i.cx - w / 2, i.cb, i.cs); ctx.fill(); }
   }
 }
 async function logoFrom(blob, name) {
@@ -1997,7 +1999,7 @@ const DICE_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="t
 const BACK_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5.2 8.5A5.5 5.5 0 1 1 5 12.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.4 4.2v4.6H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const WORDS = ['text', 'brand', 'sub', 'date', 'time', 'place', 'addr', 'blockA', 'blockB', 'blockC', 'qrUrl', 'qrCaption', 'sponsors', 'sessionName', 'cw', 'ch', 'showText', 'spoOn'];
 const SECTION_EXTRA = {Middle: ['midSrc', 'midVals', 'midFx'], Background: ['bgSrc', 'bgVals', 'bgFx'], Colour: ['palette', 'bg', 'ink', 'a1', 'a2'], Elements: ['el'], 'Living letters': ['lpFx', 'lpTitle'],
-  'Frame text': ['comp'], Export: ['imgType', 'exportScale', 'vidRepeat']};
+  'Frame text': ['comp'], Export: ['imgType', 'exportScale', 'vidRepeat', 'svgText']};
 function sectionKeys(title) {
   const sec = SECTIONS.find(x => x[0] === title); if (!sec) return []; const ks = new Set(SECTION_EXTRA[title] || []);
   for (const c of sec[2]) { if (c.t === 'pair') { ks.add(c.a.k); ks.add(c.b.k); } else if (c.k[0] !== '_') ks.add(c.k); }
@@ -2193,12 +2195,13 @@ function exportUI() {
   const r1 = seg('c_imgType', 'Image', [['png','PNG'],['jpeg','JPG'],['webp','WebP']], 'imgType'), r2 = seg('c_exportScale', 'Scale', [[.5,'½ ×'],[1,'1 ×'],[2,'2 ×']], 'exportScale');
   const bi = el('button', {class: 'main'}, 'Export image'); bi.onclick = exportImage;
   const lay = el('div', {class: 'two'}), bp = el('button', null, 'PSD with layers'), bs = el('button', null, 'SVG with vectors'); bp.onclick = exportPSD; bs.onclick = exportSVG; lay.append(bp, bs);
-  const ln = el('p', {class: 'note'}, 'PSD: each part on its own layer (Photoshop), at the size above. SVG: words, shapes and outlines as vectors, pictures and grain inside it (Illustrator).');
+  const r4 = seg('c_svgText', 'SVG text', [['edit','Editable'],['outline','Outlines']], 'svgText'); r4.querySelector('.seg').removeAttribute('translate');
+  const ln = el('p', {class: 'note'}, 'PSD: each part on its own layer (Photoshop), at the size above. SVG: shapes and outlines as vectors, pictures and grain inside it (Illustrator). Editable: the title, facts, blocks and captions stay text, set in the frame typeface (install it to edit in Illustrator; the file carries it for browsers). Words with depth, a tilt, a bevel or living letters, and the centre text, stay drawn. Outlines: every letter drawn as a shape, the same everywhere.');
   const r3 = el('div', {class: 'row wide'}); r3.appendChild(el('label', {for: 'c_vidRepeat'}, 'Video length')); const vr = el('select', {id: 'c_vidRepeat'}); [1, 2, 3, 5, 10].forEach(n => vr.appendChild(el('option', {value: n}, n === 1 ? '1 loop' : n + ' loops'))); vr.value = S.vidRepeat; vr.onchange = () => { S.vidRepeat = +vr.value; commit(); }; r3.appendChild(vr);
   const bv = el('button', null, 'Record video'); bv.id = 'bVid'; bv.onclick = exportVideo;
   const pr = el('div', {class: 'prog'}); pr.hidden = true; pr.id = 'vprog'; pr.appendChild(el('i'));
   const n = el('p', {class: 'note', id: 'vnote'}); n.textContent = videoNote();
-  box.append(r1, r2, bi, lay, ln, r3, bv, pr, n); return box;
+  box.append(r1, r2, bi, lay, r4, ln, r3, bv, pr, n); return box;
 }
 /* ---------- layered exports: PSD (Photoshop) and SVG (Illustrator) ---------- */
 // Both draw the poster one layer at a time (LAYERS, bottom to top), each alone on a clear sheet, and give each its
@@ -2292,11 +2295,25 @@ function svgRecorder(W, H) {
       const url = c.toDataURL('image/png'), look = (st.alpha < 1 ? ' opacity="' + f(st.alpha) + '"' : '') + (OPS[st.op] ? ' style="mix-blend-mode:' + OPS[st.op] + '"' : '');
       const im = '<image width="' + c.width + '" height="' + c.height + '" preserveAspectRatio="none" transform="matrix(' + m.map(f).join(' ') + ')" href="' + url + '" xlink:href="' + url + '"' + look + '/>';
       out.push(st.clip ? '<g clip-path="url(#' + st.clip + ')">' + im + '</g>' : im); },
+    // one line of the frame text: placed from its own start (the width known here), so tracking and alignment hold
+    textItem(it, ff, col) { const tr = it.tr || 0, w = textWT(ff, it.t, it.size, tr), x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0, a = (it.rot || 0) * Math.PI / 2;
+      const m = mul(st.m, [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), it.x, it.y]), fam = ctx.editText.fam;
+      out.push('<text transform="matrix(' + m.map(v => Math.round(v * 1e4) / 1e4).join(' ') + ')" x="' + f(x0) + '" y="0" font-family="' + esc(fam.family) + '"' + (fam.weight !== 400 ? ' font-weight="' + fam.weight + '"' : '') + ' font-size="' + f(it.size) + '"' + (tr ? ' letter-spacing="' + f(tr * it.size) + '"' : '') + ' fill="' + esc(col) + '" xml:space="preserve"' + common() + '>' + esc(it.t) + '</text>'); },
+    fontFace(fam, url) { defs.push('<style>@font-face{font-family:"' + fam.family.replace(/"/g, '') + '";font-weight:' + fam.weight + ';src:url(' + url + ')}</style>'); },
     group(name, blend, alpha) { const cb = CSS_BLEND[blend]; out.push('<g id="' + esc(name.replace(/[^\w-]+/g, '-')) + '" data-name="' + esc(name) + '"' + (alpha < 1 ? ' opacity="' + f(alpha) + '"' : '') + (cb ? ' style="mix-blend-mode:' + cb + '"' : '') + '>'); },
     endGroup() { out.push('</g>'); },
     svg() { return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">\n<title>Posteria</title>\n' + (defs.length ? '<defs>' + defs.join('') + '</defs>\n' : '') + out.join('\n') + '\n</svg>\n'; }
   };
   return ctx;
+}
+// a typeface as a data URL: the embedded ones, the files beside the page, or the one uploaded
+async function fontURL(k) {
+  try { const toURL = (buf, type) => 'data:' + type + ';base64,' + toB64(buf);
+    if (k === 'upload') return FONTUP ? toURL(FONTUP.buf, 'font/ttf') : null;
+    if (FONTDATA[k]) return 'data:font/woff;base64,' + FONTDATA[k];
+    const m = FONTMETA[k]; if (!m || !m[2]) return null; const r = await fetch('fonts/' + m[2]); if (!r.ok) return null;
+    const ext = m[2].split('.').pop().toLowerCase(); return toURL(await r.arrayBuffer(), ext === 'otf' ? 'font/otf' : ext === 'ttf' ? 'font/ttf' : ext === 'woff2' ? 'font/woff2' : 'font/woff');
+  } catch (e) { return null; }
 }
 async function exportSVG() {
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
@@ -2304,6 +2321,9 @@ async function exportSVG() {
   await new Promise(r => setTimeout(r, 30));
   try {
     layout(W, H); const P = renderPictures(1, W, H), rec = svgRecorder(W, H);
+    if (S.svgText === 'edit') { const fk = S.frameFont === 'same' ? S.font : S.frameFont, ff = fontOf(fk), n = ff.names || {}, en = o => o && (o.en || Object.values(o)[0]);
+      const fam = {family: en(n.preferredFamily) || en(n.fontFamily) || 'sans-serif', weight: (ff.tables.os2 && ff.tables.os2.usWeightClass) || 400};
+      rec.editText = {fam}; const url = await fontURL(fk); if (url) rec.fontFace(fam, url); }
     for (const L of layerList(P)) { rec.group(L.name, L.blend, L.alpha); rec.save(); render(rec, 1, W, H, {only: L.key, P, vec: true}); rec.restore(); rec.endGroup(); }
     saveFile(new Blob([rec.svg()], {type: 'image/svg+xml'}), fileBase() + '.svg');
   } catch (e) { toast('The SVG export failed: ' + (e.message || e)); console.error(e); }

@@ -132,9 +132,13 @@ arrow keys on it); a double click goes back to the usual width.
   its blend mode and opacity where Photoshop has the same mode (wrap, weave, luma key and consume
   come as normal), and the whole poster as the file's preview.
 - **SVG with vectors** (Illustrator): the same layers as groups. The ground, the shapes, the cell
-  outlines, the letters (their outlines as paths: nothing to install), the frame text, the crop
-  marks and the QR code are vectors; the pictures, the grain and the depth effects are pictures
-  inside the file.
+  outlines, the centre letters (as paths), the frame text, the crop marks and the QR code are
+  vectors; the pictures, the grain and the depth effects are pictures inside the file.
+  **SVG text: Editable** (the default) keeps the title, subtitle, facts, blocks and sponsor captions
+  as text you can retype, in the frame typeface. The file carries the typeface, so a browser shows
+  it as is; to edit it in Illustrator, install the same typeface on your computer. Words with depth,
+  a tilt, a bevel or living letters stay drawn, and so does the centre text (it is reshaped into its
+  cells). **Outlines** draws every letter as a shape: nothing to install, the same everywhere.
 - **Zoom:** the bar under the poster, Ctrl + the wheel, or Ctrl + / − / 0 / 1: from the whole
   poster to 400%, 100% being one poster pixel per screen point. Zoomed in, a navigator shows the
   whole poster with the part on screen framed: drag in it to move around (or scroll, or drag with

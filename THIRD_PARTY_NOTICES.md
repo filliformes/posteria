@@ -250,3 +250,12 @@ from the Fontsource npm packages (latin subset, WOFF).
 - **FRACTURED** by Mark Do (https://markdo27.github.io): a p5.js generator of brutalist
   posters whose text is cut into cells, each holding one warped word. Idea only: none of its
   code is used, and no license was found for it. Posteria's layouts are written for it.
+- **LivingPath** by Ivan Murit (https://github.com/ivangrozny/LivingPath, commit 43bbe91;
+  GPL-3.0, its licence text is in the repository's files/licence_gpl-3.0.txt): algorithmic font
+  modification. Posteria's Living letters take its layers (blur, noise, pixel, quality loss,
+  dilate / erode, polygonize, reaction-diffusion, Cahn-Hilliard), their parameters and their
+  defaults, and rewrite them as WebGL2 shaders (the `living letters` section of src/app.js).
+  Its Python code, OpenCV and pymunk are not used. Its particles, seam carving and centre-line
+  layers are not carried over.
+- **Palinopsia's blend shader** (Compositor.ts, Filliformes, GPL-3.0-or-later): the twenty blend
+  modes and the Consume competition field, adapted in src/app.js without the mask.

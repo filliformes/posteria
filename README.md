@@ -27,7 +27,16 @@ browser.
   and composition stay.
 - **Palette from my image** (Colour, once an image is loaded): only the colours, sampled from the
   image as Poster from my image does it; each press arranges them differently.
+- **Living letters:** the main text's letters reworked by a stack of algorithmic layers, after Ivan
+  Murit's LivingPath (GPL-3.0): melt (blur and threshold), grain (noise), pixels, quality loss, weight
+  (dilate or erode), facets (polygonize), reaction-diffusion (Gray-Scott) and phase separation
+  (Cahn-Hilliard); each layer and the whole stack can be switched off. Rewritten for WebGL2 from
+  LivingPath's plugins, at one working size so the preview and the export agree.
+- **Effect switches:** each effect of the background and middle chains has its own on / off
+  switch, and each chain one for all its effects, as in Palinopsia.
 - **Picture fills:** letters, blank cells and shapes can show the background or the middle.
+- **Address:** under the place, set a step smaller and right under it (or after it, on one
+  line, where the facts run on one line).
 - **Variation** (V): a new composition of the title, the facts, the blocks and the main
   text's area, from the trade's rules: a column grid (4, 6 or 12), a modular type scale, one
   dominant alignment, groups kept together, balance on the diagonal, type fitted to its box.

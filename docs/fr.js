@@ -180,5 +180,19 @@ I18N.add({'All the effects are on: click to turn them all off': 'Tous les effets
   'All the effects are off: click to turn them all on': 'Tous les effets sont coupés : cliquer pour tous les activer',
   'Off: click to turn it on': 'Coupé : cliquer pour l\'activer', 'On: click to turn it off': 'Actif : cliquer pour le couper'});
 I18N.rule(/^(\d+) of (\d+) effects on: click to turn them all on$/, m => m[1] + ' effets actifs sur ' + m[2] + S + ': cliquer pour tous les activer');
+I18N.add({'Address': 'Adresse', 'Living letters': 'Lettres vivantes', 'Layers, applied top to bottom': 'Calques, appliqués de haut en bas',
+  "The letters of the main text, reworked by a stack of algorithmic layers, after Ivan Murit's LivingPath. Reaction-diffusion and phase separation grow for a few seconds.":
+    "Les lettres du texte principal, retravaillées par une pile de calques algorithmiques, d'après LivingPath d'Ivan Murit. La réaction-diffusion et la séparation de phases poussent pendant quelques secondes.",
+  'All the layers are on: click to turn them all off': 'Tous les calques sont actifs : cliquer pour tous les couper', 'All the layers are off: click to turn them all on': 'Tous les calques sont coupés : cliquer pour tous les activer',
+  '+ Add a layer': '+ Ajouter un calque', 'Remove all': 'Tout retirer', 'Melt (blur)': 'Fonte (flou)', 'Grain (noise)': 'Grain (bruit)', 'Pixels': 'Pixels', 'Quality loss': 'Perte de qualité',
+  'Weight (dilate, erode)': 'Graisse (dilater, éroder)', 'Facets (polygonize)': 'Facettes (polygoniser)', 'Reaction-diffusion': 'Réaction-diffusion', 'Phase separation (Cahn-Hilliard)': 'Séparation de phases (Cahn-Hilliard)',
+  'Threshold': 'Seuil', 'Affects the border': 'Touche le contour', 'Noise size': 'Taille du bruit', 'Amount': 'Quantité', 'Shape unity': 'Unité de forme', 'Pixel size': 'Taille des pixels',
+  'Across': 'En largeur', 'Down': 'En hauteur', 'Resolution': 'Résolution', 'Sharpen': 'Netteté', 'Smooth': 'Lissé', 'Thinner / bolder': 'Plus maigre / plus gras', 'Facet size': 'Taille des facettes',
+  'Scale': 'Échelle', 'Growing time': 'Temps de croissance', 'Feed inside': 'Apport dedans', 'Feed outside': 'Apport dehors', 'Kill inside': 'Retrait dedans', 'Kill outside': 'Retrait dehors',
+  'Invert': 'Inverser', 'Recomposition': 'Recomposition', 'Depth': 'Profondeur', 'Noise': 'Bruit'});
+I18N.rule(/^(\d+) of (\d+) layers on: click to turn them all on$/, m => m[1] + ' calques actifs sur ' + m[2] + S + ': cliquer pour tous les activer');
+I18N.rule(/^Layer (\d+)$/, m => 'Calque ' + m[1]);
+I18N.add({"Living letters follow Ivan Murit's LivingPath (GPL-3.0, github.com/ivangrozny/LivingPath): its layers and their parameters, rewritten here for WebGL2.":
+  "Les lettres vivantes suivent LivingPath d'Ivan Murit (GPL-3.0, github.com/ivangrozny/LivingPath) : ses calques et leurs paramètres, réécrits ici pour WebGL2."});
 I18N.rule(/^Line under the logo (\d+)$/, m => 'Ligne sous le logo ' + m[1]);
 })();

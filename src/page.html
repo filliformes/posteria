@@ -39,6 +39,7 @@ body{margin:0;background:var(--table);color:var(--ink);font:14px/1.4 Archivo,sys
 .head{position:sticky;top:0;z-index:3;background:var(--panel);padding:16px 16px 12px;border-bottom:1px solid var(--line)}
 .head h1{margin:0 0 10px;font:800 26px/1.05 Archivo,sans-serif;letter-spacing:-.02em}
 .acts{display:flex;flex-wrap:wrap;gap:6px}
+button.arm{background:#111;color:#fff;border-color:#111}
 button.icon{min-width:40px;padding:0 8px;font-size:19px;line-height:1}
 button,.btn{font:600 14px Archivo,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:40px;cursor:pointer}
 button:hover{border-color:var(--soft)}
@@ -156,6 +157,7 @@ button.logo canvas{max-width:100%;max-height:100%}
         <button class="main" id="bRand" title="R">Randomize</button>
         <button id="bSeed" title="N">New layout</button>
         <button id="bVar" title="V">Variation</button>
+        <button id="bInit" title="Start again from the basic poster">Init</button>
         <button id="bUndo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
         <button id="bRedo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
         <button id="bPlay" title="Space">Pause</button>

@@ -47,13 +47,13 @@ const PALETTES = {
  ember:['#2a0a0a','#ff6a3d','#ffd2b8','#a3172b'], ice:['#e8f1ff','#0a1d3a','#00a3ff','#ff3366'],
  moss:['#24331f','#e9f0c9','#b6d94c','#f28f3b'], mono:['#ffffff','#000000','#000000','#9a9a9a']};
 
-// The example poster: the next Jeu Formes•Ondes jam (Laboratoire Formes•Ondes, January 2027).
+// The basic poster: an imaginary evening in an imaginary place, in lorem ipsum, only to show what goes where.
 const DEF = {
- text:'JEU FORMES•ONDES', upper:true, split:'letters', perLine:0,
+ text:'LOREM IPSUM', upper:true, split:'letters', perLine:0,
  format:'poster23', cw:1080, ch:1350,
  style:'shards', seed:135, blanks:.6, jitter:.55, gap:0, order:'read', stretch:1, pad:.04, margin:.07, cellLines:true,
  font:'archivo', tracking:0, letter:'solid', strokeW:1.5, colorMode:'ink',
- palette:'jfo', bg:'#f94a20', ink:'#000000', a1:'#f6f2e8', a2:'#1a3cff',
+ palette:'riso', bg:'#f4f0e6', ink:'#1d3fbb', a1:'#ff48b0', a2:'#ffe800',
  blankFill:'empty',
  bgSrc:'drift-field', bgVals:{}, bgFx:[], bgArea:'off', bgAlpha:1, bgBlend:'normal', bandSize:.3, bgTone:'palette', bgSteps:0,
  midPic:'none', showText:true, midSrc:'organic', midVals:{}, midFx:[], midTone:'own', midSteps:0,
@@ -62,8 +62,8 @@ const DEF = {
  lpFx:[], lpTitle:false, el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
  comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrCapPos:'auto', qrSpot:'auto', qrX:.9, qrY:.92,
  frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, frameTracking:0, leading:1.05, infoColor:'ink', cropMarks:true,
- brand:'JEU FORMES•ONDES', sub:'PAR LE LABORATOIRE FORMES•ONDES', date:'27 JANVIER 2027', time:'19H - 23H', place:'LA CALE', addr:'6838 ST-HUBERT',
- blockA:'SOIRÉE DE JAMS\nÉLECTRONIQUES\nEXPÉRIMENTAUX\nABSTRAITS\n\nAPPORTEZ UN INSTRUMENT/MACHINE', blockB:'SON | VIDEO | PLAISIR', blockC:'ENTRÉE GRATUITE / FREE\nOUVERT À TOUS•TES\nBIENVENUE AU PUBLIC',
+ brand:'LOREM IPSUM', sub:'DOLOR SIT AMET PRESENTS', date:'14 MARCH 2031', time:'8 PM - 1 AM', place:'THE VELLUM HALL', addr:'42 QUILL STREET, NOWHERESVILLE',
+ blockA:'CONSECTETUR ADIPISCING\nSED DO EIUSMOD\nTEMPOR INCIDIDUNT\n\nUT LABORE ET DOLORE', blockB:'MAGNA | ALIQUA | VENIAM', blockC:'FREE ENTRY\nOPEN TO EVERYONE\nQUIS NOSTRUD EXERCITATION',
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
  animate:true, loop:6, cycles:1, still:.3, wobble:.15, motion:.35, drift:.4,
  grain:0, grainType:'film', grainSize:1, grainRough:.5, grainMove:true, misreg:0,
@@ -1747,7 +1747,7 @@ function makeCtrl(c) {
     row.append(w, el('p', {class: 'note'}, IMG.has ? IMG.name + '. Kept in this browser and in saved sessions.' : 'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.'));
     if (IMG.has) { const pf = el('button', {class: 'main'}, 'Poster from my image'); pf.onclick = posterFromImage; row.append(pf, el('p', {class: 'note'}, 'Reads the colours, the shapes and any lettering in your image, and builds a new version of the poster from them. Each press gives another one; Undo goes back.')); } }
   else if (c.t === 'settings') { row.className = 'row col'; const w = el('div', {class: 'two'}); const a = el('button', {class: 'main'}, 'Save session'), b = el('button', null, 'Open session'); a.onclick = saveSession; b.onclick = () => $('setFile').click();
-    const z = el('button', null, 'Reset everything'); z.onclick = () => { if (z.dataset.armed) { S = Object.assign({}, DEF); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; commit(); fit(); syncUI(); z.textContent = 'Reset everything'; delete z.dataset.armed; } else { z.dataset.armed = 1; z.textContent = 'Tap again to reset'; setTimeout(() => { z.textContent = 'Reset everything'; delete z.dataset.armed; }, 3000); } };
+    const z = el('button', null, 'Reset everything'); armed(z, 'Reset everything', 'Tap again to reset', resetAll);
     w.append(a, b); row.append(w, z, el('p', {class: 'note'}, 'A session file holds everything: the settings, your image, the sponsors\' logos, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.')); }
   if (c.note && c.t !== 'area') { const wrap = el('div', {class: 'row col'}); wrap.append(row, el('p', {class: 'note'}, c.note)); return wrap; }
   return row;
@@ -1940,6 +1940,10 @@ function diceSlot(slot) {
   LAY = null; dirty = true; commit(); syncUI();
 }
 function randomFx(r) { const n = 1 + Math.floor(r() * 3); const ids = FX_IDS.slice().sort(() => r() - .5).slice(0, n); return ids.map(id => ({id, v: dice(id, r)})); }
+// Back to the basic poster: every setting, the image, the drawings and the zoom. The settings can be undone.
+function resetAll() { S = Object.assign({}, DEF); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; ZOOM = null; commit(); fit(); syncUI(); toast('Back to the basic poster. Undo brings the settings back.'); }
+// a button that asks for a second tap within 3 s
+function armed(b, label, again, fn) { b.onclick = () => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; b.classList.remove('arm'); fn(); } else { b.dataset.armed = 1; b.textContent = again; b.classList.add('arm'); setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; b.classList.remove('arm'); } }, 3000); } }; }
 function vis() { for (const k in rowsBy) { const {row, c} = rowsBy[k]; row.hidden = c.show ? !c.show() : false; } $('drop').hidden = !(S.midPic === 'image' && !IMG.has); }
 function syncUI() { buildUI(); dirty = true; }
 function applyPalette(n) { const p = PALETTES[n]; S.palette = n; [S.bg, S.ink, S.a1, S.a2] = p; }
@@ -1969,6 +1973,7 @@ $('bRand').onclick = randomize;
 function langMarks() { const l = window.I18N ? I18N.lang() : 'en'; document.querySelectorAll('#bLang span').forEach(s => s.classList.toggle('on', s.dataset.l === l)); }
 if (window.I18N) { $('bLang').onclick = () => { I18N.set(I18N.lang() === 'en' ? 'fr' : 'en'); langMarks(); }; langMarks(); } else $('bLang').hidden = true;
 $('bVar').onclick = () => variation();
+armed($('bInit'), 'Init', 'Sure?', resetAll);
 function randomize() {
   const r = Math.random; const P = Object.keys(PALETTES);
   S.seed = Math.floor(r() * 1e9); S.style = pick(r, ['shards','shards','grid','stack','wave','orbit','scatter']); applyPalette(pick(r, P));

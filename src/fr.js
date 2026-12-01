@@ -14,7 +14,8 @@ I18N.add({
   'QR code': 'Code QR', 'Motion': 'Mouvement', 'Finish': 'Finition', 'Export': 'Export', 'Settings': 'Réglages',
   'About and credits': 'À propos et crédits',
   // text
-  'Show text': 'Afficher le texte', 'Main text': 'Texte principal', 'Split': 'Découpe', 'Mixed': 'Mixte', 'Words': 'Mots',
+  'Show text': 'Afficher le texte', 'Show the centre text': 'Afficher le texte du centre',
+  'The big words cut into the middle of the poster. The title, date and blocks are under Frame text.': "Les grands mots découpés au centre de l'affiche. Le titre, la date et les blocs sont dans Texte du cadre.", 'Main text': 'Texte principal', 'Split': 'Découpe', 'Mixed': 'Mixte', 'Words': 'Mots',
   'Two words': 'Deux mots', 'Letters': 'Lettres', 'Words a line': 'Mots par ligne', 'Auto': 'Auto', 'Capitals': 'Capitales', 'On': 'Oui',
   'Use / or a new line to choose the lines yourself.': 'Utilisez / ou un retour à la ligne pour choisir vous-même les lignes.',
   // middle

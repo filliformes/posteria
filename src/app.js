@@ -1423,7 +1423,7 @@ const FILLS = [['none','Their own colour'],['bg','Background picture'],['mid','M
 const MIDON = () => S.midPic === 'source' || (S.midPic === 'image' && IMG.has);
 const SECTIONS = [
  ['Text', true, [
-  {k:'showText', l:'Show text', t:'chk'},
+  {k:'showText', l:'Show the centre text', t:'chk', note:'The big words cut into the middle of the poster. The title, date and blocks are under Frame text.'},
   {k:'text', l:'Main text', t:'area', note:'Use / or a new line to choose the lines yourself.', show:()=>S.showText},
   {k:'split', l:'Split', t:'sel', o:[['mixed','Mixed'],['words','Words'],['pairs','Two words'],['letters','Letters']], show:()=>S.showText&&['shards','grid','scatter'].includes(S.style)},
   {k:'perLine', l:'Words a line', t:'sel', o:[[0,'Auto'],[1,'1'],[2,'2'],[3,'3'],[4,'4']], show:()=>S.showText&&['stack','wave','orbit'].includes(S.style)},

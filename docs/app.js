@@ -1183,11 +1183,11 @@ async function logoFrom(blob, name) {
 // the sheet's long side, so the preview and the export agree), each layer switchable, then drawn back at full
 // size with clean edges. Rewritten for WebGL2; the methods follow LivingPath's plugins, the code is Posteria's.
 const LP_TYPES = [
- ['blur', 'Melt (blur)', {radius: [8, 0, 60, 'Blur'], threshold: [.5, .05, .95, 'Threshold']}],
- ['noise', 'Grain (noise)', {border: [6, 0, 40, 'Affects the border'], size: [6, 1, 40, 'Noise size'], amount: [.5, 0, 1, 'Amount'], unity: [2, 0, 20, 'Shape unity'], threshold: [.55, .05, .95, 'Threshold']}],
- ['pixel', 'Pixels', {size: [16, 2, 120, 'Pixel size'], x: [0, 0, 1, 'Across'], y: [0, 0, 1, 'Down']}],
+ ['blur', 'Melt (blur)', {radius: [22, 0, 60, 'Blur'], threshold: [.55, .05, .95, 'Threshold']}],
+ ['noise', 'Grain (noise)', {border: [10, 0, 40, 'Affects the border'], size: [9, 1, 40, 'Noise size'], amount: [.85, 0, 1, 'Amount'], unity: [3, 0, 20, 'Shape unity'], threshold: [.55, .05, .95, 'Threshold']}],
+ ['pixel', 'Pixels', {size: [22, 2, 120, 'Pixel size'], x: [0, 0, 1, 'Across'], y: [0, 0, 1, 'Down']}],
  ['quality', 'Quality loss', {res: [.12, .02, 1, 'Resolution'], sharpen: [3, 0, 10, 'Sharpen', 1], smooth: [1, 0, 1, 'Smooth', 1], threshold: [.5, .05, .95, 'Threshold']}],
- ['weight', 'Weight (dilate, erode)', {amount: [.3, -1, 1, 'Thinner / bolder']}],
+ ['weight', 'Weight (dilate, erode)', {amount: [.55, -1, 1, 'Thinner / bolder']}],
  ['poly', 'Facets (polygonize)', {cell: [14, 4, 120, 'Facet size']}],
  ['rd', 'Reaction-diffusion', {size: [.35, .1, 1, 'Scale'], steps: [1500, 0, 4000, 'Growing time', 1], fIn: [.035, .02, .08, 'Feed inside'], fOut: [.052, .02, .08, 'Feed outside'], kIn: [.055, .02, .08, 'Kill inside'], kOut: [.062, .02, .08, 'Kill outside'], threshold: [.35, .05, .95, 'Threshold'], invert: [0, 0, 1, 'Invert', 1]}],
  ['ch', 'Phase separation (Cahn-Hilliard)', {size: [.15, .05, .5, 'Scale'], steps: [600, 0, 3000, 'Recomposition', 1], depth: [1, .5, 2, 'Depth'], noise: [.1, 0, .5, 'Noise'], threshold: [.5, .1, .9, 'Threshold']}]];
@@ -1534,6 +1534,7 @@ const SECTIONS = [
   {k:'misreg', l:'Misregistration', t:'rng', min:0, max:1.5, step:.01}]],
  ['Export', true, [{k:'_export', t:'export'}]],
  ['Settings', false, [{k:'_settings', t:'settings'}]]];
+{ const first = ['Text', 'Frame text', 'Type', 'Elements', 'Colour']; SECTIONS.sort((a, b) => (first.includes(a[0]) ? first.indexOf(a[0]) : 99) - (first.includes(b[0]) ? first.indexOf(b[0]) : 99)); }
 
 const oneLetter = () => S.split === 'letters' && ['shards', 'grid', 'scatter'].includes(S.style);
 const fmtV = (c, v) => c.fmt ? c.fmt(v) : (Math.abs(v) < 10 && c.step < 1 ? (+v).toFixed(2) : String(v));
@@ -1597,6 +1598,7 @@ function makeCtrl(c) {
 // Living letters: LivingPath's layers on the main text, top to bottom, each with its switch, and one for all.
 function livingUI() {
   const box = el('div', {class: 'sec', style: 'padding:0'}); const list = S.lpFx || []; const put = l => { S.lpFx = l; dirty = true; };
+  if (!S.showText) box.appendChild(el('p', {class: 'note warn'}, 'The centre text is hidden (Text, Show the centre text): these layers work on its letters, so nothing shows for now.'));
   box.appendChild(el('p', {class: 'note'}, 'The letters of the main text, reworked by a stack of algorithmic layers, after Ivan Murit\'s LivingPath. Reaction-diffusion and phase separation grow for a few seconds.'));
   const POWER = '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M10 2.5v7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 5.2a6.2 6.2 0 1 0 8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   const head = el('div', {class: 'fxhead'}); head.appendChild(el('label', null, 'Layers, applied top to bottom'));
@@ -1625,7 +1627,7 @@ function livingUI() {
       r.onchange = commit; r.ondblclick = () => { r.value = d[0]; r.oninput(); commit(); }; row.append(r, o); card.appendChild(row); }
     box.appendChild(card); });
   const acts = el('div', {class: 'two'}); const a = el('button', null, '+ Add a layer'); a.disabled = list.length >= 6;
-  a.onclick = () => { put([...(S.lpFx || []), {id: list.length ? pick(Math.random, LP_TYPES.map(t => t[0])) : 'blur', v: {}}]); commit(); syncUI(); };
+  a.onclick = () => { put([...(S.lpFx || []), {id: pick(Math.random, LP_TYPES.map(t => t[0]).filter(t => !list.some(f => f.id === t))) || 'blur', v: {}}]); commit(); syncUI(); };
   const z = el('button', null, 'Remove all'); z.disabled = !list.length; z.onclick = () => { put([]); commit(); syncUI(); };
   acts.append(a, z); box.appendChild(acts); return box;
 }

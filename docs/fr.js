@@ -181,6 +181,7 @@ I18N.add({'All the effects are on: click to turn them all off': 'Tous les effets
   'All the effects are off: click to turn them all on': 'Tous les effets sont coupés : cliquer pour tous les activer',
   'Off: click to turn it on': 'Coupé : cliquer pour l\'activer', 'On: click to turn it off': 'Actif : cliquer pour le couper'});
 I18N.rule(/^(\d+) of (\d+) effects on: click to turn them all on$/, m => m[1] + ' effets actifs sur ' + m[2] + S + ': cliquer pour tous les activer');
+I18N.add({'The centre text is hidden (Text, Show the centre text): these layers work on its letters, so nothing shows for now.': "Le texte du centre est masqué (Texte, Afficher le texte du centre) : ces calques travaillent ses lettres, rien ne se voit donc pour l'instant."});
 I18N.add({'Caption place': 'Place de la légende', 'Under, on the side of the code': 'Dessous, du côté du code', 'Under, centred': 'Dessous, centrée', 'Under, left': 'Dessous, à gauche',
   'Under, right': 'Dessous, à droite', 'Over, centred': 'Dessus, centrée', 'Over, left': 'Dessus, à gauche', 'Over, right': 'Dessus, à droite', 'Left of the code': 'À gauche du code', 'Right of the code': 'À droite du code',
   'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.':

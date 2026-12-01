@@ -554,7 +554,8 @@ function toneStep(slot) {
   return [{key: slot + ':tone', source: DATA.tone.source, values: Object.assign({mode: mode === 'duotone' ? 1 : 0, steps: +S[slot + 'Steps']}, c)}];
 }
 function fxSteps(slot) {
-  return S[slot + 'Fx'].filter(f => SH[f.id]).map((f, n) => ({key: slot + ':fx' + n, source: SH[f.id].source, values: uniforms(slot + ':fx' + n, f.id, Object.assign(defaults(f.id), f.v || {}))}));
+  // an effect switched off is skipped; the others keep their keys (a feedback effect keeps its memory)
+  return S[slot + 'Fx'].map((f, n) => [f, n]).filter(([f]) => SH[f.id] && !f.off).map(([f, n]) => ({key: slot + ':fx' + n, source: SH[f.id].source, values: uniforms(slot + ':fx' + n, f.id, Object.assign(defaults(f.id), f.v || {}))}));
 }
 const imgCache = new Map(); // one upload per size (the middle, the background's reader, an engine's side)
 function imageHandle(w, h) {
@@ -1476,16 +1477,26 @@ function srcPicker(slot) {
 }
 function fxChain(slot) {
   const box = el('div', {class: 'sec', style: 'padding:0'}); const key = slot + 'Fx'; const list = S[key];
-  box.appendChild(el('label', null, 'Effects, applied top to bottom'));
+  // as in Palinopsia: a switch for each effect, and one for the whole chain (lit when all are on, half lit
+  // when some are; a click turns them all off, or all back on)
+  const POWER = '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path d="M10 2.5v7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 5.2a6.2 6.2 0 1 0 8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const head = el('div', {class: 'fxhead'}); head.appendChild(el('label', null, 'Effects, applied top to bottom'));
+  if (list.length) { const on = list.filter(f => !f.off).length, all = on === list.length;
+    const t = all ? 'All the effects are on: click to turn them all off' : on ? on + ' of ' + list.length + ' effects on: click to turn them all on' : 'All the effects are off: click to turn them all on';
+    const cs = el('button', {class: 'mini power' + (all ? ' on' : on ? ' some' : ''), title: t, 'aria-label': t, 'aria-pressed': String(all)}); cs.innerHTML = POWER;
+    cs.onclick = () => { S[key] = S[key].map(f => Object.assign({}, f, {off: all})); dirty = true; commit(); syncUI(); }; head.appendChild(cs); }
+  box.appendChild(head);
   list.forEach((f, n) => { if (!SH[f.id]) return;
-    const card = el('div', {class: 'fxcard'}); const top = el('div', {class: 'fxtop'});
-    const s = shaderSelect('c_' + key + n, FX_IDS, fxGroup); s.value = f.id; s.onchange = () => { const l = S[key].slice(); l[n] = {id: s.value, v: {}}; S[key] = l; dirty = true; commit(); syncUI(); };
+    const card = el('div', {class: 'fxcard' + (f.off ? ' off' : '')}); const top = el('div', {class: 'fxtop'});
+    const pt = f.off ? 'Off: click to turn it on' : 'On: click to turn it off'; const pw = el('button', {class: 'mini power' + (f.off ? '' : ' on'), title: pt, 'aria-label': pt, 'aria-pressed': String(!f.off)}); pw.innerHTML = POWER;
+    pw.onclick = () => { const l = S[key].slice(); l[n] = Object.assign({}, l[n], {off: !f.off}); S[key] = l; dirty = true; commit(); syncUI(); }; top.appendChild(pw);
+    const s = shaderSelect('c_' + key + n, FX_IDS, fxGroup); s.value = f.id; s.onchange = () => { const l = S[key].slice(); l[n] = {id: s.value, v: {}, off: f.off}; S[key] = l; dirty = true; commit(); syncUI(); };
     const mk = (t, title, fn) => { const b = el('button', {class: 'mini', title, 'aria-label': title}, t); b.onclick = fn; return b; };
     const mv = d => () => { const l = S[key].slice(); const m = n + d; if (m < 0 || m >= l.length) return; [l[n], l[m]] = [l[m], l[n]]; S[key] = l; dirty = true; commit(); syncUI(); };
-    top.append(s, mk('↑', 'Move up', mv(-1)), mk('↓', 'Move down', mv(1)), mk('⚄', 'Dice its settings', () => { const l = S[key].slice(); l[n] = {id: f.id, v: dice(f.id)}; S[key] = l; dirty = true; commit(); syncUI(); }), mk('✕', 'Remove', () => { S[key] = S[key].filter((_, m) => m !== n); dirty = true; commit(); syncUI(); }));
+    top.append(s, mk('↑', 'Move up', mv(-1)), mk('↓', 'Move down', mv(1)), mk('⚄', 'Dice its settings', () => { const l = S[key].slice(); l[n] = {id: f.id, v: dice(f.id), off: f.off}; S[key] = l; dirty = true; commit(); syncUI(); }), mk('✕', 'Remove', () => { S[key] = S[key].filter((_, m) => m !== n); dirty = true; commit(); syncUI(); }));
     card.appendChild(top);
     const det = el('details', {'data-k': slot + ':fx' + n + ':' + f.id}); det.appendChild(el('summary', null, 'Its settings')); const inner = el('div', {class: 'sec', style: 'padding:0 0 8px'}); det.appendChild(inner); card.appendChild(det);
-    paramRows(inner, slot + ':fx' + n, f.id, nm => Object.assign(defaults(f.id), f.v || {})[nm], (nm, v) => { const l = S[key].slice(); l[n] = {id: f.id, v: Object.assign({}, l[n].v || {}, {[nm]: v})}; S[key] = l; dirty = true; });
+    paramRows(inner, slot + ':fx' + n, f.id, nm => Object.assign(defaults(f.id), f.v || {})[nm], (nm, v) => { const l = S[key].slice(); l[n] = {id: f.id, v: Object.assign({}, l[n].v || {}, {[nm]: v}), off: f.off}; S[key] = l; dirty = true; });
     box.appendChild(card);
   });
   const acts = el('div', {class: 'two'}); const a = el('button', null, '+ Add effect'), r = el('button', null, 'Random effects');

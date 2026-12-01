@@ -68,7 +68,13 @@ input[type=range]{width:100%;accent-color:var(--sig);height:28px}
 .drop p{margin:0;font-size:16px}
 .drop.over{border-color:var(--sig);background:#ff4b1f33}
 .fxcard{border:1px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:6px}
-.fxtop{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,36px);gap:4px}
+.fxtop{display:grid;grid-template-columns:36px minmax(0,1fr) repeat(4,36px);gap:4px}
+.fxhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+button.power{display:grid;place-items:center;color:var(--soft)}
+button.power.on{color:var(--sig);border-color:var(--sig);background:color-mix(in srgb,var(--sig) 14%,var(--field))}
+button.power.some{color:var(--sig);border-color:color-mix(in srgb,var(--sig) 45%,var(--line))}
+.fxhead button.power{width:36px}
+.fxcard.off select{text-decoration:line-through;color:var(--soft)}
 button.mini{min-height:36px;padding:0;font-size:15px}
 .fxcard details,.sec details{border:0}
 .fxcard summary,.sec details summary{padding:6px 0;font-size:14px;font-weight:600;color:var(--soft)}

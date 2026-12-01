@@ -176,5 +176,9 @@ I18N.add({'Palette from my image': "Palette d'après mon image",
   'Samples the colours of the loaded image: a ground, an ink that stays readable on it, two accents. Each press arranges them differently; Undo goes back.':
     "Échantillonne les couleurs de l'image importée : un fond, une encre qui y reste lisible, deux accents. Chaque clic les arrange autrement ; Annuler revient en arrière."});
 I18N.rule(/^Palette from your image: (\d+) colours\. Press again for another arrangement\.$/, m => "Palette d'après votre image" + S + ': ' + m[1] + ' couleurs. Cliquez encore pour un autre arrangement.');
+I18N.add({'All the effects are on: click to turn them all off': 'Tous les effets sont actifs : cliquer pour tous les couper',
+  'All the effects are off: click to turn them all on': 'Tous les effets sont coupés : cliquer pour tous les activer',
+  'Off: click to turn it on': 'Coupé : cliquer pour l\'activer', 'On: click to turn it off': 'Actif : cliquer pour le couper'});
+I18N.rule(/^(\d+) of (\d+) effects on: click to turn them all on$/, m => m[1] + ' effets actifs sur ' + m[2] + S + ': cliquer pour tous les activer');
 I18N.rule(/^Line under the logo (\d+)$/, m => 'Ligne sous le logo ' + m[1]);
 })();

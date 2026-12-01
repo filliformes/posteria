@@ -1,7 +1,29 @@
 {
 const FONTDATA = window.POSTERIA_FONTS || {};
-const FONTNAMES = {anton:'Anton', archivo:'Archivo Black', grotesk:'Space Grotesk Bold', serif:'DM Serif Display', mono:'Major Mono Display'};
+// The typefaces, by family. The first five are in fonts.js (read at start); the others are files in fonts/, read
+// the first time they are chosen. All under the SIL Open Font License 1.1 (licenses/fonts.txt, licenses/fonts/).
+const FONT_FAMS = ['Sans', 'Serif', 'Display', 'Pixel and mono', 'Script', 'Experimental'];
+const FONTMETA = {
+ anton: ['Anton', 'Sans'], archivo: ['Archivo Black', 'Sans'], grotesk: ['Space Grotesk Bold', 'Sans'], sporting: ['Sporting Grotesque Bold', 'Sans', 'sporting.otf'],
+ frick: ['Frick', 'Sans', 'frick.otf'], gapsans: ['Gap Sans Black', 'Sans', 'gapsans.ttf'],
+ serif: ['DM Serif Display', 'Serif'], avara: ['Avara Black', 'Serif', 'avara.otf'], gloock: ['Gloock', 'Serif', 'gloock.ttf'], cantique: ['Cantique', 'Serif', 'cantique.otf'], solide: ['Solide Mirage Étroit', 'Serif', 'solide.otf'],
+ murmure: ['Le Murmure', 'Display', 'murmure.ttf'], facade: ['Facade Est', 'Display', 'facade.ttf'], basteleur: ['Basteleur Bold', 'Display', 'basteleur.woff'], ouroboros: ['Ouroboros', 'Display', 'ouroboros.woff'],
+ gulax: ['Gulax', 'Display', 'gulax.otf'], backout: ['BackOut', 'Display', 'backout.ttf'], basalte: ['Basalte Volume', 'Display', 'basalte.ttf'],
+ mono: ['Major Mono Display', 'Pixel and mono'], vg5000: ['VG5000', 'Pixel and mono', 'vg5000.otf'], terminal: ['Terminal Grotesque', 'Pixel and mono', 'terminal.otf'], jgs7: ['jgs7', 'Pixel and mono', 'jgs7.ttf'], ft88: ['FT88 Gothique', 'Pixel and mono', 'ft88.ttf'],
+ louise: ['Louise', 'Script', 'louise.ttf'], cirrus: ['CirrusCumulus', 'Script', 'cirrus.otf'],
+ pilowlava: ['Pilowlava', 'Experimental', 'pilowlava.otf'], kaeru: ['Kaeru Kaeru', 'Experimental', 'kaeru.otf'], trickster: ['Trickster', 'Experimental', 'trickster.ttf'], flor: ['Flor de Ruina', 'Experimental', 'flor.woff'],
+ mourier: ['Mourier', 'Experimental', 'mourier.otf'], mess: ['Mess', 'Experimental', 'mess.woff']};
+const FONTNAMES = Object.fromEntries(Object.entries(FONTMETA).map(([k, m]) => [k, m[0]]));
 const fonts = {};
+const fontLoading = {};
+// A typeface that is not read yet is fetched; meanwhile the poster is set in Archivo Black, then redrawn.
+function loadFont(k) {
+  const m = FONTMETA[k]; if (fonts[k] || !m || !m[2] || !window.opentype) return Promise.resolve(fonts[k]);
+  return fontLoading[k] || (fontLoading[k] = fetch('fonts/' + m[2]).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(b => { fonts[k] = opentype.parse(b); geomCache.clear(); LAY = null; dirty = true; return fonts[k]; })
+    .catch(e => { delete fontLoading[k]; toast('Could not read the typeface ' + m[0] + '.'); console.warn('Posteria font', k, e); }));
+}
+function fontOf(k) { if (fonts[k]) return fonts[k]; if (k !== 'upload') loadFont(k); return fonts.archivo; }
 const $ = id => document.getElementById(id);
 const TAU = Math.PI * 2;
 
@@ -39,7 +61,7 @@ const DEF = {
  spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'normal', spLayer:'behind', spArea:'zone',
  lpFx:[], el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
  comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrSpot:'auto', qrX:.9, qrY:.92,
- frame:'bands', frameFont:'same', frameSize:1.4, leading:1.05, infoColor:'ink', cropMarks:true,
+ frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'JEU FORMES•ONDES', sub:'PAR LE LABORATOIRE FORMES•ONDES', date:'27 JANVIER 2027', time:'19H - 23H', place:'LA CALE', addr:'6838 ST-HUBERT',
  blockA:'SOIRÉE DE JAMS\nÉLECTRONIQUES\nEXPÉRIMENTAUX\nABSTRAITS\n\nAPPORTEZ UN INSTRUMENT/MACHINE', blockB:'SON | VIDEO | PLAISIR', blockC:'ENTRÉE GRATUITE / FREE\nOUVERT À TOUS•TES\nBIENVENUE AU PUBLIC',
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
@@ -73,9 +95,8 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /* ---------- glyph geometry ---------- */
 const geomCache = new Map();
 function geom(fontKey, str) {
-  const key = fontKey + '|' + S.tracking + '|' + str;
-  if (geomCache.has(key)) return geomCache.get(key);
-  const font = fonts[fontKey]; const size = 100; const cs = []; let x = 0;
+  const font = fontOf(fontKey), key = (fonts[fontKey] ? fontKey : '~') + '|' + S.tracking + '|' + str;
+  if (geomCache.has(key)) return geomCache.get(key); const size = 100; const cs = []; let x = 0;
   const gl = font.stringToGlyphs(str).filter(g => g.index !== 0);
   for (let i = 0; i < gl.length; i++) {
     const g = gl[i]; const cmds = g.getPath(x, 0, size).commands; let cur = null, px = 0, py = 0;
@@ -153,7 +174,7 @@ function fitMap(q, ga) {
 /* ---------- frame text and the zone it leaves ---------- */
 function frameGeom(W, H, mnR) {
   if (S.frame === 'composed') { if (!S.comp) S.comp = {...COMP_DEF}; return compGeom(W, H, mnR); }
-  const mn = mnR || Math.min(W, H), m = mn * S.margin, avail = W - 2 * m; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
+  const mn = mnR || Math.min(W, H), m = mn * S.margin, avail = W - 2 * m; const ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont);
   // Blank lines inside a block are kept (a gap), blank lines at its ends are not.
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
   // every line knows its group (the title, the facts, each block), even when two blocks share a column
@@ -164,7 +185,7 @@ function frameGeom(W, H, mnR) {
   const wOf = (arr, size) => Math.max(0, ...arr.map(t => t ? textW(ff, t, size) : 0));
   let fs = mn * .024 * S.frameSize, items, topH, botH, rail;
   for (let it = 0; it < 10; it++) {
-    const B = fs * 2.1, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
+    const TS = S.titleSize || 1, B = fs * 2.1 * TS, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
     const put = (t, x, y, size, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size, al, rot}); };
     if (blocks.length) {
       const gap = fs * 2, ws = blocks.map(b => wOf(b, fs)); let cols;
@@ -233,7 +254,7 @@ function variation() {
   toast('Composition: ' + COMP_NAMES[t] + ', ' + S.comp.cols + ' columns');
 }
 function compGeom(W, H, mnR) {
-  const c = S.comp; const mn = mnR || Math.min(W, H), m = mn * S.margin; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
+  const c = S.comp; const mn = mnR || Math.min(W, H), m = mn * S.margin; const ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont);
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
   const blocks = ['blockA', 'blockB', 'blockC'].map(k => lines(S[k]).map(t => tagged(t, k))).filter(b => b.length);
   const brand = prep(S.brand), sub = prep(S.sub), facts = [S.date, S.time, S.place, S.addr || ''].map((t, i) => { const x = tagged(prep(t), 'facts'); if (x && i === 3) x.sec = true; return x; }).filter(Boolean);
@@ -252,7 +273,14 @@ function compGeom(W, H, mnR) {
     const up = (ls, x0, x1, y, al) => { const h = stackH(ls); down(ls, x0, x1, y - h, al); return h; };
     const fit = (t, s, w) => Math.min(s, w / Math.max(1, tw(t, 1)));
     // the title broken into 1..n balanced lines, as large as fits the width and the height budget
+    // Title size: under 100% the title is that much smaller than what fits; over, it may take more lines and a
+    // taller share of the sheet, as large as its width allows
+    const TS = S.titleSize || 1;
     function title(w, maxS, maxN, maxH) {
+      if (TS < 1) return titleFit(w, maxS, maxN, maxH).map(l => ({t: l.t, s: l.s * TS}));
+      return titleFit(w, maxS * TS, Math.max(maxN, Math.ceil(maxN * TS) + (TS > 1.2 ? 1 : 0)), maxH * TS);
+    }
+    function titleFit(w, maxS, maxN, maxH) {
       const words = brand.split(/\s+/).filter(Boolean); let best = null;
       for (let n = 1; n <= Math.min(maxN, Math.max(1, words.length)); n++) {
         const per = Math.ceil(words.length / n); const ls = []; for (let i = 0; i < words.length; i += per) ls.push(words.slice(i, i + per).join(' '));
@@ -299,7 +327,7 @@ function compGeom(W, H, mnR) {
       const [zx0, zx1] = span(k, N - 1); zone = {x0: zx0, y0: m, x1: zx1, y1: H - m};
     } else if (t === 3) { // the title runs up the dominant edge, the rest sits at the foot
       const bh = Math.max(blocksH(), stackH(factsL)); const len = H - 2 * m - bh - gut * 1.4;
-      const Ts = Math.min(fit(brand, s0 * ratio ** 5, len), (colW + gut) * 1.3 / .72); const sS = sub ? Math.min(s0, fit(sub, s0, len)) : 0, gT = Math.max(s0 * .5, Ts * .25);
+      const Ts = TS < 1 ? TS * Math.min(fit(brand, s0 * ratio ** 5, len), (colW + gut) * 1.3 / .72) : Math.min(fit(brand, s0 * ratio ** 5 * TS, len), (colW + gut) * 1.3 / .72 * TS); const sS = sub ? Math.min(s0, fit(sub, s0, len)) : 0, gT = Math.max(s0 * .5, Ts * .25);
       const band = ch(Ts) + (sub ? gT + ch(sS) : 0);
       // rotated a quarter turn: reading upward on the left edge, downward on the right one; caps toward the edge
       if (A === 'l') { put(brand, m + ch(Ts), m + len, Ts, 'l', -1); if (sub) put(sub, m + ch(Ts) + gT + ch(sS), m + len, sS, 'l', -1); }
@@ -1085,7 +1113,7 @@ const LOGOS = {}; // id -> {blob, name, c (a raster, at most 1024 px), w, h, opa
 const spoList = () => (S.sponsors || []).filter(s => s && (LOGOS[s.id] || (s.cap || '').trim()));
 function sponsorsGeom(W, H, mn) {
   const list = spoList(); if (!S.spoOn || !list.length) return null;
-  const m = mn * S.margin, ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk, avail = W - 2 * m;
+  const m = mn * S.margin, ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont), avail = W - 2 * m;
   const build = Lh => { const cs = Lh * .26; let n = 0;
     const slots = list.map(s => { const l = LOGOS[s.id], asp = l ? l.w / l.h : 0, lh = l ? Lh * clamp(asp ** -.35, .55, 1.25) : 0, lw = lh * asp, cap = prep(s.cap || ''), cw = cap ? textW(ff, cap, cs) : 0; if (cap) n++;
       return {id: l ? s.id : null, lw, lh, cap, cw, sw: Math.max(lw, cw)}; });
@@ -1388,6 +1416,7 @@ const SECTIONS = [
   {k:'perLine', l:'Words a line', t:'sel', o:[[0,'Auto'],[1,'1'],[2,'2'],[3,'3'],[4,'4']], show:()=>S.showText&&['stack','wave','orbit'].includes(S.style)},
   {k:'upper', l:'Capitals', t:'chk'}]],
  ['Middle', false, [
+  {k:'_middice', t:'dicesec', slot:'mid'},
   {k:'midPic', l:'Picture', t:'sel', o:[['none','None'],['image','Your image'],['source','Generated (shader)']]},
   {k:'_img', t:'imgload', show:()=>S.midPic==='image'},
   {k:'_midsrc', t:'srcpick', slot:'mid', show:()=>S.midPic==='source'},
@@ -1405,6 +1434,7 @@ const SECTIONS = [
   {k:'midSteps', l:'Tones', t:'sel', o:STEPS, show:()=>MIDON()&&S.midTone!=='own'},
   {k:'_midfx', t:'fxchain', slot:'mid', show:()=>MIDON()}]],
  ['Background', false, [
+  {k:'_bgdice', t:'dicesec', slot:'bg'},
   {k:'_bgsrc', t:'srcpick', slot:'bg'},
   {k:'bgArea', l:'Shows', t:'sel', o:[['off','Only where a fill uses it'],['full','Whole sheet'],['band','Centre band']], show:()=>S.bgSrc!=='none'},
   {k:'bandSize', l:'Band size', t:'rng', min:.05, max:.9, step:.01, show:()=>S.bgSrc!=='none'&&S.bgArea==='band'},
@@ -1454,6 +1484,7 @@ const SECTIONS = [
   {k:'_var', t:'varbtn', show:()=>S.frame!=='off'},
   {k:'frameFont', l:'Typeface', t:'font', same:true, show:()=>S.frame!=='off'},
   {k:'frameSize', l:'Size', t:'rng', min:.5, max:2.2, step:.01, show:()=>S.frame!=='off'},
+  {k:'titleSize', l:'Title size', t:'rng', min:.3, max:2.5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.frame!=='off', note:'The title alone. Above 100% it may break onto more lines; it never runs past the margins.'},
   {k:'leading', l:'Leading', t:'rng', min:.8, max:1.8, step:.01, show:()=>S.frame!=='off'},
   {k:'cropMarks', l:'Crop marks', t:'chk'},
   {k:'infoColor', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2']], show:()=>S.frame!=='off'},
@@ -1509,7 +1540,10 @@ function makeCtrl(c) {
     i.oninput = () => { set(c.k, +i.value, true); v.textContent = fmtV(c, +i.value); }; i.onchange = commit; i.ondblclick = () => { i.value = DEF[c.k]; i.oninput(); commit(); }; row.append(i, v); }
   else if (c.t === 'sel' || c.t === 'font' || c.t === 'fmt') { row.className = 'row wide'; lab(); const s = el('select', {id});
     if (c.t === 'fmt') FORMATS.forEach(([g, l]) => { const og = el('optgroup', {label: g}); l.forEach(f => og.appendChild(el('option', {value: f[0]}, f[1] + (f[2] ? '  ' + f[2] + '×' + f[3] : '')))); s.appendChild(og); });
-    else (c.t === 'font' ? [...(c.same ? [['same', 'Same as main text']] : []), ...fontOpts(), ['_up', 'Upload a font…']] : c.o).forEach(([v, t]) => s.appendChild(el('option', {value: v}, t)));
+    else if (c.t === 'font') { if (c.same) s.appendChild(el('option', {value: 'same'}, 'Same as main text'));
+      for (const fam of FONT_FAMS) { const og = el('optgroup', {label: fam}); for (const k in FONTMETA) if (FONTMETA[k][1] === fam) og.appendChild(el('option', {value: k, translate: 'no'}, FONTMETA[k][0])); s.appendChild(og); }
+      const og = el('optgroup', {label: 'Your own'}); if (fonts.upload) og.appendChild(el('option', {value: 'upload', translate: 'no'}, fonts.upload.names.fullName ? fonts.upload.names.fullName.en : 'Uploaded')); og.appendChild(el('option', {value: '_up'}, 'Upload a font…')); s.appendChild(og); }
+    else c.o.forEach(([v, t]) => s.appendChild(el('option', {value: v}, t)));
     s.value = S[c.k]; s.onchange = () => { if (s.value === '_up') { s.value = S[c.k]; upTarget = c.k; $('fontFile').click(); return; } set(c.k, typeof DEF[c.k] === 'number' ? +s.value : s.value); commit(); }; row.appendChild(s); }
   else if (c.t === 'chk') { row.className = 'row wide'; lab(); const w = el('div', {class: 'checks'}); const l = el('label'); const i = el('input', {type: 'checkbox', id}); i.checked = !!S[c.k]; i.onchange = () => { set(c.k, i.checked); commit(); }; l.append(i, document.createTextNode('On')); w.appendChild(l); row.appendChild(w); }
   else if (c.t === 'txt' || c.t === 'num') { row.className = 'row wide'; lab(); const i = el('input', {type: c.t === 'num' ? 'number' : 'text', id}); i.value = S[c.k]; i.oninput = () => set(c.k, c.t === 'num' ? +i.value : i.value); i.onchange = commit; row.appendChild(i); }
@@ -1525,6 +1559,8 @@ function makeCtrl(c) {
   else if (c.t === 'srcpick') row = srcPicker(c.slot);
   else if (c.t === 'imgpal') { row.className = 'row col'; const b = el('button', null, 'Palette from my image'); b.onclick = paletteFromImage;
     row.append(b, el('p', {class: 'note'}, 'Samples the colours of the loaded image: a ground, an ink that stays readable on it, two accents. Each press arranges them differently; Undo goes back.')); }
+  else if (c.t === 'dicesec') { row.className = 'row col'; const b = el('button', {class: 'dice'}, c.slot === 'bg' ? '⚄  Randomize the whole background' : '⚄  Randomize the whole middle');
+    b.onclick = () => diceSlot(c.slot); row.appendChild(b); }
   else if (c.t === 'living') row = livingUI();
   else if (c.t === 'elements') row = elementsUI();
   else if (c.t === 'sponsors') row = sponsorsUI();
@@ -1706,6 +1742,23 @@ function fxChain(slot) {
   acts.append(a, r); box.appendChild(acts);
   return box;
 }
+// The dice of the Background and Middle sections: everything in that part at once (source and its settings,
+// effects, colours, tones, how it shows); the rest of the poster stays. Undo goes back.
+function diceSlot(slot) {
+  const r = Math.random, srcs = GEN_IDS.filter(i => i !== 'solid-color'), BL = ['normal', 'normal', 'normal', 'multiply', 'screen', 'overlay', 'softlight', 'difference', 'exclusion', 'lighten', 'darken', 'add', '50add'];
+  if (slot === 'bg') {
+    S.bgSrc = pick(r, srcs); S.bgVals = Object.assign({}, S.bgVals, {[S.bgSrc]: dice(S.bgSrc, r)}); S.bgArea = pick(r, ['full', 'full', 'band']); S.bandSize = +(.15 + r() * .6).toFixed(2);
+    S.bgBlend = pick(r, BL); S.bgAlpha = +(.55 + r() * .45).toFixed(2); S.bgTone = pick(r, ['palette', 'palette', 'duotone', 'own']); S.bgSteps = pick(r, [0, 0, 3, 4, 5]); S.bgFx = r() < .75 ? randomFx(r) : [];
+  } else {
+    if (S.midPic === 'none' || (S.midPic === 'image' && !IMG.has)) S.midPic = 'source';
+    if (S.midPic === 'source') { S.midSrc = pick(r, srcs); S.midVals = Object.assign({}, S.midVals, {[S.midSrc]: dice(S.midSrc, r)}); }
+    else { S.imgZoom = +(1 + r() * .6).toFixed(2); S.imgPanX = +((r() - .5) * .6).toFixed(2); S.imgPanY = +((r() - .5) * .6).toFixed(2); }
+    S.midFx = r() < .85 ? randomFx(r) : []; S.midTone = pick(r, ['own', 'palette', 'duotone']); S.midSteps = pick(r, [0, 0, 3, 4, 5]);
+    S.imgLayout = r() < .4 ? 'cut' : 'whole'; S.imgPieces = 3 + Math.floor(r() * 14); S.imgShift = +(r() * .6).toFixed(2); S.imgArea = r() < .7 ? 'zone' : 'full';
+    S.imgBlend = S.showText ? pick(r, BL) : pick(r, ['normal', 'normal', 'multiply', 'screen']); S.imgAlpha = +(S.showText ? .45 + r() * .55 : .8 + r() * .2).toFixed(2);
+  }
+  LAY = null; dirty = true; commit(); syncUI();
+}
 function randomFx(r) { const n = 1 + Math.floor(r() * 3); const ids = FX_IDS.slice().sort(() => r() - .5).slice(0, n); return ids.map(id => ({id, v: dice(id, r)})); }
 function vis() { for (const k in rowsBy) { const {row, c} = rowsBy[k]; row.hidden = c.show ? !c.show() : false; } $('drop').hidden = !(S.midPic === 'image' && !IMG.has); }
 function syncUI() { buildUI(); dirty = true; }
@@ -1841,6 +1894,7 @@ function vidType() { if (!window.MediaRecorder) return null; for (const t of ['v
 function videoNote() { const t = vidType(); if (!t) return 'This browser cannot record video.'; return 'Records the loop (or several) in real time as ' + (t.includes('mp4') ? 'MP4' : 'WebM') + '. Type, shapes and grain loop seamlessly; most shaders run on their own clock and do not. Large print sizes are scaled to 1920 px on the long side.' + (t.includes('mp4') ? '' : ' Instagram wants MP4: Safari and recent Chrome record it.'); }
 async function exportImage() {
   // At most 8000 px a side and about 16 megapixels (Safari's canvas limit).
+  await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
   const [W, H] = dims(); let k = S.exportScale; k = Math.min(k, 8000 / Math.max(W, H), Math.sqrt(16.7e6 / (W * H))); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
   const keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true;
   try { layout(W, H); const cx = c.getContext('2d'); if (!cx) throw new Error('the browser refused a canvas this large'); render(cx, k, W, H); }
@@ -1850,6 +1904,7 @@ async function exportImage() {
 }
 async function exportVideo() {
   const type = vidType(); if (!type) { toast('This browser cannot record video.'); return; } if (recording) return;
+  await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
   const [W, H] = dims(); const k = Math.min(1, 1920 / Math.max(W, H)); const c = document.createElement('canvas'); c.width = Math.round(W * k / 2) * 2; c.height = Math.round(H * k / 2) * 2; const cx = c.getContext('2d');
   const stream = c.captureStream(30); const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 14e6}); const parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
   const dur = S.loop * Math.min(S.vidRepeat, Math.max(1, Math.floor(60 / S.loop))); layout(W, H); recording = rec; $('rec').hidden = false; $('vprog').hidden = false; $('bVid').disabled = true;
@@ -1891,6 +1946,7 @@ async function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }
   await loadKept();
   sanitize();
+  await Promise.race([Promise.all([S.font, S.frameFont].map(loadFont)), new Promise(r => setTimeout(r, 3000))]);
   if (!ENGINE) toast('This browser has no WebGL2: shaders and images are off.'); buildUI(); undoBtns(); $('bPlay').textContent = S.animate ? 'Pause' : 'Play'; fit(); last = JSON.stringify(S); requestAnimationFrame(frame);
 }
 if (window.opentype) boot(); else window.addEventListener('load', () => window.opentype ? boot() : (document.body.textContent = 'opentype.js did not load.'));

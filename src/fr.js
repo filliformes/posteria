@@ -96,8 +96,8 @@ I18N.add({
     "Sept moteurs natifs de Palinopsia (Model, Relief, Fur, Lattice, Automata, Marbling, Diffusion) sont repris de son propre code. Codes QR : qrcode-generator de Kazuhiko Arase (MIT) ; QR Code est une marque déposée de DENSO WAVE.",
   'The idea of cutting the sheet into cells that each hold one warped word comes from FRACTURED by Mark Do (markdo27.github.io). None of its code is used here.':
     "L'idée de découper la feuille en cases qui portent chacune un mot déformé vient de FRACTURED de Mark Do (markdo27.github.io). Aucun de son code n'est utilisé ici.",
-  'Fonts: Anton, Archivo Black, DM Serif Display, Major Mono Display, Space Grotesk, all under the SIL Open Font License 1.1, via Fontsource. Glyph outlines read with opentype.js (MIT, Frederik De Bleser).':
-    "Polices : Anton, Archivo Black, DM Serif Display, Major Mono Display, Space Grotesk, toutes sous SIL Open Font License 1.1, via Fontsource. Contours des glyphes lus avec opentype.js (MIT, Frederik De Bleser).",
+  "Fonts, all under the SIL Open Font License 1.1: Anton, Archivo Black, DM Serif Display, Major Mono Display, Space Grotesk (via Fontsource); from Velvetyne and its designers, Le Murmure, Basteleur, Ouroboros, Trickster, Kaeru Kaeru, Mourier, Facade, VG5000, jgs, Avara, Cantique, Gulax, BackOut, Sporting Grotesque, Mess, Flor de Ruina, Pilowlava, Solide Mirage, Terminal Grotesque, CirrusCumulus, and from Degheest Types Basalte, FT88 Gothique, Louise; and Frick (Dennis Grauel), Gap Sans (interstices), Gloock (Duarte Pinto). Authors and licences: THIRD_PARTY_NOTICES.md. Glyph outlines read with opentype.js (MIT, Frederik De Bleser).":
+    "Polices, toutes sous SIL Open Font License 1.1 : Anton, Archivo Black, DM Serif Display, Major Mono Display, Space Grotesk (via Fontsource) ; de Velvetyne et de ses dessinateur·rice·s, Le Murmure, Basteleur, Ouroboros, Trickster, Kaeru Kaeru, Mourier, Facade, VG5000, jgs, Avara, Cantique, Gulax, BackOut, Sporting Grotesque, Mess, Flor de Ruina, Pilowlava, Solide Mirage, Terminal Grotesque, CirrusCumulus, et des Degheest Types Basalte, FT88 Gothique, Louise ; et Frick (Dennis Grauel), Gap Sans (interstices), Gloock (Duarte Pinto). Auteur·rice·s et licences : THIRD_PARTY_NOTICES.md. Contours des glyphes lus avec opentype.js (MIT, Frederik De Bleser).",
   'Platform sizes are the ones Meta, X, Google, LinkedIn and Spotify recommended in 2025-26. They change: check before printing or posting.':
     "Les tailles des plateformes sont celles que Meta, X, Google, LinkedIn et Spotify recommandaient en 2025-26. Elles changent : vérifiez avant d'imprimer ou de publier.",
   // shader groups (the menus' headings)
@@ -180,6 +180,11 @@ I18N.add({'All the effects are on: click to turn them all off': 'Tous les effets
   'All the effects are off: click to turn them all on': 'Tous les effets sont coupés : cliquer pour tous les activer',
   'Off: click to turn it on': 'Coupé : cliquer pour l\'activer', 'On: click to turn it off': 'Actif : cliquer pour le couper'});
 I18N.rule(/^(\d+) of (\d+) effects on: click to turn them all on$/, m => m[1] + ' effets actifs sur ' + m[2] + S + ': cliquer pour tous les activer');
+I18N.add({'Sans': 'Linéales', 'Serif': 'Empattements', 'Display': 'Titrage', 'Pixel and mono': 'Pixel et chasse fixe', 'Script': 'Scriptes', 'Experimental': 'Expérimentales', 'Your own': 'Les vôtres',
+  'Randomize the whole background': "Tout l'arrière-plan au hasard", 'Randomize the whole middle': 'Tout le centre au hasard', 'Title size': 'Taille du titre',
+  'The title alone. Above 100% it may break onto more lines; it never runs past the margins.': 'Le titre seul. Au-delà de 100 % il peut passer sur plus de lignes ; il ne dépasse jamais les marges.'});
+I18N.rule(/^⚄  (.+)$/, (m, tr) => '⚄  ' + tr(m[1]));
+I18N.rule(/^Could not read the typeface (.+)\.$/, m => 'Impossible de lire la police ' + m[1] + '.');
 I18N.add({'Code size': 'Taille du code', 'Caption size': 'Taille de la légende', 'Address': 'Adresse', 'Living letters': 'Lettres vivantes', 'Layers, applied top to bottom': 'Calques, appliqués de haut en bas',
   "The letters of the main text, reworked by a stack of algorithmic layers, after Ivan Murit's LivingPath. Reaction-diffusion and phase separation grow for a few seconds.":
     "Les lettres du texte principal, retravaillées par une pile de calques algorithmiques, d'après LivingPath d'Ivan Murit. La réaction-diffusion et la séparation de phases poussent pendant quelques secondes.",

@@ -45,6 +45,23 @@ Anton, Archivo Black, DM Serif Display, Major Mono Display and Space Grotesk, ea
 the SIL Open Font License 1.1, Copyright their authors (see `licenses/fonts.txt`), taken
 from the Fontsource npm packages (latin subset, WOFF).
 
+Twenty-six more, read only when chosen (`src/fonts/`, each licence with its copyright line in
+`licenses/fonts/<name>.txt`, all SIL Open Font License 1.1):
+- Velvetyne Type Foundry (from the designers' GitLab repositories): Le Murmure (Jérémy Landes),
+  Basteleur (Keussel), Ouroboros (Ariel Martín Pérez), Trickster (Jean-Baptiste Morizot), Kaeru
+  Kaeru (Isabel Motz), Mourier (Eric Mourier, digitised by Sébastien Hayez), Facade (Éléonore
+  Fines), VG5000 (Justin Bihan), jgs (Adel Faure), Avara (Raphaël Bastide, Wei Huang, Lucas Le
+  Bihan, Jérémy Landes, Walid Bouchouchi), Cantique (Sébastien Hayez), Gulax (Morgan Gilbert),
+  BackOut (Frank Adebiaye, Ariel Martín Pérez), Sporting Grotesque (Lucas Le Bihan), Mess (Tezzo
+  Suzuki), Flor de Ruina (Felipe Sanzana), Pilowlava (Anton Moglia, Jérémy Landes), Solide Mirage
+  (Jérémy Landes, Walid Bouchouchi, George Triantafyllakos), Terminal Grotesque (Raphaël Bastide),
+  CirrusCumulus (Clara Sambot), and from Degheest Types (Eugénie Bidaut and others, after Ange
+  Degheest): Basalte (Benjamin Gomez), FT88 Gothique (Oriane Charvieux, Mandy Elbé), Louise (Luna
+  Delabre, Camille Depalle).
+- Frick (Dennis Grauel; the repository states the OFL but gives no copyright line), Gap Sans
+  (Alexandre Liziard, Etienne Ozeray, interstices), Gloock (Duarte Pinto, via Google Fonts).
+Avara's repository has no licence file; its README, FONTINFO.json and FONTLOG state OFL 1.1.
+
 ## 4. Ideas
 
 - **FRACTURED** by Mark Do (https://markdo27.github.io): a p5.js generator of brutalist

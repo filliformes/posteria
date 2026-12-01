@@ -35,6 +35,14 @@ browser.
 - **Effect switches:** each effect of the background and middle chains has its own on / off
   switch, and each chain one for all its effects, as in Palinopsia.
 - **Picture fills:** letters, blank cells and shapes can show the background or the middle.
+- **Typefaces:** 31, grouped by family in the menus (sans, serif, display, pixel and mono,
+  script, experimental), all under the SIL Open Font License 1.1: five built in, and 26 from
+  Velvetyne and its designers, Degheest Types, Frick, Gap Sans and Gloock, each read only when
+  chosen (`src/fonts/`, licences in `licenses/fonts/`). Or upload your own.
+- **Title size:** its own slider under Frame text (the Size slider sets the rest); above 100% the
+  title may take more lines, never past the margins.
+- **Dice** at the top of Background and Middle: everything in that part at once (source, its
+  settings, effects, colours, how it shows), the rest of the poster unchanged.
 - **Address:** under the place, set a step smaller and right under it (or after it, on one
   line, where the facts run on one line).
 - **Variation** (V): a new composition of the title, the facts, the blocks and the main

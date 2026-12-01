@@ -201,6 +201,7 @@ I18N.add({'Kind': 'Sorte', 'Film': 'Film', 'Colour noise': 'Bruit coloré', 'Ris
 I18N.add({'Also on the title': 'Aussi sur le titre'});
 I18N.add({'Init': 'Init', 'Sure?': 'Sûr·e ?', 'Start again from the basic poster': "Repartir de l'affiche de base",
   'Back to the basic poster. Undo brings the settings back.': "Retour à l'affiche de base. Annuler ramène les réglages."});
+I18N.add({'Subtitle size': 'Taille du sous-titre'});
 I18N.add({'Caption place': 'Place de la légende', 'Under, on the side of the code': 'Dessous, du côté du code', 'Under, centred': 'Dessous, centrée', 'Under, left': 'Dessous, à gauche',
   'Under, right': 'Dessous, à droite', 'Over, centred': 'Dessus, centrée', 'Over, left': 'Dessus, à gauche', 'Over, right': 'Dessus, à droite', 'Left of the code': 'À gauche du code', 'Right of the code': 'À droite du code',
   'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.':

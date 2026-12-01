@@ -45,7 +45,8 @@ const PALETTES = {
  riso:['#f4f0e6','#1d3fbb','#ff48b0','#ffe800'], acid:['#d7ff3a','#111111','#6b2bff','#ff3d3d'],
  concrete:['#c9c6bf','#111111','#ff4f00','#ffffff'], phosphor:['#050505','#2bff88','#ff2bd6','#2bd9ff'],
  ember:['#2a0a0a','#ff6a3d','#ffd2b8','#a3172b'], ice:['#e8f1ff','#0a1d3a','#00a3ff','#ff3366'],
- moss:['#24331f','#e9f0c9','#b6d94c','#f28f3b'], mono:['#ffffff','#000000','#000000','#9a9a9a']};
+ moss:['#24331f','#e9f0c9','#b6d94c','#f28f3b'], dune:['#e9d8b8','#3b2314','#c2452d','#2f6f6a'], lagoon:['#0c3b3f','#f2ead3','#ff8a5c','#9ee0d0'],
+ plum:['#f3d9e3','#3a0f3d','#ff5e3a','#7a4cff'], blueprint:['#1f4fa8','#ffffff','#ffd23f','#0b1a3a'], mono:['#ffffff','#000000','#000000','#9a9a9a']};
 
 // The basic poster: an imaginary evening in an imaginary place, in lorem ipsum, only to show what goes where.
 const DEF = {
@@ -61,7 +62,7 @@ const DEF = {
  spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'normal', spLayer:'behind', spArea:'zone',
  lpFx:[], lpTitle:false, el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
  comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrCapPos:'auto', qrSpot:'auto', qrX:.9, qrY:.92,
- frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, frameTracking:0, leading:1.05, infoColor:'ink', cropMarks:true,
+ frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, subSize:1, frameTracking:0, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'LOREM IPSUM', sub:'DOLOR SIT AMET PRESENTS', date:'14 MARCH 2031', time:'8 PM - 1 AM', place:'THE VELLUM HALL', addr:'42 QUILL STREET, NOWHERESVILLE',
  blockA:'CONSECTETUR ADIPISCING\nSED DO EIUSMOD\nTEMPOR INCIDIDUNT\n\nUT LABORE ET DOLORE', blockB:'MAGNA | ALIQUA | VENIAM', blockC:'FREE ENTRY\nOPEN TO EVERYONE\nQUIS NOSTRUD EXERCITATION',
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
@@ -187,7 +188,7 @@ function frameGeom(W, H, mnR) {
   const wOf = (arr, size) => Math.max(0, ...arr.map(t => t ? textW(ff, t, size) : 0));
   let fs = mn * .024 * S.frameSize, items, topH, botH, rail;
   for (let it = 0; it < 10; it++) {
-    const TS = S.titleSize || 1, B = fs * 2.1 * TS, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
+    const TS = S.titleSize || 1, SS = S.subSize || 1, B = fs * 2.1 * TS, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
     const put = (t, x, y, size, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size, al, rot, tr: S.frameTracking || 0}); };
     if (blocks.length) {
       const gap = fs * 2, ws = blocks.map(b => wOf(b, fs)); let cols;
@@ -202,9 +203,9 @@ function frameGeom(W, H, mnR) {
     if (S.frame === 'side') {
       // rails run from the top margin down to just above the bottom blocks, their type shrunk to fit
       const len = H - 2 * m - (botH ? botH + fs * 1.2 : 0), yb = m + len;
-      const Bs = brand ? Math.min(B, B * len / textW(ff, brand, B)) : B, ss = sub ? Math.min(fs, fs * len / textW(ff, sub, fs)) : fs;
-      rail = (brand ? capH(ff, Bs) : 0) + (sub ? lead : 0) + fs * .2;
-      put(brand, m + capH(ff, Bs), yb, Bs, 'l', -1); if (sub) put(sub, m + capH(ff, Bs) + lead, yb, ss, 'l', -1);
+      const Bs = brand ? Math.min(B, B * len / textW(ff, brand, B)) : B, ss = sub ? Math.min(fs * SS, fs * SS * len / textW(ff, sub, fs * SS)) : fs;
+      rail = (brand ? capH(ff, Bs) : 0) + (sub ? lead - capH(ff, fs) + capH(ff, ss) : 0) + fs * .2;
+      put(brand, m + capH(ff, Bs), yb, Bs, 'l', -1); if (sub) put(sub, m + capH(ff, Bs) + lead - capH(ff, fs) + capH(ff, ss), yb, ss, 'l', -1);
       const rt = tagged([date, time, placeAll].filter(Boolean).join('   '), 'facts'); const rs = rt ? Math.min(fs, fs * len / textW(ff, rt, fs)) : fs;
       put(rt, W - m - capH(ff, rs), m, rs, 'l', 1);
     } else {
@@ -213,13 +214,13 @@ function frameGeom(W, H, mnR) {
       const column = (ls, x, y, al, last) => { let h = 0; ls.forEach((t, n) => { const sz = t.sec ? fs * .8 : n === ls.length - 1 && last ? fs * last : fs; if (n) h += t.sec ? lead * .82 : lead * (last ? 1.15 : 1); put(t, x, y + h, sz, al); }); return h; };
       if (!brand || bw + fs * 2 + rw <= avail) {
         // title on the left, the facts in a column on the right
-        const y = m + capH(ff, B); put(brand, m, brand ? y : m + cf, brand ? B : fs, 'l'); if (sub) put(sub, m, (brand ? y : m) + lead, fs, 'l');
+        const y = m + capH(ff, B); put(brand, m, brand ? y : m + cf, brand ? B : fs, 'l'); const sd = lead + capH(ff, fs * SS) - capH(ff, fs); if (sub) put(sub, m, (brand ? y : m) + sd, fs * SS, 'l');
         const rh = column(right, W - m, m + cf, 'r');
-        topH = Math.max((brand ? capH(ff, B) : 0) + (sub ? lead : 0), right.length ? cf + rh : 0);
+        topH = Math.max((brand ? capH(ff, B) : 0) + (sub ? sd : 0), right.length ? cf + rh : 0);
       } else {
         // title across the top, centred, then the date on the left and place and time on the right
         const Bt = Math.min(B, B * avail / bw); let y = m + capH(ff, Bt); put(brand, W / 2, y, Bt, 'c');
-        if (sub) { y += lead * 1.15; put(sub, W / 2, y, fs * .8, 'c'); }
+        if (sub) { y += lead * 1.15 + capH(ff, fs * .8 * SS) - capH(ff, fs * .8); put(sub, W / 2, y, fs * .8 * SS, 'c'); }
         const rr = [place, addr, time].filter(Boolean); y += lead * 2.2; const rowTop = y;
         const rh = column(rr, W - m, y, 'r', rr[rr.length - 1] === time ? 1.35 : 0);
         if (date) put(date, m, y + rh, fs * 1.35, 'l');
@@ -294,7 +295,7 @@ function compGeom(W, H, mnR) {
       return best ? best.ls.map(t => ({t, s: best.s})) : [];
     }
     const tDesc = T => T.length ? T[0].s * .24 : 0; // how far a large title reaches below its last baseline
-    const subL = sub ? [{t: sub, s: s0}] : [];
+    const SS = S.subSize || 1, subL = sub ? [{t: sub, s: s0 * SS}] : [];
     const dateS = s0 * (c.dateBig ? ratio * ratio : ratio);
     const factsL = facts.map((t, i) => ({t, s: i === 0 && !t.sec ? dateS : s0 * (c.dateBig ? 1 : ratio) * (t.sec ? .8 : 1)}));
     const fitLines = (ls, w) => { const k = Math.min(1, ...ls.map(l => w / Math.max(1, tw(l.t, l.s)))); return ls.map(l => ({t: l.t, s: l.s * k})); };
@@ -311,14 +312,14 @@ function compGeom(W, H, mnR) {
     const t = c.t;
     if (t === 0) { // masthead: the title across the top, facts under it, blocks at the foot
       const al = c.center ? 'c' : A; const T = title(W - 2 * m, s0 * ratio ** 7, 2, H * .2);
-      let y = m + down(T, m, W - m, m, al) + tDesc(T); if (subL.length) y += lead(s0) * .3 + down(subL, m, W - m, y + lead(s0) * .3, al);
+      let y = m + down(T, m, W - m, m, al) + tDesc(T); if (subL.length) y += lead(s0) * .3 + down(fitLines(subL, W - 2 * m), m, W - m, y + lead(s0) * .3, al);
       y += lead(s0) * 1.4; const [fx0, fx1] = c.center ? [m, W - m] : span(0, N - 1);
       y += down(fitLines(factsL, (fx1 - fx0)), fx0, fx1, y, c.center ? 'c' : O);
       const bh = blockRow(m, W - m, H - m, c.center ? 'c' : A); zone = {x0: m, y0: y + gut * 1.4, x1: W - m, y1: H - m - bh - (bh ? gut * 1.4 : 0)};
     } else if (t === 1) { // the title at the foot, blocks along the top
       const bh = blockRow(m, W - m, m + blocksH(), A);
       const T = title(W - 2 * m, s0 * ratio ** 7, 3, H * .26); let y = H - m; y -= up(T, m, W - m, y, A);
-      if (subL.length) { y -= lead(s0) * .4; y -= up(subL, m, W - m, y, A); }
+      if (subL.length) { y -= lead(s0) * .4; y -= up(fitLines(subL, W - 2 * m), m, W - m, y, A); }
       y -= lead(s0) * 1.2; const [fx0, fx1] = span(Math.floor(N / 2), N - 1); y -= up(fitLines(factsL, fx1 - fx0), fx0, fx1, y, O);
       zone = {x0: m, y0: m + bh + (bh ? gut * 1.4 : 0), x1: W - m, y1: y - gut * 1.4};
     } else if (t === 2) { // a sidebar on the dominant side holds everything; the main text takes the rest
@@ -330,7 +331,7 @@ function compGeom(W, H, mnR) {
       const [zx0, zx1] = span(k, N - 1); zone = {x0: zx0, y0: m, x1: zx1, y1: H - m};
     } else if (t === 3) { // the title runs up the dominant edge, the rest sits at the foot
       const bh = Math.max(blocksH(), stackH(factsL)); const len = H - 2 * m - bh - gut * 1.4;
-      const Ts = TS < 1 ? TS * Math.min(fit(brand, s0 * ratio ** 5, len), (colW + gut) * 1.3 / .72) : Math.min(fit(brand, s0 * ratio ** 5 * TS, len), (colW + gut) * 1.3 / .72 * TS); const sS = sub ? Math.min(s0, fit(sub, s0, len)) : 0, gT = Math.max(s0 * .5, Ts * .25);
+      const Ts = TS < 1 ? TS * Math.min(fit(brand, s0 * ratio ** 5, len), (colW + gut) * 1.3 / .72) : Math.min(fit(brand, s0 * ratio ** 5 * TS, len), (colW + gut) * 1.3 / .72 * TS); const sS = sub ? Math.min(s0 * (S.subSize || 1), fit(sub, s0 * (S.subSize || 1), len)) : 0, gT = Math.max(s0 * .5, Ts * .25);
       const band = ch(Ts) + (sub ? gT + ch(sS) : 0);
       // rotated a quarter turn: reading upward on the left edge, downward on the right one; caps toward the edge
       if (A === 'l') { put(brand, m + ch(Ts), m + len, Ts, 'l', -1); if (sub) put(sub, m + ch(Ts) + gT + ch(sS), m + len, sS, 'l', -1); }
@@ -347,7 +348,7 @@ function compGeom(W, H, mnR) {
       const [zx0, zx1] = span(N > 4 ? 1 : 0, N - 1); zone = {x0: zx0, y0: y + gut * 1.4, x1: zx1, y1: H - m - Math.max(fh, bh) - gut * 1.4};
     } else if (t === 5) { // centred: one axis down the middle
       const T = title(W - 2 * m, s0 * ratio ** 6, 2, H * .18); let y = m + down(T, m, W - m, m, 'c') + tDesc(T);
-      if (subL.length) y += lead(s0) * .3 + down(subL, m, W - m, y + lead(s0) * .3, 'c');
+      if (subL.length) y += lead(s0) * .3 + down(fitLines(subL, W - 2 * m), m, W - m, y + lead(s0) * .3, 'c');
       if (facts.length) { y += lead(s0) * 1.2; y += down(fitLines([{t: tagged(facts.map((t, i) => (t.sec ? ', ' : i ? '   /   ' : '') + t).join(''), 'facts'), s: s0 * ratio}], W - 2 * m), m, W - m, y, 'c'); }
       const bh = blockRow(m, W - m, H - m, 'c'); zone = {x0: m, y0: y + gut * 1.4, x1: W - m, y1: H - m - bh - (bh ? gut * 1.4 : 0)};
     } else { // split: the main text on one side, all the words on the other
@@ -1636,6 +1637,7 @@ const SECTIONS = [
   {k:'frameFont', l:'Typeface', t:'font', same:true, show:()=>S.frame!=='off'},
   {k:'frameSize', l:'Size', t:'rng', min:.5, max:2.2, step:.01, show:()=>S.frame!=='off'},
   {k:'titleSize', l:'Title size', t:'rng', min:.3, max:2.5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.frame!=='off', note:'The title alone. Above 100% it may break onto more lines; it never runs past the margins.'},
+  {k:'subSize', l:'Subtitle size', t:'rng', min:.4, max:3, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.frame!=='off'&&!!(S.sub||'').trim()},
   {k:'leading', l:'Leading', t:'rng', min:.8, max:1.8, step:.01, show:()=>S.frame!=='off'},
   {k:'frameTracking', l:'Tracking', t:'rng', min:-.05, max:.4, step:.005, show:()=>S.frame!=='off'},
   {k:'cropMarks', l:'Crop marks', t:'chk'},

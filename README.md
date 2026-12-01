@@ -38,7 +38,8 @@ arrow keys on it); a double click goes back to the usual width.
   capitals, and a switch to hide them.
 - **Frame text:** title and subtitle, date and time, place and address, three blocks. Layouts:
   composed (Variation), top and bottom, over the text, side rails, none. Typeface, size, a
-  title size of its own (above 100% the title may take more lines, never past the margins),
+  title size and a subtitle size of their own (above 100% the title may take more lines, never
+  past the margins),
   leading, tracking, colour, crop marks. The address sits under the place, a step smaller, or
   after it where the facts run on one line.
 - **Variation:** a new composition from the trade's rules: a column grid (4, 6 or 12), a modular
@@ -59,7 +60,7 @@ arrow keys on it); a double click goes back to the usual width.
 
 ## Look
 
-- **Colour:** eleven palettes and the four colours (ground, ink, two accents). With an image
+- **Colour:** fifteen palettes and the four colours (ground, ink, two accents). With an image
   loaded, **Palette from my image** samples its colours; each press arranges them differently
   (the ground is one of the largest areas, the lightest, the most vivid, the darkest, any of them,
   or a pale or deep tint), the ink always readable on it.

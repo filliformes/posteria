@@ -33,14 +33,29 @@ browser.
   split), each played differently by its seed. Style and colours are left as they are.
 - **QR code:** type a link and a code appears where it covers no words, near the facts,
   dark modules on the lighter of ink and ground with its full quiet zone; size and spot
-  (best place, a corner, or where you put it) and an optional caption.
+  (best place, a corner, or dragged on the poster) and an optional caption.
+- **Elements:** the title, the facts, each block, the sponsors and the QR code are locked by
+  default. Unlocked, an element is outlined on the preview and dragged with the pointer; a double
+  click puts it back (Variation puts every block back too). Each text group also has its own
+  blend mode, opacity and depth: an extrusion, a long shadow (flat or fading), a perspective turn
+  and tilt, and a bevel lit from a chosen side.
+- **Blend modes:** Palinopsia's twenty (normal, 50 add, add, subtract, multiply, screen,
+  overlay, soft light, hard light, darken, lighten, difference, exclusion, dodge, burn, wrap,
+  weave, luma key, consume, lighter colour), plus luminosity, for the image, the background,
+  the shapes and every text group. The ones a 2D canvas computes the same way are drawn by the
+  canvas; the others run through Palinopsia's blend shader in WebGL2 (large exports in tiles).
+- **Sponsors:** up to ten logos with an optional line of text under each, lined up along the
+  foot of the poster (the rest of the layout moves up to make room); balanced by eye (a wide logo
+  sits lower than a square one), in their own colours or in one of the poster's.
 - **Randomize** (R), **New layout** (N), undo and redo.
+- **Panel width:** drag the panel's left edge (or use the arrow keys on it); a double click
+  goes back to the usual width.
 - **English or French:** the EN / FR switch in the top bar (English by default, remembered in this
   browser). The French is `src/fr.js`; Palinopsia's shader names and settings stay as Palinopsia
   writes them.
 - **Sessions:** the browser keeps everything between visits (settings in local storage; the
-  image, an uploaded font and the drawings in IndexedDB). **Save session** writes one `.json`
-  file with all of it, image and font included; **Open session** resumes it on any device.
+  image, the sponsors' logos, an uploaded font and the drawings in IndexedDB). **Save session**
+  writes one `.json` file with all of it, image, logos and font included; **Open session** resumes it on any device.
   Drawings are the hand-made logs of Marbling, Relief and Diffusion, replayed by a new engine.
 
 ## Build

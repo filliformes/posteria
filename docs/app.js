@@ -33,15 +33,16 @@ const DEF = {
  font:'archivo', tracking:0, letter:'solid', strokeW:1.5, colorMode:'ink',
  palette:'jfo', bg:'#f94a20', ink:'#000000', a1:'#f6f2e8', a2:'#1a3cff',
  blankFill:'empty',
- bgSrc:'drift-field', bgVals:{}, bgFx:[], bgArea:'off', bgAlpha:1, bgBlend:'source-over', bandSize:.3, bgTone:'palette', bgSteps:0,
+ bgSrc:'drift-field', bgVals:{}, bgFx:[], bgArea:'off', bgAlpha:1, bgBlend:'normal', bandSize:.3, bgTone:'palette', bgSteps:0,
  midPic:'none', showText:true, midSrc:'organic', midVals:{}, midFx:[], midTone:'own', midSteps:0,
  fillLetters:'none', fillCells:'bg', fillShapes:'none', shSpeed:1,
- spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'source-over', spLayer:'behind', spArea:'zone',
+ spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'normal', spLayer:'behind', spArea:'zone',
+ el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
  comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrSpot:'auto', qrX:.9, qrY:.92,
  frame:'bands', frameFont:'same', frameSize:1.4, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'JEU FORMES•ONDES', sub:'PAR LE LABORATOIRE FORMES•ONDES', date:'27 JANVIER 2027', time:'19H - 23H', place:'LA CALE (6838 ST-HUBERT)',
  blockA:'SOIRÉE DE JAMS\nÉLECTRONIQUES\nEXPÉRIMENTAUX\nABSTRAITS\n\nAPPORTEZ UN INSTRUMENT/MACHINE', blockB:'SON | VIDEO | PLAISIR', blockC:'ENTRÉE GRATUITE / FREE\nOUVERT À TOUS•TES\nBIENVENUE AU PUBLIC',
- imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'source-over', imgAlpha:1,
+ imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
  animate:true, loop:6, cycles:1, still:.3, wobble:.15, motion:.35, drift:.4,
  grain:0, misreg:0,
  exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1};
@@ -53,7 +54,12 @@ function migrate(o) {
   if ('glBg' in o) { o.bgArea = o.glBg ? 'full' : o.glBand ? 'band' : 'off'; o.fillLetters = o.glLetters ? 'bg' : 'none'; o.fillShapes = o.glShapes ? 'bg' : 'none'; }
   Object.keys(o).filter(k => /^(gl|fx)[A-Z]/.test(k) || /^g[123]$/.test(k)).forEach(k => delete o[k]);
   for (const k of ['bgVals','midVals']) if (!o[k] || typeof o[k] !== 'object') o[k] = {};
-  for (const k of ['bgFx','midFx']) if (!Array.isArray(o[k])) o[k] = [];
+  for (const k of ['bgFx','midFx','sponsors']) if (!Array.isArray(o[k])) o[k] = [];
+  if (!o.el || typeof o.el !== 'object' || Array.isArray(o.el)) o.el = {};
+  // the canvas's names for the blend modes, from before Palinopsia's twenty
+  const ob = {'source-over': 'normal', 'hard-light': 'hardlight', 'color-dodge': 'dodge', 'color-burn': 'burn'};
+  for (const k of ['bgBlend','imgBlend','spBlend']) if (ob[o[k]]) o[k] = ob[o[k]];
+  for (const k in o.el) if (o.el[k] && ob[o.el[k].blend]) o.el[k] = Object.assign({}, o.el[k], {blend: ob[o.el[k].blend]});
   return o;
 }
 migrate(S);
@@ -95,7 +101,7 @@ function fillGeom(ctx, g, map) {
   for (const c of g.cs) { let p = map(c[0][0], c[0][1]); ctx.moveTo(p[0], p[1]); for (let i = 1; i < c.length; i++) { p = map(c[i][0], c[i][1]); ctx.lineTo(p[0], p[1]); } ctx.closePath(); }
 }
 function textPath(ctx, font, str, x, y, size) {
-  const gl = font.stringToGlyphs(str).filter(g => g.index !== 0); let cx = x; const sc = size / font.unitsPerEm;
+  str = '' + str; const gl = font.stringToGlyphs(str).filter(g => g.index !== 0); let cx = x; const sc = size / font.unitsPerEm;
   for (let i = 0; i < gl.length; i++) {
     for (const c of gl[i].getPath(cx, y, size).commands) {
       if (c.type === 'M') ctx.moveTo(c.x, c.y); else if (c.type === 'L') ctx.lineTo(c.x, c.y);
@@ -104,7 +110,7 @@ function textPath(ctx, font, str, x, y, size) {
     cx += gl[i].advanceWidth * sc + (i < gl.length - 1 ? font.getKerningValue(gl[i], gl[i + 1]) * sc : 0);
   }
 }
-const textW = (font, str, size) => { const gl = font.stringToGlyphs(str).filter(g => g.index !== 0); let w = 0; const sc = size / font.unitsPerEm;
+const textW = (font, str, size) => { const gl = font.stringToGlyphs('' + str).filter(g => g.index !== 0); let w = 0; const sc = size / font.unitsPerEm;
   for (let i = 0; i < gl.length; i++) w += gl[i].advanceWidth * sc + (i < gl.length - 1 ? font.getKerningValue(gl[i], gl[i + 1]) * sc : 0); return w; };
 const capH = (font, size) => ((font.tables.os2 && font.tables.os2.sCapHeight) || font.ascender * .7) / font.unitsPerEm * size;
 
@@ -145,18 +151,19 @@ function fitMap(q, ga) {
 }
 
 /* ---------- frame text and the zone it leaves ---------- */
-function frameGeom(W, H) {
-  if (S.frame === 'composed') { if (!S.comp) S.comp = {...COMP_DEF}; return compGeom(W, H); }
-  const mn = Math.min(W, H), m = mn * S.margin, avail = W - 2 * m; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
+function frameGeom(W, H, mnR) {
+  if (S.frame === 'composed') { if (!S.comp) S.comp = {...COMP_DEF}; return compGeom(W, H, mnR); }
+  const mn = mnR || Math.min(W, H), m = mn * S.margin, avail = W - 2 * m; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
   // Blank lines inside a block are kept (a gap), blank lines at its ends are not.
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
-  const blocks = [S.blockA, S.blockB, S.blockC].map(lines).filter(b => b.length);
-  const brand = prep(S.brand), sub = prep(S.sub), date = prep(S.date), time = prep(S.time), place = prep(S.place);
+  // every line knows its group (the title, the facts, each block), even when two blocks share a column
+  const blocks = ['blockA', 'blockB', 'blockC'].map(k => lines(S[k]).map(t => tagged(t, k))).filter(b => b.length);
+  const brand = tagged(prep(S.brand), 'title'), sub = tagged(prep(S.sub), 'title'), date = tagged(prep(S.date), 'facts'), time = tagged(prep(S.time), 'facts'), place = tagged(prep(S.place), 'facts');
   const wOf = (arr, size) => Math.max(0, ...arr.map(t => t ? textW(ff, t, size) : 0));
   let fs = mn * .024 * S.frameSize, items, topH, botH, rail;
   for (let it = 0; it < 10; it++) {
     const B = fs * 2.1, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
-    const put = (t, x, y, size, al, rot) => { if (t) items.push({t, x, y, size, al, rot}); };
+    const put = (t, x, y, size, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size, al, rot}); };
     if (blocks.length) {
       const gap = fs * 2, ws = blocks.map(b => wOf(b, fs)); let cols;
       if (blocks.length < 3 || (ws[0] + gap + ws[1] / 2 <= avail / 2 && ws[2] + gap + ws[1] / 2 <= avail / 2)) cols = blocks.length === 1 ? [[blocks[0], 'l']] : blocks.length === 2 ? [[blocks[0], 'l'], [blocks[1], 'r']] : [[blocks[0], 'l'], [blocks[1], 'c'], [blocks[2], 'r']];
@@ -173,7 +180,7 @@ function frameGeom(W, H) {
       const Bs = brand ? Math.min(B, B * len / textW(ff, brand, B)) : B, ss = sub ? Math.min(fs, fs * len / textW(ff, sub, fs)) : fs;
       rail = (brand ? capH(ff, Bs) : 0) + (sub ? lead : 0) + fs * .2;
       put(brand, m + capH(ff, Bs), yb, Bs, 'l', -1); if (sub) put(sub, m + capH(ff, Bs) + lead, yb, ss, 'l', -1);
-      const rt = [date, time, place].filter(Boolean).join('   '); const rs = rt ? Math.min(fs, fs * len / textW(ff, rt, fs)) : fs;
+      const rt = tagged([date, time, place].filter(Boolean).join('   '), 'facts'); const rs = rt ? Math.min(fs, fs * len / textW(ff, rt, fs)) : fs;
       put(rt, W - m - capH(ff, rs), m, rs, 'l', 1);
     } else {
       const right = [date, time, place].filter(Boolean); const bw = brand ? textW(ff, brand, B) : 0, rw = wOf(right, fs);
@@ -200,15 +207,6 @@ function frameGeom(W, H) {
   if (S.frame === 'side') { zone.x0 = m + rail + fs; zone.x1 = W - m - rail - fs; zone.y1 = H - m - botH - (botH ? fs * 1.2 : 0); }
   return {zone, m, fs, ff, items};
 }
-function drawFrame(ctx, F, W, H) {
-  if (S.frame === 'off') return;
-  ctx.fillStyle = S.infoColor === 'a1' ? S.a1 : S.infoColor === 'a2' ? S.a2 : S.ink;
-  for (const it of F.items) {
-    const w = textW(F.ff, it.t, it.size); const x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0;
-    ctx.save(); ctx.translate(it.x, it.y); if (it.rot) ctx.rotate(it.rot * Math.PI / 2); ctx.beginPath(); textPath(ctx, F.ff, it.t, x0, 0, it.size); ctx.fill(); ctx.restore();
-  }
-}
-
 /* ---------- composition: the Variation button ---------- */
 // A composed layout places the title, the facts (date, time, place) and the blocks, and gives the
 // main text its area, from a few rules of the trade:
@@ -226,14 +224,15 @@ function variation() {
   const r = Math.random; const [W, H] = dims(); const pool = compPool(W, H); let t;
   do t = pick(r, pool); while (S.comp && S.frame === 'composed' && t === S.comp.t && pool.length > 1);
   S.comp = {t, seed: Math.floor(r() * 1e9), ratio: pick(r, [1.25, 1.333, 1.5, 1.618]), cols: pick(r, [4, 6, 12]), flip: r() < .5, center: r() < .3, dateBig: r() < .4};
+  for (const k of TEXT_ELS) if (S.el && S.el[k] && (S.el[k].dx || S.el[k].dy)) setEl(k, {dx: 0, dy: 0}); // a new composition: blocks back in their places
   S.frame = 'composed'; LAY = null; dirty = true; commit(); syncUI();
   toast('Composition: ' + COMP_NAMES[t] + ', ' + S.comp.cols + ' columns');
 }
-function compGeom(W, H) {
-  const c = S.comp; const mn = Math.min(W, H), m = mn * S.margin; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
+function compGeom(W, H, mnR) {
+  const c = S.comp; const mn = mnR || Math.min(W, H), m = mn * S.margin; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
-  const blocks = [S.blockA, S.blockB, S.blockC].map(lines).filter(b => b.length);
-  const brand = prep(S.brand), sub = prep(S.sub), facts = [S.date, S.time, S.place].map(prep).filter(Boolean);
+  const blocks = ['blockA', 'blockB', 'blockC'].map(k => lines(S[k]).map(t => tagged(t, k))).filter(b => b.length);
+  const brand = prep(S.brand), sub = prep(S.sub), facts = [S.date, S.time, S.place].map(t => tagged(prep(t), 'facts')).filter(Boolean);
   const N = c.cols, ratio = c.ratio, A = c.flip ? 'r' : 'l', O = A === 'l' ? 'r' : 'l';
   const tw = (t, s) => t ? textW(ff, t, s) : 0, ch = s => capH(ff, s);
   let s0 = mn * .02 * S.frameSize, items, zone;
@@ -241,7 +240,7 @@ function compGeom(W, H) {
     items = []; const lead = s => s * 1.22 * S.leading, gut = Math.max(s0 * 1.2, mn * .015);
     const colW = (W - 2 * m - gut * (N - 1)) / N, cx = i => m + i * (colW + gut), cr = i => cx(i) + colW;
     const span = (a, b) => A === 'l' ? [cx(a), cr(b)] : [W - cr(b), W - cx(a)]; // columns a..b counted from the dominant side
-    const put = (t, x, y, s, al, rot) => { if (t) items.push({t, x, y, size: s, al, rot}); };
+    const put = (t, x, y, s, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size: s, al, rot}); };
     const xAt = (x0, x1, al) => al === 'l' ? x0 : al === 'r' ? x1 : (x0 + x1) / 2;
     // a stack of lines [{t, s}] in [x0, x1], from its top (down) or its bottom (up); returns its height
     const stackH = ls => ls.length ? ch(ls[0].s) + ls.slice(1).reduce((h, l) => h + lead(l.s), 0) : 0;
@@ -314,7 +313,7 @@ function compGeom(W, H) {
     } else if (t === 5) { // centred: one axis down the middle
       const T = title(W - 2 * m, s0 * ratio ** 6, 2, H * .18); let y = m + down(T, m, W - m, m, 'c') + tDesc(T);
       if (subL.length) y += lead(s0) * .3 + down(subL, m, W - m, y + lead(s0) * .3, 'c');
-      if (facts.length) { y += lead(s0) * 1.2; y += down(fitLines([{t: facts.join('   /   '), s: s0 * ratio}], W - 2 * m), m, W - m, y, 'c'); }
+      if (facts.length) { y += lead(s0) * 1.2; y += down(fitLines([{t: tagged(facts.join('   /   '), 'facts'), s: s0 * ratio}], W - 2 * m), m, W - m, y, 'c'); }
       const bh = blockRow(m, W - m, H - m, 'c'); zone = {x0: m, y0: y + gut * 1.4, x1: W - m, y1: H - m - bh - (bh ? gut * 1.4 : 0)};
     } else { // split: the main text on one side, all the words on the other
       const k = Math.max(1, Math.round(N * .38)); const [ix0, ix1] = span(N - k, N - 1); const iw = ix1 - ix0;
@@ -359,16 +358,17 @@ function qrColours() {
 // Placement: the code's visible square stays inside the margins; with its quiet zone and caption it must
 // not touch any frame text. Auto prefers the lower right, then the other corners, close to the margins;
 // if only the main text's area is free there, that area gives up the room.
-function qrPlace(F, W, H, cells) {
+function qrPlace(F, W, H, mnR, extra) {
   const url = (S.qrUrl || '').trim(); if (!url || !window.PQR) return null; const M = qrMatrix(url); if (!M) return null;
-  const mn = Math.min(W, H), m = F.m; let vs = mn * .12 * S.qrSize; const cap = prep(S.qrCaption || ''), capS = F.fs * .9;
+  const mn = mnR || Math.min(W, H), m = F.m; let vs = mn * .12 * S.qrSize; const cap = prep(S.qrCaption || ''), capS = F.fs * .9;
   const ff = F.ff; const capH0 = cap ? capH(ff, capS) * 1.9 : 0;
-  const obstacles = F.items.map(i => itemBox(i, ff));
+  const obstacles = [...F.items.map(i => itemBox(i, ff)), ...(extra || [])];
   const capW = cap ? textW(ff, cap, capS) : 0;
   const foot = (x, y, v) => { const q = v / M.n * 4, right = x + v / 2 > W / 2, cw = Math.max(v + q, capW);
     return right ? [Math.min(x - q, x + v - cw), y - q, x + v + q, y + v + q + (cap ? capH0 : 0)] : [x - q, y - q, Math.max(x + v + q, x + cw), y + v + q + (cap ? capH0 : 0)]; };
   const make = (x, y, v) => ({x, y, v, n: M.n, cap, capS, capRight: x + v / 2 > W / 2});
-  if (S.qrSpot === 'custom') { const x = m + S.qrX * (W - 2 * m - vs), y = m + S.qrY * (H - 2 * m - vs - capH0); return make(x, y, vs); }
+  // placed by hand: qrX, qrY are the code's centre, a share of the sheet (HS: the whole sheet's height)
+  if (S.qrSpot === 'custom') { const HS = H + (F.res || 0); const q = vs / M.n * 4; return make(clamp(S.qrX * W - vs / 2, q, W - vs - q), clamp(S.qrY * HS - vs / 2, q, HS - vs - capH0 - q), vs); }
   const corners = {br: [W - m, H - m, 0], bl: [m, H - m, .18], tr: [W - m, m, .3], tl: [m, m, .42]};
   const want = S.qrSpot === 'auto' ? Object.keys(corners) : [S.qrSpot];
   const Z = F.zone, zr = [Z.x0, Z.y0, Z.x1, Z.y1];
@@ -432,7 +432,12 @@ function cutQuads(r, Z, n, style, target = 2.2) {
 }
 let LAY = null;
 function layout(W, H) {
-  const r = rng(S.seed); const F = frameGeom(W, H); const QR = qrPlace(F, W, H); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0; const mn = Math.min(W, H);
+  const r = rng(S.seed); const mn = Math.min(W, H);
+  // the sponsors' line first: the rest of the poster is laid out above it
+  const SP = sponsorsGeom(W, H, mn), Hf = SP ? H - SP.reserve : H; const F = frameGeom(W, Hf, mn); F.res = H - Hf;
+  for (const it of F.items) { const e = (S.el || {})[it.k]; if (e && (e.dx || e.dy)) { it.x += e.dx * W; it.y += e.dy * H; } }
+  if (SP) { const e = E('sponsors'); moveSponsors(SP, e.dx * W, e.dy * H); }
+  const QR = qrPlace(F, W, Hf, mn, SP ? [SP.box] : []); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0;
   const gap = S.gap * mn * .012; const cells = []; const colr = () => S.colorMode === 'ink' ? 'ink' : S.colorMode === 'two' ? (r() < .25 ? 'a1' : 'ink') : pick(r, ['ink', 'ink', 'a1', 'a2']);
   const zq = [[Z.x0, Z.y0], [Z.x1, Z.y0], [Z.x1, Z.y1], [Z.x0, Z.y1]];
   const style = S.style;
@@ -485,7 +490,7 @@ function layout(W, H) {
   // generative shapes
   const shapes = []; const sr = rng(S.seed * 7 + 3); const A = S.spArea === 'zone' ? Z : {x0: 0, y0: 0, x1: W, y1: H};
   for (let i = 0; i < S.spCount; i++) shapes.push({x: lerp(A.x0, A.x1, sr()), y: lerp(A.y0, A.y1, sr()), s: mn * (.05 + sr() * sr() * .5) * S.spSize * 2, rot: sr() * TAU, p: sr() * TAU, k: sr(), col: S.spColor === 'mixed' ? pick(sr, ['a1', 'a2', 'ink']) : S.spColor});
-  LAY = {W, H, F, Z, cells, shapes, area: A, img, qr: QR};
+  LAY = {W, H, F, Z, cells, shapes, area: A, img, qr: QR, sp: SP};
 }
 
 /* ---------- motion ---------- */
@@ -732,7 +737,7 @@ function posterFromImage() {
   // the typeface: from the lettering when the image has some, else from the shapes' character
   const T = R.type; S.font = T ? T.font : wpick({anton: st + .2, archivo: dg + st * .5 + .2, serif: rd * .8, grotesk: rd * .5 + .3, mono: tx * .4});
   // with the words over the image, the image steps back so they stay readable
-  if (S.showText && S.midPic === 'image') { S.imgAlpha = pick(r, [.35, .5, .65]); S.imgBlend = pick(r, ['multiply', 'luminosity', 'source-over', 'multiply']); } else S.imgAlpha = 1;
+  if (S.showText && S.midPic === 'image') { S.imgAlpha = pick(r, [.35, .5, .65]); S.imgBlend = pick(r, ['multiply', 'luminosity', 'normal', 'multiply']); } else S.imgAlpha = 1;
   S.seed = Math.floor(r() * 1e9); LAY = null; dirty = true; commit(); syncUI();
   const top = Math.max(st, dg, rd); const shapeWord = top < .15 ? (tx > .5 ? 'textured' : 'mixed') : top === rd ? 'round' : top === st ? 'straight' : 'diagonal';
   toast('From your image: ' + cols.length + ' colours, ' + shapeWord + ' shapes, ' + (T ? 'lettering found (' + FONTNAMES[T.font] + ')' : 'no lettering found (' + FONTNAMES[S.font] + ')') + '.');
@@ -791,18 +796,17 @@ function render(ctx, k, W, H) {
   const P = renderPictures(k, W, H); const pic = n => n === 'bg' ? P.bg : n === 'mid' ? P.mid : null;
   const drawPic = (x, p) => x.drawImage(p.c, p.x, p.y, p.w, p.h);
   ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H);
-  if (P.bg && S.bgArea !== 'off') { ctx.save(); ctx.globalAlpha = S.bgAlpha; ctx.globalCompositeOperation = S.bgBlend;
-    if (S.bgArea === 'band') { const Z = LAY.Z; ctx.beginPath(); if (W >= H) { const bw = W * S.bandSize; ctx.rect(W / 2 - bw / 2, 0, bw, H); } else { const bh = H * S.bandSize; const cy = (Z.y0 + Z.y1) / 2; ctx.rect(0, cy - bh / 2, W, bh); } ctx.clip(); }
-    drawPic(ctx, P.bg); ctx.restore(); }
+  if (P.bg && S.bgArea !== 'off') composite(ctx, k, S.bgBlend, S.bgAlpha, 'bg', x => {
+    if (S.bgArea === 'band') { const Z = LAY.Z; x.beginPath(); if (W >= H) { const bw = W * S.bandSize; x.rect(W / 2 - bw / 2, 0, bw, H); } else { const bh = H * S.bandSize; const cy = (Z.y0 + Z.y1) / 2; x.rect(0, cy - bh / 2, W, bh); } x.clip(); }
+    drawPic(x, P.bg); });
   let shp = null;
   if (S.spKind !== 'none' && S.spCount) { const [c, x] = layer('shapes', pw, phh); x.setTransform(k, 0, 0, k, 0, 0); drawShapes(x, mn, W, H); const fp = pic(S.fillShapes); if (fp) { x.globalCompositeOperation = 'source-in'; drawPic(x, fp); } shp = c; }
-  const putShapes = () => { if (!shp) return; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = S.spAlpha; ctx.globalCompositeOperation = S.spBlend; ctx.drawImage(shp, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.setTransform(k, 0, 0, k, 0, 0); };
+  const putShapes = () => { if (shp) composite(ctx, k, S.spBlend, S.spAlpha, 'sp', x => { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(shp, 0, 0); }); };
   if (S.spLayer === 'behind') putShapes();
   if (P.mid) { const A = LAY.img.A, aw = A.x1 - A.x0, ah = A.y1 - A.y0; const ic = P.mid.c;
-    ctx.save(); ctx.globalAlpha = S.imgAlpha; ctx.globalCompositeOperation = S.imgBlend;
-    if (S.imgLayout !== 'cut') ctx.drawImage(ic, A.x0, A.y0, aw, ah);
-    else for (const c of LAY.img.cells) { const q = c.q.map(p => disp(p, mn)); ctx.save(); quadPath(ctx, q); ctx.clip(); ctx.drawImage(ic, A.x0 + (c.dx * S.imgShift * .5 + S.motion * .02 * Math.sin(PH + c.p)) * aw, A.y0 + c.dy * S.imgShift * .5 * ah, aw, ah); ctx.restore(); }
-    ctx.restore(); }
+    composite(ctx, k, S.imgBlend, S.imgAlpha, 'img', x => {
+      if (S.imgLayout !== 'cut') x.drawImage(ic, A.x0, A.y0, aw, ah);
+      else for (const c of LAY.img.cells) { const q = c.q.map(p => disp(p, mn)); x.save(); quadPath(x, q); x.clip(); x.drawImage(ic, A.x0 + (c.dx * S.imgShift * .5 + S.motion * .02 * Math.sin(PH + c.p)) * aw, A.y0 + c.dy * S.imgShift * .5 * ah, aw, ah); x.restore(); } }); }
   const maps = LAY.cells.map(c => ({c, m: cellMap(c, mn)}));
   for (const {c, m} of maps) if (c.fill) drawBlank(ctx, c, m.q, mn, pic(S.fillCells), W, H);
   const [tc, tx] = layer('text', pw, phh); tx.setTransform(k, 0, 0, k, 0, 0); const sw = S.strokeW * mn * .0018;
@@ -817,11 +821,303 @@ function render(ctx, k, W, H) {
   ctx.drawImage(tc, 0, 0); ctx.setTransform(k, 0, 0, k, 0, 0);
   if (S.cellLines) { ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.lineJoin = 'miter'; for (const {c, m} of maps) if (m.q) { quadPath(ctx, m.q); ctx.stroke(); } }
   if (S.spLayer === 'over') putShapes();
-  drawFrame(ctx, LAY.F, W, H);
+  drawFrame(ctx, LAY.F, W, H, k); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  drawSponsors(ctx, LAY.sp);
   if (S.cropMarks) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
     for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) { ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); } ctx.stroke(); }
   if (S.grain > 0) { const p = ctx.createPattern(grainCanvas(), 'repeat'); const s = Math.max(.5, mn / 1400); p.setTransform(new DOMMatrix().scale(s).translate(S.animate ? (PH * 37) % 256 : 0, 0)); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = S.grain * .7; ctx.fillStyle = p; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
   drawQR(ctx, LAY.qr); // after the grain: the code stays crisp for the phone
+}
+
+/* ---------- blend modes: Palinopsia's twenty ---------- */
+// The ones a 2D canvas computes the same way are drawn by the canvas; the others (50 add, add, subtract,
+// soft light in Palinopsia's quadratic form, wrap, weave, luma key, consume, lighter colour) run through
+// Palinopsia's own blend shader (Compositor.ts, adapted: no mask), over the poster drawn so far.
+const BLENDS = [['normal','Normal'],['50add','50 add'],['add','Add'],['subtract','Subtract'],['multiply','Multiply'],['screen','Screen'],['overlay','Overlay'],
+ ['softlight','Soft light'],['hardlight','Hard light'],['darken','Darken'],['lighten','Lighten'],['difference','Difference'],['exclusion','Exclusion'],
+ ['dodge','Colour dodge'],['burn','Colour burn'],['wrap','Wrap'],['weave','Weave'],['lumakey','Luma key'],['consume','Consume'],['lightercolor','Lighter colour'],['luminosity','Luminosity']];
+const CANVAS_OP = {normal: 'source-over', multiply: 'multiply', screen: 'screen', overlay: 'overlay', hardlight: 'hard-light', darken: 'darken', lighten: 'lighten',
+ difference: 'difference', exclusion: 'exclusion', dodge: 'color-dodge', burn: 'color-burn', luminosity: 'luminosity'};
+const MODE_IX = {normal: 0, add: 1, subtract: 2, multiply: 3, screen: 4, overlay: 5, softlight: 6, hardlight: 7, darken: 8, lighten: 9, difference: 10,
+ exclusion: 11, dodge: 12, burn: 13, wrap: 14, weave: 15, lumakey: 16, consume: 17, lightercolor: 18, '50add': 19};
+const OLD_BLEND = {'source-over': 'normal', 'hard-light': 'hardlight', 'color-dodge': 'dodge', 'color-burn': 'burn'};
+const BL = (() => {
+  const VS = `#version 300 es
+out vec2 uv; void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+  const GLSL = `
+vec3 blendMode(int mode, vec3 b, vec3 t){
+  if(mode==0) return t;
+  if(mode==1) return min(b+t, 1.0);
+  if(mode==2) return max(b-t, 0.0);
+  if(mode==3) return b*t;
+  if(mode==4) return 1.0-(1.0-b)*(1.0-t);
+  if(mode==5) return mix(2.0*b*t, 1.0-2.0*(1.0-b)*(1.0-t), step(0.5,b));
+  if(mode==6) return (1.0-2.0*t)*b*b + 2.0*t*b;
+  if(mode==7) return mix(2.0*b*t, 1.0-2.0*(1.0-b)*(1.0-t), step(0.5,t));
+  if(mode==8) return min(b, t);
+  if(mode==9) return max(b, t);
+  if(mode==10) return abs(b-t);
+  if(mode==11) return b+t-2.0*b*t;
+  if(mode==12) return clamp(b/max(1.0-t, 1e-4), 0.0, 1.0);
+  if(mode==13) return 1.0-clamp((1.0-b)/max(t, 1e-4), 0.0, 1.0);
+  if(mode==14){ vec3 x = b+t; return x - max(floor(x - 1e-5), 0.0); }
+  if(mode==18) return dot(t, vec3(0.299,0.587,0.114)) > dot(b, vec3(0.299,0.587,0.114)) ? t : b;
+  if(mode==19) return min(b+t, 1.0);
+  return t;
+}`;
+  const FS = `#version 300 es
+precision highp float;
+in vec2 uv; out vec4 o;
+uniform sampler2D base, top, uState;
+uniform int mode;
+uniform float opacity;
+${GLSL}
+void main(){
+  vec4 B = texture(base, uv), T = texture(top, uv);
+  vec3 lw = vec3(0.299, 0.587, 0.114); vec3 c;
+  if (mode == 15) {
+    float lb = dot(B.rgb, lw), lt = dot(T.rgb, lw);
+    c = mix(texture(base, uv + vec2(0.0, (lt - 0.5) * 0.12)).rgb, texture(top, uv + vec2((lb - 0.5) * 0.12, 0.0)).rgb, 0.5);
+  } else if (mode == 16) c = mix(B.rgb, T.rgb, smoothstep(0.04, 0.2, dot(T.rgb, lw)));
+  else if (mode == 17) {
+    float phi = texture(uState, uv).r;
+    vec3 front = mix(B.rgb, T.rgb, smoothstep(0.35, 0.65, phi));
+    c = mix(front, (B.rgb + T.rgb) * 0.5, (1.0 - abs(phi - 0.5) * 2.0) * 0.4);
+  } else c = blendMode(mode, B.rgb, T.rgb);
+  float a = T.a * opacity;
+  if (mode == 19) { o = vec4(min(B.rgb * min(1.0, 2.0 - 2.0 * a) + T.rgb * min(1.0, 2.0 * a), 1.0), max(B.a, a)); return; }
+  o = vec4(mix(B.rgb, c, a), max(B.a, a));
+}`;
+  // Consume: the competition field, one step a drawing (Palinopsia's REAGENT_FS).
+  const STEP = `#version 300 es
+precision highp float;
+in vec2 uv; out vec4 o;
+uniform sampler2D a, b, uState; uniform vec2 uTexel; uniform float uRate;
+const vec3 LUM = vec3(0.299, 0.587, 0.114);
+void main(){
+  float phi = texture(uState, uv).r; if(!(phi == phi)) phi = 0.5;
+  float lap = (texture(uState, uv + vec2(uTexel.x, 0.0)).r + texture(uState, uv - vec2(uTexel.x, 0.0)).r
+             + texture(uState, uv + vec2(0.0, uTexel.y)).r + texture(uState, uv - vec2(0.0, uTexel.y)).r) * 0.25 - phi;
+  phi += lap * 0.28;
+  float la = dot(texture(a, uv).rgb * texture(a, uv).a, LUM), lb = dot(texture(b, uv).rgb, LUM);
+  phi += (la * la - lb * lb) * (0.05 + uRate * 0.25);
+  phi += (0.5 - phi) * 0.012;
+  o = vec4(clamp(phi, 0.0, 1.0), 0.0, 0.0, 1.0);
+}`;
+  const COPY = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; void main(){ o = texture(tex, uv); }`;
+  let gl = null, cv = null, P = null, Q = null, R = null, texB, texT, half = false, maxT = 4096, failed = false; const fields = new Map();
+  function prog(fs) { const mk = (t, s) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
+    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}; return {p, u: n => n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))}; }
+  function tex(filter) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; }
+  function init() {
+    if (gl || failed) return !!gl;
+    try { cv = document.createElement('canvas'); gl = cv.getContext('webgl2', {premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false, depth: false});
+      if (!gl) throw new Error('no WebGL2'); half = !!gl.getExtension('EXT_color_buffer_float'); maxT = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+      P = prog(FS); Q = prog(STEP); R = prog(COPY); texB = tex(gl.LINEAR); texT = tex(gl.LINEAR); gl.bindVertexArray(gl.createVertexArray());
+      cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; failed = false; fields.clear(); });
+      return true; } catch (e) { console.warn('Posteria blend modes', e); gl = null; failed = true; return false; }
+  }
+  function upload(t, src) { gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); }
+  function target(w, h) { const t = tex(gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, half ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, half ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return {t, f}; }
+  const bindT = (unit, t, loc) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc, unit); };
+  // A field starts even (0.5: the two embrace); at a new size it is carried over, stretched.
+  function field(key, w, h) {
+    let F = fields.get(key); if (F && F.w === w && F.h === h) return F;
+    const N = {w, h, s: [target(w, h), target(w, h)], cur: 0};
+    gl.bindFramebuffer(gl.FRAMEBUFFER, N.s[0].f); gl.viewport(0, 0, w, h);
+    if (F) { gl.useProgram(R.p); bindT(0, F.s[F.cur].t, R.u('tex')); gl.drawArrays(gl.TRIANGLES, 0, 3); for (const s of F.s) { gl.deleteTexture(s.t); gl.deleteFramebuffer(s.f); } }
+    else { gl.clearColor(.5, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    fields.set(key, N); return N;
+  }
+  function stepField(F) {
+    const nx = 1 - F.cur; gl.bindFramebuffer(gl.FRAMEBUFFER, F.s[nx].f); gl.viewport(0, 0, F.w, F.h); gl.useProgram(Q.p);
+    bindT(0, texT, Q.u('a')); bindT(1, texB, Q.u('b')); bindT(2, F.s[F.cur].t, Q.u('uState')); gl.uniform2f(Q.u('uTexel'), 1 / F.w, 1 / F.h); gl.uniform1f(Q.u('uRate'), .5);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); F.cur = nx; return F.s[nx].t;
+  }
+  // base and top: canvases of one size; returns a canvas holding the result (opaque where the base is), or null.
+  function pass(base, top, mode, alpha, key) {
+    const w = base.width, h = base.height; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) return null;
+    upload(texB, base); upload(texT, top); let st = texB;
+    if (mode === 'consume') st = stepField(field(key, w, h));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(P.p);
+    bindT(0, texB, P.u('base')); bindT(1, texT, P.u('top')); bindT(2, st, P.u('uState')); gl.uniform1i(P.u('mode'), MODE_IX[mode]); gl.uniform1f(P.u('opacity'), alpha);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); return cv;
+  }
+  return {
+    ok: init,
+    // Draws top (a canvas the size of ctx's) over ctx in a shader mode; large sheets go in tiles.
+    run(ctx, top, mode, alpha, key) {
+      if (!init()) return false; const W = ctx.canvas.width, H = ctx.canvas.height;
+      const T = W <= maxT && H <= maxT ? Math.max(W, H) : 2048;
+      try {
+        for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) {
+          const tw = Math.min(T, W - x), th = Math.min(T, H - y); let b = ctx.canvas, t = top;
+          if (tw !== W || th !== H) { const [bc, bx] = layer('blTileB', tw, th), [tc, tx] = layer('blTileT', tw, th); bx.drawImage(ctx.canvas, -x, -y); tx.drawImage(top, -x, -y); b = bc; t = tc; }
+          const out = pass(b, t, mode, alpha, key + (T < Math.max(W, H) ? ':' + x + ',' + y : '')); if (!out) return false;
+          ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(out, 0, 0, tw, th, x, y, tw, th); ctx.restore();
+        }
+        return true;
+      } catch (e) { console.warn('Posteria blend', e); return false; }
+    }
+  };
+})();
+// Draws what draw(x) draws over ctx (whose transform is the poster's, k), in a blend mode and an opacity.
+let blendWarned = false;
+function composite(ctx, k, mode, alpha, key, draw) {
+  mode = OLD_BLEND[mode] || mode; const op = CANVAS_OP[mode];
+  if (!op && MODE_IX[mode] !== undefined) {
+    const cv = ctx.canvas; const [c, x] = layer('blendTop', cv.width, cv.height); x.setTransform(k, 0, 0, k, 0, 0); draw(x);
+    if (BL.run(ctx, c, mode, alpha, key)) return;
+    if (!blendWarned) { blendWarned = true; toast('This browser cannot draw that blend mode: Normal is used instead.'); }
+  }
+  ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = op || 'source-over'; draw(ctx); ctx.restore();
+}
+
+/* ---------- elements: the frame text's groups, the sponsors and the QR code ---------- */
+// Each can be unlocked, then dragged on the poster (an offset, a share of the sheet); the text groups also
+// have their own blend mode, opacity and depth: an extrusion or a long shadow, a perspective turn and tilt, a bevel.
+const ELS = [['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'], ['sponsors', 'Sponsors'], ['qr', 'QR code']];
+const ELNAME = Object.fromEntries(ELS); const TEXT_ELS = ['title', 'facts', 'blockA', 'blockB', 'blockC'];
+const EL_DEF = {dx: 0, dy: 0, open: false, blend: 'normal', alpha: 1, depth: 'none', dAmt: .35, dAng: 45, dCol: 'shade', tiltX: 0, tiltY: 0, bevel: 0, light: 225};
+const E = k => Object.assign({}, EL_DEF, (S.el || {})[k]);
+function setEl(k, o) { S.el = Object.assign({}, S.el, {[k]: Object.assign({}, (S.el || {})[k], o)}); }
+const tagged = (t, k) => t ? Object.assign(new String(t), {k}) : '';
+const infoCol = () => S.infoColor === 'a1' ? S.a1 : S.infoColor === 'a2' ? S.a2 : S.ink;
+const mixHex = (a, b, t) => { const A = hex3(a), B = hex3(b); return '#' + A.map((v, i) => Math.round(lerp(v, B[i], t) * 255).toString(16).padStart(2, '0')).join(''); };
+const union = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+const plainEl = e => (OLD_BLEND[e.blend] || e.blend) === 'normal' && e.alpha >= 1 && e.depth === 'none' && !e.tiltX && !e.tiltY && !e.bevel;
+// a text item's outline into the current path; proj (poster point -> poster point) bends it in perspective
+function itemPath(x, ff, it, proj) {
+  const w = textW(ff, it.t, it.size), x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0;
+  if (!proj) { x.save(); x.translate(it.x, it.y); if (it.rot) x.rotate(it.rot * Math.PI / 2); textPath(x, ff, it.t, x0, 0, it.size); x.restore(); return; }
+  const a = (it.rot || 0) * Math.PI / 2, cs = Math.cos(a), sn = Math.sin(a);
+  const gl = ff.stringToGlyphs(it.t).filter(g => g.index !== 0); let cx = x0; const sc = it.size / ff.unitsPerEm;
+  const P = (gx, gy) => proj(it.x + gx * cs - gy * sn, it.y + gx * sn + gy * cs);
+  for (let i = 0; i < gl.length; i++) { let px = 0, py = 0;
+    for (const c of gl[i].getPath(cx, 0, it.size).commands) {
+      if (c.type === 'M') { const p = P(c.x, c.y); x.moveTo(p[0], p[1]); px = c.x; py = c.y; }
+      else if (c.type === 'L') { const p = P(c.x, c.y); x.lineTo(p[0], p[1]); px = c.x; py = c.y; }
+      else if (c.type === 'Q') { for (let s = 1; s <= 6; s++) { const t = s / 6, m = 1 - t; const p = P(m * m * px + 2 * m * t * c.x1 + t * t * c.x, m * m * py + 2 * m * t * c.y1 + t * t * c.y); x.lineTo(p[0], p[1]); } px = c.x; py = c.y; }
+      else if (c.type === 'C') { for (let s = 1; s <= 8; s++) { const t = s / 8, m = 1 - t; const p = P(m * m * m * px + 3 * m * m * t * c.x1 + 3 * m * t * t * c.x2 + t * t * t * c.x, m * m * m * py + 3 * m * m * t * c.y1 + 3 * m * t * t * c.y2 + t * t * t * c.y); x.lineTo(p[0], p[1]); } px = c.x; py = c.y; }
+      else if (c.type === 'Z') x.closePath();
+    }
+    cx += gl[i].advanceWidth * sc + (i < gl.length - 1 ? ff.getKerningValue(gl[i], gl[i + 1]) * sc : 0);
+  }
+}
+// Perspective: the group turns about its vertical axis (Turn) and its horizontal one (Tilt), up to 60°, seen
+// from a distance of about twice its size.
+function tiltProj(b, e) {
+  const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, D = 2 * Math.max(b[2] - b[0], b[3] - b[1], 1);
+  const ay = e.tiltX * Math.PI / 3, ax = e.tiltY * Math.PI / 3, ca = Math.cos(ay), sa = Math.sin(ay), cb = Math.cos(ax), sb = Math.sin(ax);
+  return (x, y) => { const X = x - cx, Y = y - cy, X1 = X * ca, Z1 = X * sa, Y2 = Y * cb - Z1 * sb, Z2 = Y * sb + Z1 * cb, f = D / Math.max(D * .2, D + Z2); return [cx + X1 * f, cy + Y2 * f]; };
+}
+const depthLen = (e, size, W, H) => e.depth === 'extrude' ? e.dAmt * size * .7 : e.dAmt * Math.hypot(W, H) * .6;
+function depthColour(e, col) {
+  if (e.dCol !== 'shade') return e.dCol === 'bg' ? S.bg : C(e.dCol);
+  if (e.depth === 'extrude') return lum(col) < .18 ? mixHex(col, S.bg, .55) : mixHex(col, '#000000', .45);
+  return mixHex(S.bg, '#000000', .35);
+}
+// The face drawn so far, pushed along dir over len device pixels: a solid smear made by doubling (each copy
+// moves it as far again), or for a fading shadow short smears stamped further and fainter.
+function depthCanvas(fc, e, dir, len, col) {
+  const w = fc.width, h = fc.height; const [dc, dx] = layer('elD', w, h); dx.drawImage(fc, 0, 0); dx.globalCompositeOperation = 'source-in'; dx.fillStyle = col; dx.fillRect(0, 0, w, h); dx.globalCompositeOperation = 'source-over';
+  const smear = l => { const [tc, tx] = layer('elT', w, h); for (let cov = 1; cov < l;) { const s = Math.min(cov, l - cov); tx.globalCompositeOperation = 'copy'; tx.drawImage(dc, 0, 0); dx.drawImage(tc, dir[0] * s, dir[1] * s); cov += s; } };
+  if (e.depth !== 'fade') { smear(len); return dc; }
+  const N = Math.round(clamp(len / 5, 12, 64)), seg = len / N; smear(seg + 1); const [rc, rx] = layer('elR', w, h);
+  for (let i = N - 1; i >= 0; i--) { rx.globalAlpha = Math.pow(1 - i / N, 1.6); rx.drawImage(dc, dir[0] * seg * i, dir[1] * seg * i); }
+  return rc;
+}
+// Bevel: the edges facing the light lit, the others shaded, in a ramp a few percent of the type size wide.
+function bevelOn(fc, fx, e, sizePx) {
+  const w = fc.width, h = fc.height, bw = Math.max(1, e.bevel * sizePx * .09), a = e.light * Math.PI / 180, L = [Math.cos(a), Math.sin(a)];
+  const edge = (sx, sy, col, alpha) => { const [ec, ex] = layer('elE', w, h);
+    for (let i = 1; i <= 4; i++) { const [mc, mx] = layer('elM', w, h); mx.drawImage(fc, 0, 0); mx.globalCompositeOperation = 'destination-out'; mx.drawImage(fc, sx * bw * i / 4, sy * bw * i / 4); ex.globalAlpha = .25; ex.drawImage(mc, 0, 0); }
+    ex.globalAlpha = 1; ex.globalCompositeOperation = 'source-in'; ex.fillStyle = col; ex.fillRect(0, 0, w, h);
+    fx.save(); fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalAlpha = alpha; fx.globalCompositeOperation = 'source-atop'; fx.drawImage(ec, 0, 0); fx.restore(); };
+  edge(-L[0], -L[1], '#ffffff', .6); edge(L[0], L[1], '#000000', .5);
+}
+function drawElement(ctx, F, items, e, W, H, k, key) {
+  const col = infoCol(), ff = F.ff;
+  if (plainEl(e)) { ctx.fillStyle = col; ctx.beginPath(); items.forEach(it => itemPath(ctx, ff, it)); ctx.fill(); return; }
+  let b = items.map(it => itemBox(it, ff)).reduce(union); const size = items.reduce((s, it) => s + it.size, 0) / items.length;
+  let proj = null;
+  if (e.tiltX || e.tiltY) { proj = tiltProj(b, e); const pts = [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map(p => proj(p[0], p[1])); b = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
+  const pad = size * .5; b = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+  const a = e.dAng * Math.PI / 180, dir = [Math.cos(a), Math.sin(a)], L = e.depth !== 'none' ? depthLen(e, size, W, H) : 0;
+  if (L) b = union(b, [b[0] + dir[0] * L, b[1] + dir[1] * L, b[2] + dir[0] * L, b[3] + dir[1] * L]);
+  const X0 = Math.max(0, Math.floor(b[0] * k)), Y0 = Math.max(0, Math.floor(b[1] * k)), X1 = Math.min(Math.round(W * k), Math.ceil(b[2] * k)), Y1 = Math.min(Math.round(H * k), Math.ceil(b[3] * k));
+  if (X1 - X0 < 1 || Y1 - Y0 < 1) return;
+  const [fc, fx] = layer('elFace', X1 - X0, Y1 - Y0); fx.setTransform(k, 0, 0, k, -X0, -Y0); fx.fillStyle = col; fx.beginPath(); items.forEach(it => itemPath(fx, ff, it, proj)); fx.fill();
+  const [oc, ox] = layer('elOut', X1 - X0, Y1 - Y0);
+  if (L) ox.drawImage(depthCanvas(fc, e, dir, L * k, depthColour(e, col)), 0, 0);
+  if (e.bevel > 0) bevelOn(fc, fx, e, size * k);
+  ox.drawImage(fc, 0, 0);
+  composite(ctx, k, e.blend, e.alpha, 'el:' + key, x => { x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(oc, X0, Y0); x.restore(); });
+}
+function drawFrame(ctx, F, W, H, k) {
+  if (S.frame === 'off') return; const groups = {};
+  for (const it of F.items) (groups[it.k] = groups[it.k] || []).push(it);
+  for (const key in groups) drawElement(ctx, F, groups[key], E(key), W, H, k, key);
+}
+
+/* ---------- sponsors ---------- */
+// A line of up to ten logos along the foot of the sheet, each with an optional line of text under it. The rest of
+// the poster sits above it. Logos are balanced by eye: a wide one is set lower than a square one (height times
+// aspect^-0.35), and the line shrinks as a whole to fit between the margins.
+const LOGOS = {}; // id -> {blob, name, c (a raster, at most 1024 px), w, h, opaque, tints}
+const spoList = () => (S.sponsors || []).filter(s => s && (LOGOS[s.id] || (s.cap || '').trim()));
+function sponsorsGeom(W, H, mn) {
+  const list = spoList(); if (!S.spoOn || !list.length) return null;
+  const m = mn * S.margin, ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk, avail = W - 2 * m;
+  const build = Lh => { const cs = Lh * .26; let n = 0;
+    const slots = list.map(s => { const l = LOGOS[s.id], asp = l ? l.w / l.h : 0, lh = l ? Lh * clamp(asp ** -.35, .55, 1.25) : 0, lw = lh * asp, cap = prep(s.cap || ''), cw = cap ? textW(ff, cap, cs) : 0; if (cap) n++;
+      return {id: l ? s.id : null, lw, lh, cap, cw, sw: Math.max(lw, cw)}; });
+    const gap = Lh * .9; const sum = slots.reduce((a, s) => a + s.sw, 0) + gap * (slots.length - 1);
+    return {Lh, cs, slots, gap, sum, rowH: Math.max(0, ...slots.map(s => s.lh)), capLine: n ? cs * 1.75 : 0}; };
+  let g = build(mn * .05 * S.spoSize); if (g.sum > avail) g = build(g.Lh * avail / g.sum);
+  const n = g.slots.length; let x, gap = g.gap;
+  if (S.spoAlign === 'spread' && n > 1) { gap = (avail - g.sum + g.gap * (n - 1)) / (n - 1); x = m; }
+  else x = S.spoAlign === 'l' ? m : S.spoAlign === 'r' ? W - m - g.sum : (W - g.sum) / 2;
+  const yb = H - m, h = g.rowH + g.capLine, cy = yb - g.capLine - g.rowH / 2;
+  const items = g.slots.map(s => { const o = {id: s.id, x: x + (s.sw - s.lw) / 2, y: cy - s.lh / 2, w: s.lw, h: s.lh, cap: s.cap, cx: x + s.sw / 2, cb: cy + g.rowH / 2 + g.cs * 1.25, cs: g.cs}; x += s.sw + gap; return o; });
+  const x0 = Math.min(...items.map(i => Math.min(i.x, i.cx - g.slots[0].sw / 2))), x1 = Math.max(...items.map((i, j) => i.cx + g.slots[j].sw / 2));
+  return {reserve: h + Math.max(mn * .03, g.Lh * .6), items, ff, box: [x0, yb - h, x1, yb]};
+}
+function moveSponsors(SP, dx, dy) { if (!SP || !(dx || dy)) return; for (const i of SP.items) { i.x += dx; i.y += dy; i.cx += dx; i.cb += dy; } SP.box = [SP.box[0] + dx, SP.box[1] + dy, SP.box[2] + dx, SP.box[3] + dy]; }
+// A logo in one colour: its shape from its transparency, or for an opaque picture from its darkness.
+function logoTint(l, col) {
+  if (l.tints[col]) return l.tints[col];
+  const c = document.createElement('canvas'); c.width = l.c.width; c.height = l.c.height; const x = c.getContext('2d'); x.drawImage(l.c, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data, [r, g, b] = hex3(col).map(v => Math.round(v * 255));
+  for (let i = 0; i < p.length; i += 4) { const a = l.opaque ? clamp((1 - (p[i] * .299 + p[i + 1] * .587 + p[i + 2] * .114) / 255 - .06) / .84, 0, 1) * 255 : p[i + 3]; p[i] = r; p[i + 1] = g; p[i + 2] = b; p[i + 3] = a; }
+  x.putImageData(d, 0, 0); return l.tints[col] = c;
+}
+function drawSponsors(ctx, SP) {
+  if (!SP) return; const capCol = infoCol();
+  for (const i of SP.items) {
+    const l = i.id && LOGOS[i.id];
+    if (l) ctx.drawImage(S.spoColor === 'original' ? l.c : logoTint(l, S.spoColor === 'bg' ? S.bg : C(S.spoColor)), i.x, i.y, i.w, i.h);
+    if (i.cap) { const w = textW(SP.ff, i.cap, i.cs); ctx.fillStyle = capCol; ctx.beginPath(); textPath(ctx, SP.ff, i.cap, i.cx - w / 2, i.cb, i.cs); ctx.fill(); }
+  }
+}
+async function logoFrom(blob, name) {
+  let src, w, h;
+  if (/svg/.test(blob.type) || /\.svg$/i.test(name)) {
+    let txt = await blob.text(); const vb = txt.match(/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
+    if (vb && !/<svg[^>]*\swidth=/i.test(txt)) { const s = 1024 / Math.max(+vb[1], +vb[2]); txt = txt.replace(/<svg/i, `<svg width="${Math.round(vb[1] * s)}" height="${Math.round(vb[2] * s)}"`); }
+    const url = URL.createObjectURL(new Blob([txt], {type: 'image/svg+xml'})); src = new Image(); src.src = url; await src.decode(); URL.revokeObjectURL(url); w = src.naturalWidth || 512; h = src.naturalHeight || 512;
+  } else { src = await createImageBitmap(blob); w = src.width; h = src.height; }
+  const s = Math.min(1, 1024 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
+  const x = c.getContext('2d'); x.drawImage(src, 0, 0, c.width, c.height);
+  // trimmed to what it draws (a logo's empty border would throw the line's balance off)
+  const d = x.getImageData(0, 0, c.width, c.height).data; let opaque = true; for (let i = 3; i < d.length; i += 4 * 7) if (d[i] < 250) { opaque = false; break; }
+  const ink = i => opaque ? d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114 < 235 : d[i + 3] > 8;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1; for (let y = 0; y < c.height; y++) for (let xx = 0; xx < c.width; xx++) if (ink((y * c.width + xx) * 4)) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  let out = c; if (x1 >= x0 && (x1 - x0 + 1 < c.width || y1 - y0 + 1 < c.height)) { out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1; out.getContext('2d').drawImage(c, -x0, -y0); }
+  return {blob, name, c: out, w: out.width, h: out.height, opaque, tints: {}};
 }
 
 /* ---------- view ---------- */
@@ -847,9 +1143,48 @@ let drawing = null;
 const sendPtr = (t, phase, e) => { const ev = {phase, pid: 0, u: clamp(t.u, 0, 1), v: clamp(t.v, 0, 1), shift: e.shiftKey, alt: e.altKey};
   if (phase === 'down' && t.slot) { const dk = t.slot + ':' + t.id; ev.commit = entry => { DRAW[dk] = [...(DRAW[dk] || []), entry]; keepSoon(); }; }
   try { t.src.pointer(ev); } catch (err) {} dirty = true; };
-view.addEventListener('pointerdown', e => { const t = pointerTarget(e); if (!t) return; e.preventDefault(); drawing = t.src; try { view.setPointerCapture(e.pointerId); } catch (err) {} sendPtr(t, 'down', e); });
-view.addEventListener('pointermove', e => { if (!drawing) { view.style.cursor = pointerTarget(e) ? 'crosshair' : ''; return; } const t = pointerTarget(e); if (t && t.src === drawing) sendPtr(t, 'move', e); });
-const ptrEnd = phase => e => { if (!drawing) return; const t = pointerTarget(e) || {src: drawing, u: 0, v: 0}; t.src = drawing; t.slot = null; sendPtr(t, phase, e); drawing = null; };
+// Unlocked elements: outlined on the preview, dragged with the pointer, put back with a double click.
+let SEL = 'title', dragEl = null, hoverEl = null;
+function elBoxes() {
+  if (!LAY) return []; const out = [], g = {};
+  if (S.frame !== 'off') for (const it of LAY.F.items) { const b = itemBox(it, LAY.F.ff); g[it.k] = g[it.k] ? union(g[it.k], b) : b; }
+  for (const k of TEXT_ELS) if (g[k]) { const p = LAY.F.fs * .3; out.push({k, b: [g[k][0] - p, g[k][1] - p, g[k][2] + p, g[k][3] + p]}); }
+  if (LAY.sp) { const p = LAY.F.fs * .3, b = LAY.sp.box; out.push({k: 'sponsors', b: [b[0] - p, b[1] - p, b[2] + p, b[3] + p]}); }
+  if (LAY.qr) { const Q = LAY.qr, q = Q.v / Q.n * 4; out.push({k: 'qr', b: [Q.x - q, Q.y - q, Q.x + Q.v + q, Q.y + Q.v + q + (Q.cap ? Q.capS * 1.9 : 0)]}); }
+  return out;
+}
+const posterPt = e => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * LAY.W, (e.clientY - r.top) / r.height * LAY.H]; };
+function hitEl(e) { if (!LAY) return null; const [x, y] = posterPt(e); const bs = elBoxes().filter(o => E(o.k).open);
+  for (let i = bs.length - 1; i >= 0; i--) { const b = bs[i].b; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) return bs[i].k; } return null; }
+function drawOverlay(x) {
+  const open = elBoxes().filter(o => E(o.k).open); if (!open.length) return;
+  const u = view.width / Math.max(1, view.clientWidth) / K; // poster units in a screen pixel
+  x.save(); x.setTransform(K, 0, 0, K, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+  for (const o of open) { const [x0, y0, x1, y1] = o.b, on = o.k === SEL || o.k === hoverEl || (dragEl && dragEl.k === o.k);
+    if (on) { x.fillStyle = 'rgba(255,75,31,.12)'; x.fillRect(x0, y0, x1 - x0, y1 - y0); }
+    x.setLineDash([]); x.lineWidth = 4 * u; x.strokeStyle = 'rgba(0,0,0,.5)'; x.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    x.setLineDash([7 * u, 4 * u]); x.lineWidth = (on ? 2.5 : 1.5) * u; x.strokeStyle = '#ff4b1f'; x.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    const name = window.I18N ? I18N.t(ELNAME[o.k]) : ELNAME[o.k]; x.font = '600 ' + 12 * u + 'px Archivo, system-ui, sans-serif'; const tw = x.measureText(name).width + 12 * u, ty = y0 - 18 * u < 0 ? y1 : y0 - 18 * u;
+    x.setLineDash([]); x.fillStyle = '#ff4b1f'; x.fillRect(x0, ty, tw, 18 * u); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(name, x0 + 6 * u, ty + 9.5 * u); }
+  x.restore();
+}
+function putBack(k) { if (k === 'qr') S.qrSpot = 'auto'; else setEl(k, {dx: 0, dy: 0}); LAY = null; dirty = true; commit(); syncUI(); }
+view.addEventListener('dblclick', e => { const k = hitEl(e); if (k) { e.preventDefault(); putBack(k); } });
+view.addEventListener('pointerdown', e => {
+  const k = hitEl(e);
+  if (k) { e.preventDefault(); const [x, y] = posterPt(e);
+    if (k === 'qr' && S.qrSpot !== 'custom' && LAY.qr) { const Q = LAY.qr; S.qrX = (Q.x + Q.v / 2) / LAY.W; S.qrY = (Q.y + Q.v / 2) / LAY.H; S.qrSpot = 'custom'; }
+    const e0 = E(k); dragEl = {k, x, y, dx: e0.dx, dy: e0.dy, qx: S.qrX, qy: S.qrY}; try { view.setPointerCapture(e.pointerId); } catch (err) {}
+    if (SEL !== k) { SEL = k; syncUI(); } dirty = true; return; }
+  const t = pointerTarget(e); if (!t) return; e.preventDefault(); drawing = t.src; try { view.setPointerCapture(e.pointerId); } catch (err) {} sendPtr(t, 'down', e); });
+view.addEventListener('pointermove', e => {
+  if (dragEl) { const [x, y] = posterPt(e), d = dragEl, W = LAY.W, H = LAY.H;
+    if (d.k === 'qr') { S.qrX = clamp(d.qx + (x - d.x) / W, 0, 1); S.qrY = clamp(d.qy + (y - d.y) / H, 0, 1); }
+    else setEl(d.k, {dx: clamp(d.dx + (x - d.x) / W, -1, 1), dy: clamp(d.dy + (y - d.y) / H, -1, 1)});
+    LAY = null; dirty = true; return; }
+  if (!drawing) { const h = hitEl(e); if (h !== hoverEl) { hoverEl = h; dirty = true; } view.style.cursor = h ? 'move' : pointerTarget(e) ? 'crosshair' : ''; return; } const t = pointerTarget(e); if (t && t.src === drawing) sendPtr(t, 'move', e); });
+const ptrEnd = phase => e => { if (dragEl) { dragEl = null; dirty = true; commit(); syncUI(); return; } if (!drawing) return; const t = pointerTarget(e) || {src: drawing, u: 0, v: 0}; t.src = drawing; t.slot = null; sendPtr(t, phase, e); drawing = null; };
+view.addEventListener('pointerleave', () => { if (hoverEl && !dragEl) { hoverEl = null; dirty = true; } });
 view.addEventListener('pointerup', ptrEnd('up')); view.addEventListener('pointercancel', ptrEnd('cancel'));
 view.style.touchAction = 'none';
 let t0 = performance.now(), paused = false, recording = null;
@@ -861,8 +1196,8 @@ function frame(now) {
     const [W, H] = dims();
     if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H);
     if (dirty) settle = now + 3000;
-    if (S.animate) { PH = phaseAt((now - t0) / 1000); render(vctx, K, W, H); }
-    else if (now < settle) { PH = TAU * S.cycles * S.still; render(vctx, K, W, H); }
+    if (S.animate) { PH = phaseAt((now - t0) / 1000); render(vctx, K, W, H); drawOverlay(vctx); }
+    else if (now < settle) { PH = TAU * S.cycles * S.still; render(vctx, K, W, H); drawOverlay(vctx); }
     dirty = false;
   } } catch (e) { dirty = false; const m = String(e && e.message || e); if (m !== frameErr) { frameErr = m; console.error('Posteria frame', e); toast('Something failed while drawing: ' + m); } }
   requestAnimationFrame(frame);
@@ -870,7 +1205,6 @@ function frame(now) {
 
 /* ---------- controls ---------- */
 const fontOpts = () => [...Object.entries(FONTNAMES), ...(fonts.upload ? [['upload', fonts.upload.names.fullName ? fonts.upload.names.fullName.en : 'Uploaded']] : [])];
-const BLENDS = [['source-over','Normal'],['multiply','Multiply'],['screen','Screen'],['overlay','Overlay'],['difference','Difference'],['luminosity','Luminosity'],['hard-light','Hard light']];
 const TONES = [['own','Its own colours'],['palette','Poster palette'],['duotone','Two colours']];
 const STEPS = [[0,'Smooth'],[2,'2'],[3,'3'],[4,'4'],[5,'5'],[8,'8']];
 const FILLS = [['none','Their own colour'],['bg','Background picture'],['mid','Middle picture']];
@@ -939,7 +1273,7 @@ const SECTIONS = [
   {k:'spCount', l:'Count', t:'rng', min:1, max:40, step:1, show:()=>S.spKind!=='none'},
   {k:'spSize', l:'Size', t:'rng', min:.1, max:1.5, step:.01, show:()=>S.spKind!=='none'},
   {k:'spColor', l:'Colour', t:'sel', o:[['a1','Accent 1'],['a2','Accent 2'],['ink','Ink'],['mixed','Mixed']], show:()=>S.spKind!=='none'},
-  {k:'spBlend', l:'Blend', t:'sel', o:[['source-over','Normal'],['multiply','Multiply'],['screen','Screen'],['difference','Difference'],['overlay','Overlay']], show:()=>S.spKind!=='none'},
+  {k:'spBlend', l:'Blend', t:'sel', o:BLENDS, show:()=>S.spKind!=='none'},
   {k:'spAlpha', l:'Opacity', t:'rng', min:.1, max:1, step:.01, show:()=>S.spKind!=='none'},
   {k:'spLayer', l:'Layer', t:'sel', o:[['behind','Behind text'],['over','Over text']], show:()=>S.spKind!=='none'},
   {k:'spArea', l:'Area', t:'sel', o:[['full','Whole sheet'],['zone','Text area']], show:()=>S.spKind!=='none'}]],
@@ -954,13 +1288,18 @@ const SECTIONS = [
   {k:'brand', l:'Title', t:'txt', show:()=>S.frame!=='off'}, {k:'sub', l:'Subtitle', t:'txt', show:()=>S.frame!=='off'},
   {k:'date', l:'Date', t:'txt', show:()=>S.frame!=='off'}, {k:'time', l:'Time', t:'txt', show:()=>S.frame!=='off'}, {k:'place', l:'Place', t:'txt', show:()=>S.frame!=='off'},
   {k:'blockA', l:'Block 1', t:'area', show:()=>S.frame!=='off'}, {k:'blockB', l:'Block 2', t:'area', show:()=>S.frame!=='off'}, {k:'blockC', l:'Block 3', t:'area', show:()=>S.frame!=='off'}]],
+ ['Elements', false, [{k:'_els', t:'elements'}]],
  ['QR code', false, [
   {k:'qrUrl', l:'Link', t:'txt', note:'Leave it empty for no code. Check it with your phone before printing.'},
   {k:'qrCaption', l:'Caption', t:'txt', show:()=>!!(S.qrUrl||'').trim()},
   {k:'qrSize', l:'Size', t:'rng', min:.5, max:2, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!(S.qrUrl||'').trim()},
-  {k:'qrSpot', l:'Spot', t:'sel', o:[['auto','Best place'],['br','Lower right'],['bl','Lower left'],['tr','Upper right'],['tl','Upper left'],['custom','Where I put it']], show:()=>!!(S.qrUrl||'').trim()},
-  {k:'qrX', l:'Across', t:'rng', min:0, max:1, step:.005, show:()=>!!(S.qrUrl||'').trim()&&S.qrSpot==='custom'},
-  {k:'qrY', l:'Down', t:'rng', min:0, max:1, step:.005, show:()=>!!(S.qrUrl||'').trim()&&S.qrSpot==='custom'}]],
+  {k:'qrSpot', l:'Spot', t:'sel', o:[['auto','Best place'],['br','Lower right'],['bl','Lower left'],['tr','Upper right'],['tl','Upper left'],['custom','Where I put it']], show:()=>!!(S.qrUrl||'').trim(), note:'To place it yourself, unlock it under Elements and drag it on the poster.'}]],
+ ['Sponsors', false, [
+  {k:'spoOn', l:'Sponsors line', t:'chk'},
+  {k:'_spo', t:'sponsors', show:()=>S.spoOn},
+  {k:'spoSize', l:'Logo size', t:'rng', min:.4, max:2, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.spoOn},
+  {k:'spoColor', l:'Logo colour', t:'sel', o:[['original','Their own colours'],['ink','Ink'],['a1','Accent 1'],['a2','Accent 2'],['bg','Ground']], show:()=>S.spoOn, note:'One colour works best with transparent PNG or SVG logos; on an opaque picture, its dark parts take the colour.'},
+  {k:'spoAlign', l:'Alignment', t:'sel', o:[['spread','Spread across'],['c','Centred'],['l','Left'],['r','Right']], show:()=>S.spoOn}]],
  ['Motion', false, [
   {k:'animate', l:'Animate', t:'chk'},
   {k:'loop', l:'Loop length', t:'rng', min:2, max:20, step:.5, fmt:v=>v+' s'},
@@ -1011,6 +1350,8 @@ function makeCtrl(c) {
   else if (c.t === 'varbtn') { row.className = 'row col'; const b = el('button', null, S.frame === 'composed' ? 'New variation' : 'Compose a variation'); b.onclick = variation; row.appendChild(b);
     if (S.frame === 'composed' && S.comp) row.appendChild(el('p', {class: 'note'}, COMP_NAMES[S.comp.t] + ', ' + S.comp.cols + ' columns, type scale ' + S.comp.ratio + (S.comp.flip ? ', mirrored' : '') + '. Or press V.')); }
   else if (c.t === 'srcpick') row = srcPicker(c.slot);
+  else if (c.t === 'elements') row = elementsUI();
+  else if (c.t === 'sponsors') row = sponsorsUI();
   else if (c.t === 'fxchain') row = fxChain(c.slot);
   else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', IMG.has ? null : {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
     const x = el('button', null, 'Remove'); x.disabled = !IMG.has; x.onclick = () => { IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; keepSoon(); LAY = null; dirty = true; syncUI(); }; w.append(b, x);
@@ -1018,9 +1359,72 @@ function makeCtrl(c) {
     if (IMG.has) { const pf = el('button', {class: 'main'}, 'Poster from my image'); pf.onclick = posterFromImage; row.append(pf, el('p', {class: 'note'}, 'Reads the colours, the shapes and any lettering in your image, and builds a new version of the poster from them. Each press gives another one; Undo goes back.')); } }
   else if (c.t === 'settings') { row.className = 'row col'; const w = el('div', {class: 'two'}); const a = el('button', {class: 'main'}, 'Save session'), b = el('button', null, 'Open session'); a.onclick = saveSession; b.onclick = () => $('setFile').click();
     const z = el('button', null, 'Reset everything'); z.onclick = () => { if (z.dataset.armed) { S = Object.assign({}, DEF); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; commit(); fit(); syncUI(); z.textContent = 'Reset everything'; delete z.dataset.armed; } else { z.dataset.armed = 1; z.textContent = 'Tap again to reset'; setTimeout(() => { z.textContent = 'Reset everything'; delete z.dataset.armed; }, 3000); } };
-    w.append(a, b); row.append(w, z, el('p', {class: 'note'}, 'A session file holds everything: the settings, your image, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.')); }
+    w.append(a, b); row.append(w, z, el('p', {class: 'note'}, 'A session file holds everything: the settings, your image, the sponsors\' logos, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.')); }
   if (c.note && c.t !== 'area') { const wrap = el('div', {class: 'row col'}); wrap.append(row, el('p', {class: 'note'}, c.note)); return wrap; }
   return row;
+}
+
+// Elements: each one's lock, and the look of the selected text group.
+const LOCK = open => '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="1.5" fill="currentColor"/><path d="M7 9V6.5a3 3 0 0 1 ' + (open ? '6 0V5' : '6 0V9') + '" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+// what the poster holds now (from the settings, so the list is right before the first drawing)
+function elPresent() { const has = t => !!(t || '').trim(), fr = S.frame !== 'off';
+  const on = {title: fr && (has(S.brand) || has(S.sub)), facts: fr && (has(S.date) || has(S.time) || has(S.place)), blockA: fr && has(S.blockA), blockB: fr && has(S.blockB), blockC: fr && has(S.blockC), sponsors: S.spoOn && spoList().length > 0, qr: has(S.qrUrl)};
+  return ELS.map(([k]) => k).filter(k => on[k]); }
+function elementsUI() {
+  const box = el('div', {class: 'sec', style: 'padding:0'}); const ks = elPresent();
+  if (!ks.length) { box.appendChild(el('p', {class: 'note'}, 'Nothing to move yet: write a title, a date or a block under Frame text.')); return box; }
+  if (!ks.includes(SEL)) SEL = ks[0];
+  box.appendChild(el('p', {class: 'note'}, 'Everything is locked to start with. An unlocked element is outlined on the poster: drag it there. A double click puts it back.'));
+  const list = el('div', {class: 'ellist'});
+  for (const k of ks) { const e = E(k), moved = k === 'qr' ? S.qrSpot === 'custom' : !!(e.dx || e.dy);
+    const r = el('div', {class: 'elrow' + (k === SEL ? ' on' : '')});
+    const lk = el('button', {class: 'mini lock' + (e.open ? ' open' : ''), title: e.open ? 'Unlocked: lock it' : 'Locked: unlock it', 'aria-label': e.open ? 'Unlocked: lock it' : 'Locked: unlock it', 'aria-pressed': String(!e.open)}); lk.innerHTML = LOCK(e.open);
+    lk.onclick = () => { setEl(k, {open: !e.open}); SEL = k; dirty = true; commit(); syncUI(); };
+    const nm = el('button', {class: 'elname', 'aria-pressed': String(k === SEL)}, ELNAME[k]); nm.onclick = () => { SEL = k; dirty = true; syncUI(); };
+    const bk = el('button', {class: 'mini', title: 'Put it back', 'aria-label': 'Put it back'}, '↺'); bk.disabled = !moved; bk.onclick = () => putBack(k);
+    r.append(lk, nm, bk); list.appendChild(r); }
+  box.appendChild(list);
+  const acts = el('div', {class: 'two'}); const all = ks.every(k => E(k).open);
+  const ua = el('button', null, all ? 'Lock all' : 'Unlock all'); ua.onclick = () => { ks.forEach(k => setEl(k, {open: !all})); dirty = true; commit(); syncUI(); };
+  const pb = el('button', null, 'Put all back'); pb.onclick = () => { ks.forEach(k => { if (k !== 'qr') setEl(k, {dx: 0, dy: 0}); }); if (S.qrSpot === 'custom') S.qrSpot = 'auto'; LAY = null; dirty = true; commit(); syncUI(); };
+  acts.append(ua, pb); box.appendChild(acts);
+  if (!TEXT_ELS.includes(SEL)) return box;
+  const e = E(SEL), k = SEL; box.appendChild(el('p', {class: 'subhead'}, ELNAME[k]));
+  const ctl = (p, l, t, o) => { const id = 'e_' + p; const row = el('div', {class: t === 'rng' ? 'row' : 'row wide'}); row.appendChild(el('label', {for: id}, l));
+    if (t === 'sel') { const sl = el('select', {id}); o.opts.forEach(([v, tx]) => sl.appendChild(el('option', {value: v}, tx))); sl.value = e[p]; sl.onchange = () => { setEl(k, {[p]: sl.value}); dirty = true; commit(); syncUI(); }; row.appendChild(sl); }
+    else { const r = el('input', {type: 'range', id, min: o.min, max: o.max, step: o.step}); r.value = e[p]; const v = el('span', {class: 'val'}, o.fmt(e[p]));
+      r.oninput = () => { setEl(k, {[p]: +r.value}); v.textContent = o.fmt(+r.value); dirty = true; }; r.onchange = commit; r.ondblclick = () => { r.value = EL_DEF[p]; r.oninput(); commit(); }; row.append(r, v); }
+    box.appendChild(row); };
+  const pct = v => Math.round(v * 100) + '%', deg = v => Math.round(v) + '°', sgn = v => (v > 0 ? '+' : '') + Math.round(v * 60) + '°';
+  ctl('blend', 'Blend', 'sel', {opts: BLENDS});
+  if (e.blend === '50add') box.appendChild(el('p', {class: 'note'}, '50 add: at 50% the words are added at full; at 100% they cover what is under them.'));
+  ctl('alpha', 'Opacity', 'rng', {min: .05, max: 1, step: .01, fmt: pct});
+  ctl('depth', 'Depth', 'sel', {opts: [['none', 'None'], ['extrude', 'Extrusion'], ['shadow', 'Long shadow'], ['fade', 'Long shadow, fading']]});
+  if (e.depth !== 'none') { ctl('dAmt', 'Length', 'rng', {min: .02, max: 1, step: .01, fmt: pct}); ctl('dAng', 'Direction', 'rng', {min: 0, max: 359, step: 1, fmt: deg});
+    ctl('dCol', 'Its colour', 'sel', {opts: [['shade', 'Shade'], ['ink', 'Ink'], ['a1', 'Accent 1'], ['a2', 'Accent 2'], ['bg', 'Ground']]}); }
+  ctl('tiltX', 'Turn', 'rng', {min: -1, max: 1, step: .01, fmt: sgn}); ctl('tiltY', 'Tilt', 'rng', {min: -1, max: 1, step: .01, fmt: sgn});
+  ctl('bevel', 'Bevel', 'rng', {min: 0, max: 1, step: .01, fmt: pct});
+  if (e.bevel > 0) ctl('light', 'Light from', 'rng', {min: 0, max: 359, step: 1, fmt: deg});
+  const rs = el('button', null, 'Reset its look'); rs.onclick = () => { const cur = E(k); S.el = Object.assign({}, S.el, {[k]: {dx: cur.dx, dy: cur.dy, open: cur.open}}); dirty = true; commit(); syncUI(); };
+  box.appendChild(rs); return box;
+}
+// Sponsors: a row each (its logo, its line of text, order, remove), at most ten.
+let spoTarget = -1;
+function sponsorsUI() {
+  const box = el('div', {class: 'sec', style: 'padding:0'}); const list = S.sponsors || [];
+  list.forEach((sp, n) => { const card = el('div', {class: 'spo'}); const l = LOGOS[sp.id];
+    const th = el('button', {class: 'logo', title: l ? 'Replace the logo' : 'Add a logo', 'aria-label': l ? 'Replace the logo' : 'Add a logo'});
+    if (l) { const c = document.createElement('canvas'), s = Math.min(1, 96 / Math.max(l.w, l.h)); c.width = Math.max(1, Math.round(l.w * s)); c.height = Math.max(1, Math.round(l.h * s)); c.getContext('2d').drawImage(l.c, 0, 0, c.width, c.height); th.appendChild(c); } else th.textContent = 'Logo…';
+    th.onclick = () => { spoTarget = n; $('logoFile').click(); };
+    const ti = el('input', {type: 'text', placeholder: 'Line under it (optional)', 'aria-label': 'Line under the logo ' + (n + 1)}); ti.value = sp.cap || '';
+    ti.oninput = () => { const a = S.sponsors.slice(); a[n] = Object.assign({}, a[n], {cap: ti.value}); S.sponsors = a; LAY = null; dirty = true; }; ti.onchange = commit;
+    const mv = d => () => { const a = S.sponsors.slice(), m = n + d; if (m < 0 || m >= a.length) return; [a[n], a[m]] = [a[m], a[n]]; S.sponsors = a; LAY = null; dirty = true; commit(); syncUI(); };
+    const mk = (t, ti2, fn) => { const b = el('button', {class: 'mini', title: ti2, 'aria-label': ti2}, t); b.onclick = fn; return b; };
+    const acts = el('div', {class: 'spoacts'}); acts.append(mk('↑', 'Move up', mv(-1)), mk('↓', 'Move down', mv(1)), mk('✕', 'Remove', () => { S.sponsors = S.sponsors.filter((_, m) => m !== n); LAY = null; dirty = true; commit(); keepSoon(); syncUI(); }));
+    card.append(th, ti, acts); box.appendChild(card); });
+  const add = el('button', {class: list.length ? '' : 'main'}, '+ Add a sponsor'); add.disabled = list.length >= 10; add.onclick = () => { spoTarget = -1; $('logoFile').click(); };
+  box.append(add, el('p', {class: 'note'}, list.length >= 10 ? 'Ten sponsors, the most the line holds.' : 'Up to ten. PNG with a transparent background, SVG, JPG or WebP. They line up along the foot of the poster.'));
+  return box;
 }
 function shaderSelect(id, list, groupOf, extra) {
   const s = el('select', {id}); if (extra) extra.forEach(([v, t]) => s.appendChild(el('option', {value: v}, t)));
@@ -1087,7 +1491,7 @@ function applyPalette(n) { const p = PALETTES[n]; S.palette = n; [S.bg, S.ink, S
 
 /* ---------- state, history ---------- */
 const hist = [], fut = []; let last = JSON.stringify(S);
-function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat'].includes(k);
+function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat','spoColor'].includes(k);
   if (relay) LAY = null; if (k === 'format' || k === 'cw' || k === 'ch') fit(); dirty = true; vis(); if (k === 'animate') $('bPlay').textContent = v ? 'Pause' : 'Play'; }
 function commit() { const now = JSON.stringify(S); if (now === last) return; hist.push(last); if (hist.length > 100) hist.shift(); fut.length = 0; last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} undoBtns(); }
 // Values this build cannot serve (from an older or newer session) go back to their defaults.
@@ -1121,7 +1525,7 @@ function randomize() {
   S.fillCells = r() < .7 ? 'bg' : 'mid'; S.fillLetters = r() < .2 ? pick(r, ['bg','mid']) : 'none'; S.fillShapes = r() < .5 ? pick(r, ['bg','mid']) : 'none';
   if (S.midPic === 'source') { S.midSrc = pick(r, GEN_IDS.filter(i => i !== 'solid-color')); S.midVals = Object.assign({}, S.midVals, {[S.midSrc]: dice(S.midSrc, r)}); }
   if (S.midPic !== 'none') { S.midFx = randomFx(r); S.midTone = pick(r, ['own','palette','duotone']); }
-  S.spKind = pick(r, ['none','discs','rings','bars','arcs','crosses','blobs','stripes','halftone']); S.spCount = 2 + Math.floor(r() * 12); S.spSize = +(.2 + r() * .9).toFixed(2); S.spArea = r() < .6 ? 'zone' : 'full'; S.spColor = pick(r, ['a1','a2','mixed']); S.spBlend = pick(r, ['source-over','multiply','difference','screen']); S.spLayer = r() < .75 ? 'behind' : 'over';
+  S.spKind = pick(r, ['none','discs','rings','bars','arcs','crosses','blobs','stripes','halftone']); S.spCount = 2 + Math.floor(r() * 12); S.spSize = +(.2 + r() * .9).toFixed(2); S.spArea = r() < .6 ? 'zone' : 'full'; S.spColor = pick(r, ['a1','a2','mixed']); S.spBlend = pick(r, ['normal','multiply','difference','screen']); S.spLayer = r() < .75 ? 'behind' : 'over';
   if (S.midPic !== 'none') { S.imgLayout = r() < .4 ? 'cut' : 'whole'; S.imgPieces = 3 + Math.floor(r() * 14); S.imgShift = +(r() * .6).toFixed(2); }
   S.misreg = r() < .3 ? +(r()).toFixed(2) : 0; S.grain = +(r() * .5).toFixed(2);
   LAY = null; commit(); syncUI();
@@ -1138,6 +1542,7 @@ async function kput(k, v) { const db = await kdb(); return new Promise((res, rej
 let keepT = 0;
 function keepSoon() { clearTimeout(keepT); keepT = setTimeout(async () => { try {
   await kput('image', IMG.has && IMG.blob ? {blob: IMG.blob, name: IMG.name} : null); await kput('font', FONTUP); await kput('draw', DRAW);
+  const lg = {}; for (const s of S.sponsors || []) if (s && LOGOS[s.id]) lg[s.id] = {blob: LOGOS[s.id].blob, name: LOGOS[s.id].name}; await kput('logos', lg);
 } catch (e) { console.warn('Posteria: this browser would not keep the image or drawings', e); } }, 700); }
 async function useImageBlob(blob, name) { const bmp = await createImageBitmap(blob); IMG.bmp = bmp; IMG.blob = blob; IMG.has = true; IMG.name = name; IMG.n = (IMG.n || 0) + 1; IMG.key = ''; }
 function useFont(buf, name) { fonts.upload = opentype.parse(buf.slice(0)); FONTUP = {name, buf}; geomCache.clear(); }
@@ -1147,6 +1552,7 @@ async function loadKept() {
     const im = await kget('image'); if (im && im.blob) await useImageBlob(im.blob, im.name);
     const ft = await kget('font'); if (ft && ft.buf) useFont(ft.buf, ft.name);
     const dr = await kget('draw'); if (dr && typeof dr === 'object') DRAW = dr;
+    const lg = await kget('logos'); if (lg && typeof lg === 'object') for (const id in lg) { try { LOGOS[id] = await logoFrom(lg[id].blob, lg[id].name); } catch (e) {} }
   })().catch(e => console.warn('Posteria: nothing kept could be read', e));
   await Promise.race([all, new Promise(r => setTimeout(r, 2000))]);
 }
@@ -1155,6 +1561,7 @@ async function saveSession() {
   const o = {posteria: 1, saved: new Date().toISOString(), state: S, draw: DRAW, image: null, font: null};
   if (IMG.has && IMG.blob) o.image = {name: IMG.name, type: IMG.blob.type || 'image/png', data: toB64(await IMG.blob.arrayBuffer())};
   if (FONTUP) o.font = {name: FONTUP.name, data: toB64(FONTUP.buf)};
+  o.logos = []; for (const s of S.sponsors || []) if (s && LOGOS[s.id]) { const l = LOGOS[s.id]; o.logos.push({id: s.id, name: l.name, type: l.blob.type || 'image/png', data: toB64(await l.blob.arrayBuffer())}); }
   const d = new Date(); const day = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
   saveFile(new Blob([JSON.stringify(o)], {type: 'application/json'}), 'posteria-session-' + day + '.json');
 }
@@ -1162,6 +1569,7 @@ async function openSession(o) {
   if (o.font && o.font.data) useFont(b64(o.font.data), o.font.name); else { FONTUP = null; delete fonts.upload; }
   if (o.image && o.image.data) await useImageBlob(new Blob([b64(o.image.data)], {type: o.image.type || 'image/png'}), o.image.name); else { IMG.has = false; IMG.blob = null; IMG.name = ''; }
   DRAW = o.draw && typeof o.draw === 'object' ? o.draw : {};
+  for (const l of Array.isArray(o.logos) ? o.logos : []) { try { LOGOS[l.id] = await logoFrom(new Blob([b64(l.data)], {type: l.type}), l.name); } catch (e) {} }
   if (ENGINE) { ENGINE.dropNative('bg:src'); ENGINE.dropNative('mid:src'); } // new engines replay the drawings
   hist.push(last); fut.length = 0; restore(JSON.stringify(Object.assign({}, DEF, o.state || {}))); keepSoon();
 }
@@ -1176,6 +1584,11 @@ async function loadImageFile(f) { if (!f || !/^image\//.test(f.type)) { toast('T
   try { await useImageBlob(f, f.name); keepSoon();
     if (S.midPic !== 'image') { if (S.midPic === 'none') S.showText = false; S.midPic = 'image'; } LAY = null; dirty = true; commit(); syncUI(); toast('Image loaded: ' + f.name); }
   catch (err) { toast('Could not read that image.'); } }
+$('logoFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const id = 'l' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); LOGOS[id] = await logoFrom(f, f.name);
+    const a = (S.sponsors || []).slice(); if (spoTarget >= 0 && a[spoTarget]) a[spoTarget] = Object.assign({}, a[spoTarget], {id}); else if (a.length < 10) a.push({id, cap: ''});
+    S.sponsors = a; S.spoOn = true; LAY = null; dirty = true; commit(); keepSoon(); syncUI(); }
+  catch (err) { toast('Could not read that logo.'); } };
 $('imgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; loadImageFile(f); };
 $('bImgStage').onclick = () => $('imgFile').click();
 const stg = $('stage'); stg.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); $('drop').hidden = false; });
@@ -1227,6 +1640,20 @@ async function exportVideo() {
   saveFile(new Blob(parts, {type: type.split(';')[0]}), fileBase() + (type.includes('mp4') ? '.mp4' : '.webm'));
 }
 let tt; function toast(m) { let t = document.querySelector('.toast'); if (!t) { t = el('div', {class: 'toast', role: 'status'}); document.body.appendChild(t); } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3200); }
+
+/* ---------- the panel's width ---------- */
+// Dragged by its left edge (or the arrow keys on the edge); kept in this browser; a double click goes back to 372 px.
+(() => { const g = $('grip'), app = document.querySelector('.app'); if (!g || !app) return; const MIN = 300;
+  const max = () => Math.max(MIN, Math.min(960, innerWidth - 340));
+  const setW = (w, keep) => { w = clamp(Math.round(w), MIN, max()); app.style.setProperty('--pw', w + 'px'); g.setAttribute('aria-valuenow', w); g.setAttribute('aria-valuemax', max()); if (keep) try { localStorage.setItem('posteria.panelW', w); } catch (e) {} };
+  let saved = 0; try { saved = +localStorage.getItem('posteria.panelW') || 0; } catch (e) {} setW(saved || 372);
+  g.addEventListener('pointerdown', e => { e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (err) {} g.classList.add('on');
+    const mv = ev => setW(innerWidth - ev.clientX), up = ev => { g.classList.remove('on'); setW(innerWidth - ev.clientX, true); g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); };
+    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up); });
+  g.addEventListener('dblclick', () => setW(372, true));
+  g.addEventListener('keydown', e => { const cur = parseFloat(getComputedStyle(app).getPropertyValue('--pw')) || 372; if (e.key === 'ArrowLeft') { e.preventDefault(); setW(cur + 16, true); } else if (e.key === 'ArrowRight') { e.preventDefault(); setW(cur - 16, true); } });
+  addEventListener('resize', () => setW(parseFloat(getComputedStyle(app).getPropertyValue('--pw')) || 372));
+})();
 
 /* ---------- keys ---------- */
 document.addEventListener('keydown', e => { const tag = (e.target.tagName || '').toLowerCase(); if (['input','textarea','select'].includes(tag)) return;

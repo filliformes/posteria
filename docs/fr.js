@@ -82,16 +82,16 @@ I18N.add({
   'The image was too large for this browser.': "L'image était trop grande pour ce navigateur.",
   // settings
   'Save session': 'Enregistrer la session', 'Open session': 'Ouvrir une session', 'Reset everything': 'Tout réinitialiser', 'Tap again to reset': 'Touchez encore pour réinitialiser',
-  'A session file holds everything: the settings, your image, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.':
-    "Un fichier de session contient tout : les réglages, votre image, une police importée et ce que vous avez dessiné dans Marbling, Relief et Diffusion. Ouvrez-le sur n'importe quel appareil pour continuer. Ce navigateur garde aussi tout cela d'une visite à l'autre.",
+  'A session file holds everything: the settings, your image, the sponsors\' logos, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.':
+    "Un fichier de session contient tout : les réglages, votre image, les logos des commanditaires, une police importée et ce que vous avez dessiné dans Marbling, Relief et Diffusion. Ouvrez-le sur n'importe quel appareil pour continuer. Ce navigateur garde aussi tout cela d'une visite à l'autre.",
   'Session opened': 'Session ouverte', 'Settings loaded': 'Réglages chargés', 'That file is not a Posteria session.': "Ce fichier n'est pas une session Posteria.",
   'That file is not an image.': "Ce fichier n'est pas une image.", 'Could not read that image.': "Impossible de lire cette image.", 'Not saved': 'Non enregistré',
   'This browser has no WebGL2: shaders and images are off.': "Ce navigateur n'a pas WebGL2 : les shaders et les images sont désactivés.",
   'The fonts could not be read.': 'Les polices sont illisibles.', 'opentype.js did not load.': "opentype.js ne s'est pas chargé.",
   // credits
   'A generative poster maker by Filliformes, free software under the GNU GPL 3.0 or later.': "Un générateur d'affiches de Filliformes, logiciel libre sous licence GNU GPL 3.0 ou ultérieure.",
-  "The background and middle shaders and effects are Palinopsia's (Filliformes, GPL-3.0-or-later), run by the same ISF runtime, interactive-shader-format (ISC, Michael Feldstein). Code inside them that came from others: David Hoskins' Hash without Sine, Inigo Quilez's gradient noise, Voronoi border and heart distance, Morten S. Mikkelsen's hex tiling, and the feature set of VIDVOX's VHS Glitch (all MIT). The full list is THIRD_PARTY_NOTICES.md in the source.":
-    "Les shaders et effets de l'arrière-plan et du centre sont ceux de Palinopsia (Filliformes, GPL-3.0 ou ultérieure), exécutés par le même moteur ISF, interactive-shader-format (ISC, Michael Feldstein). Le code venu d'autres personnes qu'ils contiennent : Hash without Sine de David Hoskins, le bruit de gradient, la bordure de Voronoï et la distance au cœur d'Inigo Quilez, le pavage hexagonal de Morten S. Mikkelsen, et les fonctions du VHS Glitch de VIDVOX (tous sous MIT). La liste complète est dans THIRD_PARTY_NOTICES.md, dans le code source.",
+  "The background and middle shaders and effects, and the twenty blend modes, are Palinopsia's (Filliformes, GPL-3.0-or-later), run by the same ISF runtime, interactive-shader-format (ISC, Michael Feldstein). Code inside them that came from others: David Hoskins' Hash without Sine, Inigo Quilez's gradient noise, Voronoi border and heart distance, Morten S. Mikkelsen's hex tiling, and the feature set of VIDVOX's VHS Glitch (all MIT). The full list is THIRD_PARTY_NOTICES.md in the source.":
+    "Les shaders et effets de l'arrière-plan et du centre, ainsi que les vingt modes de fusion, sont ceux de Palinopsia (Filliformes, GPL-3.0 ou ultérieure), exécutés par le même moteur ISF, interactive-shader-format (ISC, Michael Feldstein). Le code venu d'autres personnes qu'ils contiennent : Hash without Sine de David Hoskins, le bruit de gradient, la bordure de Voronoï et la distance au cœur d'Inigo Quilez, le pavage hexagonal de Morten S. Mikkelsen, et les fonctions du VHS Glitch de VIDVOX (tous sous MIT). La liste complète est dans THIRD_PARTY_NOTICES.md, dans le code source.",
   "Seven of Palinopsia's native engines (Model, Relief, Fur, Lattice, Automata, Marbling, Diffusion) are bundled from its own code. QR codes: qrcode-generator by Kazuhiko Arase (MIT); QR Code is a registered trademark of DENSO WAVE.":
     "Sept moteurs natifs de Palinopsia (Model, Relief, Fur, Lattice, Automata, Marbling, Diffusion) sont repris de son propre code. Codes QR : qrcode-generator de Kazuhiko Arase (MIT) ; QR Code est une marque déposée de DENSO WAVE.",
   'The idea of cutting the sheet into cells that each hold one warped word comes from FRACTURED by Mark Do (markdo27.github.io). None of its code is used here.':
@@ -144,4 +144,33 @@ I18N.rule(/^(\d+) × (\d+) px$/, m => m[0]);
 I18N.rule(/^(.+?)  (\d+×\d+)$/, (m, tr) => tr(m[1]) + '  ' + m[2]);
 // a source group: "Palinopsia: Organic"
 I18N.rule(/^Palinopsia: (.+)$/, (m, tr) => 'Palinopsia' + S + ': ' + tr(m[1]));
+
+// elements, blend modes, sponsors, the panel's width
+I18N.add({
+  'Elements': 'Éléments', 'Date, time, place': 'Date, heure, lieu', 'Sponsors': 'Commanditaires',
+  'Everything is locked to start with. An unlocked element is outlined on the poster: drag it there. A double click puts it back.':
+    "Tout est verrouillé au départ. Un élément déverrouillé est encadré sur l'affiche : faites-le glisser. Un double clic le remet en place.",
+  'Nothing to move yet: write a title, a date or a block under Frame text.': 'Rien à déplacer pour le moment : écrivez un titre, une date ou un bloc dans Texte du cadre.',
+  'Unlocked: lock it': 'Déverrouillé : le verrouiller', 'Locked: unlock it': 'Verrouillé : le déverrouiller', 'Put it back': 'Le remettre en place',
+  'Unlock all': 'Tout déverrouiller', 'Lock all': 'Tout verrouiller', 'Put all back': 'Tout remettre en place', 'Reset its look': 'Rétablir son apparence',
+  'Depth': 'Profondeur', 'Extrusion': 'Extrusion', 'Long shadow': 'Ombre portée longue', 'Long shadow, fading': 'Ombre longue, en fondu', 'Length': 'Longueur',
+  'Direction': 'Direction', 'Its colour': 'Sa couleur', 'Shade': 'Nuance', 'Turn': 'Pivoter', 'Tilt': 'Basculer', 'Bevel': 'Biseau', 'Light from': 'Lumière depuis',
+  '50 add: at 50% the words are added at full; at 100% they cover what is under them.': 'Addition 50 : à 50 % les mots s\'ajoutent pleinement ; à 100 % ils couvrent ce qui est dessous.',
+  '50 add': 'Addition 50', 'Add': 'Addition', 'Subtract': 'Soustraction', 'Soft light': 'Lumière tamisée', 'Darken': 'Obscurcir', 'Lighten': 'Éclaircir',
+  'Exclusion': 'Exclusion', 'Colour dodge': 'Densité couleur −', 'Colour burn': 'Densité couleur +', 'Wrap': 'Débordement', 'Weave': 'Tissage',
+  'Luma key': 'Clé de luminance', 'Consume': 'Dévorer', 'Lighter colour': 'Couleur plus claire',
+  'This browser cannot draw that blend mode: Normal is used instead.': 'Ce navigateur ne peut pas dessiner ce mode de fusion : Normal le remplace.',
+  'To place it yourself, unlock it under Elements and drag it on the poster.': "Pour le placer vous-même, déverrouillez-le dans Éléments et faites-le glisser sur l'affiche.",
+  'Sponsors line': 'Ligne des commanditaires', 'Logo size': 'Taille des logos', 'Logo colour': 'Couleur des logos', 'Their own colours': 'Leurs propres couleurs',
+  'Alignment': 'Alignement', 'Spread across': 'Répartis', 'Centred': 'Centrés', 'Left': 'À gauche', 'Right': 'À droite',
+  'One colour works best with transparent PNG or SVG logos; on an opaque picture, its dark parts take the colour.':
+    'Une seule couleur fonctionne mieux avec des logos PNG transparents ou SVG ; sur une image opaque, ce sont ses parties sombres qui prennent la couleur.',
+  '+ Add a sponsor': '+ Ajouter un commanditaire', 'Logo…': 'Logo…', 'Replace the logo': 'Remplacer le logo', 'Add a logo': 'Ajouter un logo',
+  'Line under it (optional)': 'Ligne en dessous (facultatif)', 'Ten sponsors, the most the line holds.': 'Dix commanditaires, le maximum que la ligne accueille.',
+  'Up to ten. PNG with a transparent background, SVG, JPG or WebP. They line up along the foot of the poster.':
+    "Jusqu'à dix. PNG à fond transparent, SVG, JPG ou WebP. Ils s'alignent au pied de l'affiche.",
+  'Could not read that logo.': 'Impossible de lire ce logo.', 'Panel width': 'Largeur du panneau',
+  "Drag to change the panel's width; double click: back to the usual width": 'Glisser pour changer la largeur du panneau ; double clic : largeur habituelle'
+});
+I18N.rule(/^Line under the logo (\d+)$/, m => 'Ligne sous le logo ' + m[1]);
 })();

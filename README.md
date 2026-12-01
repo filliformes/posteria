@@ -44,7 +44,7 @@ browser.
   split), each played differently by its seed. Style and colours are left as they are.
 - **QR code:** type a link and a code appears where it covers no words, near the facts,
   dark modules on the lighter of ink and ground with its full quiet zone; size and spot
-  (best place, a corner, or dragged on the poster) and an optional caption.
+  (best place, a corner, or dragged on the poster) and an optional caption with its own size.
 - **Elements:** the title, the facts, each block, the sponsors and the QR code are locked by
   default. Unlocked, an element is outlined on the preview and dragged with the pointer; a double
   click puts it back (Variation puts every block back too). Each text group also has its own

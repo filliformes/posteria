@@ -38,7 +38,7 @@ const DEF = {
  fillLetters:'none', fillCells:'bg', fillShapes:'none', shSpeed:1,
  spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'normal', spLayer:'behind', spArea:'zone',
  lpFx:[], el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
- comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrSpot:'auto', qrX:.9, qrY:.92,
+ comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrSpot:'auto', qrX:.9, qrY:.92,
  frame:'bands', frameFont:'same', frameSize:1.4, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'JEU FORMES•ONDES', sub:'PAR LE LABORATOIRE FORMES•ONDES', date:'27 JANVIER 2027', time:'19H - 23H', place:'LA CALE', addr:'6838 ST-HUBERT',
  blockA:'SOIRÉE DE JAMS\nÉLECTRONIQUES\nEXPÉRIMENTAUX\nABSTRAITS\n\nAPPORTEZ UN INSTRUMENT/MACHINE', blockB:'SON | VIDEO | PLAISIR', blockC:'ENTRÉE GRATUITE / FREE\nOUVERT À TOUS•TES\nBIENVENUE AU PUBLIC',
@@ -364,7 +364,7 @@ function qrColours() {
 // if only the main text's area is free there, that area gives up the room.
 function qrPlace(F, W, H, mnR, extra) {
   const url = (S.qrUrl || '').trim(); if (!url || !window.PQR) return null; const M = qrMatrix(url); if (!M) return null;
-  const mn = mnR || Math.min(W, H), m = F.m; let vs = mn * .12 * S.qrSize; const cap = prep(S.qrCaption || ''), capS = F.fs * .9;
+  const mn = mnR || Math.min(W, H), m = F.m; let vs = mn * .12 * S.qrSize; const cap = prep(S.qrCaption || ''), capS = F.fs * .9 * (S.qrCapSize || 1);
   const ff = F.ff; const capH0 = cap ? capH(ff, capS) * 1.9 : 0;
   const obstacles = [...F.items.map(i => itemBox(i, ff)), ...(extra || [])];
   const capW = cap ? textW(ff, cap, capS) : 0;
@@ -1320,7 +1320,8 @@ function elBoxes() {
   if (S.frame !== 'off') for (const it of LAY.F.items) { const b = itemBox(it, LAY.F.ff); g[it.k] = g[it.k] ? union(g[it.k], b) : b; }
   for (const k of TEXT_ELS) if (g[k]) { const p = LAY.F.fs * .3; out.push({k, b: [g[k][0] - p, g[k][1] - p, g[k][2] + p, g[k][3] + p]}); }
   if (LAY.sp) { const p = LAY.F.fs * .3, b = LAY.sp.box; out.push({k: 'sponsors', b: [b[0] - p, b[1] - p, b[2] + p, b[3] + p]}); }
-  if (LAY.qr) { const Q = LAY.qr, q = Q.v / Q.n * 4; out.push({k: 'qr', b: [Q.x - q, Q.y - q, Q.x + Q.v + q, Q.y + Q.v + q + (Q.cap ? Q.capS * 1.9 : 0)]}); }
+  if (LAY.qr) { const Q = LAY.qr, q = Q.v / Q.n * 4, cw = Q.cap ? textW(LAY.F.ff, Q.cap, Q.capS) : 0, x0 = Q.capRight ? Math.min(Q.x, Q.x + Q.v - cw) : Q.x, x1 = Q.capRight ? Q.x + Q.v : Math.max(Q.x + Q.v, Q.x + cw);
+    out.push({k: 'qr', b: [x0 - q, Q.y - q, x1 + q, Q.y + Q.v + q + (Q.cap ? capH(LAY.F.ff, Q.capS) * 1.9 : 0)]}); }
   return out;
 }
 const posterPt = e => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * LAY.W, (e.clientY - r.top) / r.height * LAY.H]; };
@@ -1463,7 +1464,8 @@ const SECTIONS = [
  ['QR code', false, [
   {k:'qrUrl', l:'Link', t:'txt', note:'Leave it empty for no code. Check it with your phone before printing.'},
   {k:'qrCaption', l:'Caption', t:'txt', show:()=>!!(S.qrUrl||'').trim()},
-  {k:'qrSize', l:'Size', t:'rng', min:.5, max:2, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!(S.qrUrl||'').trim()},
+  {k:'qrSize', l:'Code size', t:'rng', min:.5, max:2, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!(S.qrUrl||'').trim()},
+  {k:'qrCapSize', l:'Caption size', t:'rng', min:.5, max:3, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!(S.qrUrl||'').trim()&&!!(S.qrCaption||'').trim()},
   {k:'qrSpot', l:'Spot', t:'sel', o:[['auto','Best place'],['br','Lower right'],['bl','Lower left'],['tr','Upper right'],['tl','Upper left'],['custom','Where I put it']], show:()=>!!(S.qrUrl||'').trim(), note:'To place it yourself, unlock it under Elements and drag it on the poster.'}]],
  ['Sponsors', false, [
   {k:'spoOn', l:'Sponsors line', t:'chk'},

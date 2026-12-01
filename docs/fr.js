@@ -180,7 +180,7 @@ I18N.add({'All the effects are on: click to turn them all off': 'Tous les effets
   'All the effects are off: click to turn them all on': 'Tous les effets sont coupés : cliquer pour tous les activer',
   'Off: click to turn it on': 'Coupé : cliquer pour l\'activer', 'On: click to turn it off': 'Actif : cliquer pour le couper'});
 I18N.rule(/^(\d+) of (\d+) effects on: click to turn them all on$/, m => m[1] + ' effets actifs sur ' + m[2] + S + ': cliquer pour tous les activer');
-I18N.add({'Address': 'Adresse', 'Living letters': 'Lettres vivantes', 'Layers, applied top to bottom': 'Calques, appliqués de haut en bas',
+I18N.add({'Code size': 'Taille du code', 'Caption size': 'Taille de la légende', 'Address': 'Adresse', 'Living letters': 'Lettres vivantes', 'Layers, applied top to bottom': 'Calques, appliqués de haut en bas',
   "The letters of the main text, reworked by a stack of algorithmic layers, after Ivan Murit's LivingPath. Reaction-diffusion and phase separation grow for a few seconds.":
     "Les lettres du texte principal, retravaillées par une pile de calques algorithmiques, d'après LivingPath d'Ivan Murit. La réaction-diffusion et la séparation de phases poussent pendant quelques secondes.",
   'All the layers are on: click to turn them all off': 'Tous les calques sont actifs : cliquer pour tous les couper', 'All the layers are off: click to turn them all on': 'Tous les calques sont coupés : cliquer pour tous les activer',

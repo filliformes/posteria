@@ -1,0 +1,137 @@
+{
+ "fx-displace": {
+  "amount": 0.0711,
+  "scale": 6.0236,
+  "rate": 0.2269
+ },
+ "fx-grade": {
+  "brightness": -0.0198,
+  "contrast": 1.4165,
+  "saturation": 1.2949,
+  "lift": 0.0155,
+  "gamma": 0.8952
+ },
+ "fx-slice-shuffle": {
+  "slices": 49.0348,
+  "amount": 0.2085,
+  "chance": 0.4801,
+  "rate": 0.2291,
+  "audio": 0.4267
+ },
+ "fx-smear": {
+  "reach": 0.1585,
+  "threshold": 0.3218,
+  "angle": 5.1209,
+  "smoothing": 0.3235
+ },
+ "fx-rain-pane": {
+  "drops": 0.5659,
+  "size": 0.4623,
+  "slide": 0.4656,
+  "trails": 0.3346,
+  "fog": 0.6271,
+  "bend": 0.7235,
+  "shine": 0.5093
+ },
+ "fx-mosh-blocks": {
+  "blocks": 46.9859,
+  "amount": 0.2175,
+  "chance": 0.3822,
+  "rate": 0.2525,
+  "freak": 0.1411,
+  "audio": 0.4669
+ },
+ "fx-grain": {
+  "amount": 0.3452,
+  "size": 2.5134,
+  "chroma": 0.2066,
+  "parasites": 0.2791
+ },
+ "fx-streak": {
+  "reach": 0.1421,
+  "angle": 2.6649,
+  "smoothing": 0.5192
+ },
+ "fx-transform": {
+  "zoom": 1.1598,
+  "posX": 0.0081,
+  "posY": -0.0689,
+  "rotate": -0.3879,
+  "cropUp": 0.0197,
+  "cropDown": 0.0614,
+  "cropLeft": 0.1576,
+  "cropRight": 0.01,
+  "shape": 0,
+  "cutout": true,
+  "slide": 0,
+  "glide": 0
+ },
+ "fx-sync-loss": {
+  "roll": 0.7302,
+  "tear": 0.1811,
+  "bands": 7.5171,
+  "rate": 0.5304
+ },
+ "fx-ntsc": {
+  "artifact": 0.3005,
+  "carrier": 0.5626,
+  "fringe": 0.3327,
+  "interlace": 0.532,
+  "fieldHue": 0.4335,
+  "fieldCrawl": 0.3819
+ },
+ "fx-row-echo": {
+  "rows": 23.1762,
+  "chance": 0.515,
+  "fade": 0.2491,
+  "rate": 0.1811,
+  "audio": 0.4324
+ },
+ "fx-ringing": {
+  "gap": 0.015,
+  "intensity": 1.0829,
+  "angle": 2.1288
+ },
+ "fx-force-lines": {
+  "lines": 9.677,
+  "shift": 0.0317,
+  "edge": 0.7069,
+  "gate": 0.3932,
+  "amount": 0.6598,
+  "slide": 0,
+  "rate": 0.1774,
+  "vary": 0.2356,
+  "audio": 0.1592
+ },
+ "fx-distort": {
+  "amount": 0.5766,
+  "scale": 8.389,
+  "angle": 4.8707,
+  "rate": 1.3071,
+  "audio": 0.046
+ },
+ "fx-rgb-shift": {
+  "offset": 0.0343,
+  "scale": 0.0247,
+  "angle": 3.7041,
+  "wobble": 0.5115,
+  "wobRate": 0.3023
+ },
+ "fx-compress": {
+  "block": 9.3365,
+  "quality": 0.1063,
+  "ring": 0.4239,
+  "chroma": 0.6391,
+  "grid": 0.299,
+  "vary": 0.188
+ },
+ "fx-chroma-shift": {
+  "amount": 0.015
+ },
+ "fx-pixelate": {
+  "cells": 60
+ },
+ "fx-sharpen": {
+  "amount": 1.6
+ }
+}

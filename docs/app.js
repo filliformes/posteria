@@ -569,7 +569,8 @@ const GEN_IDS = [...DATA.own, ...DATA.gen].map(s => s.id), FX_IDS = DATA.fx.map(
 const genGroup = s => s.origin === 'posteria' ? 'Posteria' : s.native ? 'Palinopsia: engines' : 'Palinopsia: ' + ((head(s).CATEGORIES || [])[1] || 'Generators');
 const fxGroup = s => 'Palinopsia: ' + ((head(s).CATEGORIES || []).find(c => c !== 'FX' && c !== 'Effect') || 'Effects');
 const knobs = id => (head(SH[id]).INPUTS || []).filter(i => i.TYPE !== 'image');
-function defaults(id) { const o = {}; for (const i of knobs(id)) o[i.NAME] = i.DEFAULT !== undefined ? i.DEFAULT : i.TYPE === 'color' ? [1, 1, 1, 1] : i.TYPE === 'bool' || i.TYPE === 'event' ? false : i.TYPE === 'point2D' ? [.5, .5] : i.TYPE === 'long' ? (i.VALUES || [0])[0] : i.MIN !== undefined ? i.MIN : 0; return o; }
+function defaults(id) { return Object.assign(baseDefaults(id), (DATA.strong || {})[id] || {}); }
+function baseDefaults(id) { const o = {}; for (const i of knobs(id)) o[i.NAME] = i.DEFAULT !== undefined ? i.DEFAULT : i.TYPE === 'color' ? [1, 1, 1, 1] : i.TYPE === 'bool' || i.TYPE === 'event' ? false : i.TYPE === 'point2D' ? [.5, .5] : i.TYPE === 'long' ? (i.VALUES || [0])[0] : i.MIN !== undefined ? i.MIN : 0; return o; }
 function vals(store, id) { return Object.assign(defaults(id), store[id] || {}); }
 function dice(id, r) {
   r = r || Math.random; const cur = SH[id].curated || {}; const o = {};
@@ -1088,7 +1089,7 @@ function depthCanvas(fc, e, dir, len, col) {
 }
 // Bevel: the edges facing the light lit, the others shaded, in a ramp a few percent of the type size wide.
 function bevelOn(fc, fx, e, sizePx) {
-  const w = fc.width, h = fc.height, bw = Math.max(1, e.bevel * sizePx * .09), a = e.light * Math.PI / 180, L = [Math.cos(a), Math.sin(a)];
+  const w = fc.width, h = fc.height, bw = Math.max(1, e.bevel * sizePx * .14), a = e.light * Math.PI / 180, L = [Math.cos(a), Math.sin(a)];
   const edge = (sx, sy, col, alpha) => { const [ec, ex] = layer('elE', w, h);
     for (let i = 1; i <= 4; i++) { const [mc, mx] = layer('elM', w, h); mx.drawImage(fc, 0, 0); mx.globalCompositeOperation = 'destination-out'; mx.drawImage(fc, sx * bw * i / 4, sy * bw * i / 4); ex.globalAlpha = .25; ex.drawImage(mc, 0, 0); }
     ex.globalAlpha = 1; ex.globalCompositeOperation = 'source-in'; ex.fillStyle = col; ex.fillRect(0, 0, w, h);
@@ -1133,7 +1134,7 @@ function sponsorsGeom(W, H, mn) {
       return {id: l ? s.id : null, lw, lh, cap, cw, sw: Math.max(lw, cw)}; });
     const gap = Lh * .9; const sum = slots.reduce((a, s) => a + s.sw, 0) + gap * (slots.length - 1);
     return {Lh, cs, slots, gap, sum, rowH: Math.max(0, ...slots.map(s => s.lh)), capLine: n ? cs * 1.75 : 0}; };
-  let g = build(mn * .05 * S.spoSize); if (g.sum > avail) g = build(g.Lh * avail / g.sum);
+  let g = build(mn * .06 * S.spoSize); if (g.sum > avail) g = build(g.Lh * avail / g.sum);
   const n = g.slots.length; let x, gap = g.gap;
   if (S.spoAlign === 'spread' && n > 1) { gap = (avail - g.sum + g.gap * (n - 1)) / (n - 1); x = m; }
   else x = S.spoAlign === 'l' ? m : S.spoAlign === 'r' ? W - m - g.sum : (W - g.sum) / 2;
@@ -1705,7 +1706,7 @@ function paramRows(box, slotKey, id, get, put) {
   for (const i of knobs(id)) {
     const lab = (i.LABEL || i.NAME).replace(/([a-z])([A-Z])/g, '$1 $2'); const cid = 'p_' + slotKey + '_' + i.NAME; const row = el('div', {class: 'row', translate: 'no'}); const v = get(i.NAME);
     if (i.TYPE === 'float') { row.appendChild(el('label', {for: cid}, lab)); const r = el('input', {type: 'range', id: cid, min: i.MIN, max: i.MAX, step: (i.MAX - i.MIN) / 500}); r.value = v; const o = el('span', {class: 'val'}, (+v).toFixed(2));
-      r.oninput = () => { put(i.NAME, +r.value); o.textContent = (+r.value).toFixed(2); }; r.onchange = commit; r.ondblclick = () => { r.value = i.DEFAULT; r.oninput(); commit(); }; row.append(r, o); }
+      r.oninput = () => { put(i.NAME, +r.value); o.textContent = (+r.value).toFixed(2); }; r.onchange = commit; r.ondblclick = () => { r.value = defaults(id)[i.NAME]; r.oninput(); commit(); }; row.append(r, o); }
     else if (i.TYPE === 'long') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const sl = el('select', {id: cid}); (i.VALUES || []).forEach((x, n) => { if ((HIDE[id] && HIDE[id][i.NAME] || []).includes(x)) return; sl.appendChild(el('option', {value: x}, (i.LABELS || [])[n] || String(x))); }); sl.value = v; sl.onchange = () => { put(i.NAME, +sl.value); commit(); }; row.appendChild(sl); }
     else if (i.TYPE === 'bool') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const w = el('div', {class: 'checks'}); const l = el('label'); const cb = el('input', {type: 'checkbox', id: cid}); cb.checked = !!v; cb.onchange = () => { put(i.NAME, cb.checked); commit(); }; l.append(cb, document.createTextNode('On')); w.appendChild(l); row.appendChild(w); }
     else if (i.TYPE === 'color') { row.className = 'row wide'; row.appendChild(el('label', {for: cid}, lab)); const ci = el('input', {type: 'color', id: cid}); const a = Array.isArray(v) ? v : [1, 1, 1, 1]; ci.value = '#' + a.slice(0, 3).map(x => Math.round(clamp(x, 0, 1) * 255).toString(16).padStart(2, '0')).join(''); ci.oninput = () => put(i.NAME, [...hex3(ci.value), a[3] ?? 1]); ci.onchange = commit; row.appendChild(ci); }
@@ -1959,7 +1960,7 @@ document.addEventListener('keydown', e => { const tag = (e.target.tagName || '')
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v2')) S.animate = false; } catch (e) {}
 
 // For tests and the console: read-only views of the state and the shader engine.
-window.__posteria = {read: () => { const R = readImage(); return {shape: R.shape, type: R.type, colours: R.colours.length}; }, lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
+window.__posteria = {dice: id => dice(id), read: () => { const R = readImage(); return {shape: R.shape, type: R.type, colours: R.colours.length}; }, lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
 /* ---------- boot ---------- */
 async function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }

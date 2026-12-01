@@ -755,10 +755,18 @@ function lettering(px, w, h) {
   const font = strokeContrast > 1.35 ? 'serif' : weight < .3 || mono > .6 ? 'mono' : width < .62 && weight > .45 ? 'anton' : weight > .6 ? 'archivo' : 'grotesk';
   return {n: found.cs.length, weight, width, strokeContrast, mono, font};
 }
+let imgPalLast = null;
 function imagePalette(cols, r) {
-  // colours: a ground among the largest areas (sometimes the darkest), the ink as far from it as can be read,
-  // two accents among the most saturated that still show on the ground
-  const bigs = cols.slice(0, Math.min(3, cols.length)); let ground = r() < .3 ? [...cols].sort((a, b) => a.L - b.L)[0] : pick(r, bigs.flatMap(c => c.w > .15 ? [c, c] : [c]));
+  // colours: a ground, the ink as far from it as can be read, two accents among the most saturated that still show
+  // on it. The ground changes its way at each press: one of the largest areas, the lightest, the most vivid, the
+  // darkest, any colour of the image, or a pale or deep tint of one of its vivid colours; never the last one twice.
+  const many = cols.filter(c => c.w > .015), pool = many.length ? many : cols, bigs = pool.slice(0, Math.min(3, pool.length));
+  const vivid = [...pool].sort((a, b) => b.chroma * Math.sqrt(b.w) - a.chroma * Math.sqrt(a.w));
+  const tint = (c, L) => { const lab = [L, c.lab[1] * (L > .5 ? .45 : .8), c.lab[2] * (L > .5 ? .45 : .8)], hex = okl.hex(lab); return {lab, hex, w: 0, L, chroma: Math.hypot(lab[1], lab[2])}; };
+  const ways = [() => pick(r, bigs), () => [...pool].sort((a, b) => b.L - a.L)[0], () => vivid[0], () => [...pool].sort((a, b) => a.L - b.L)[0], () => pick(r, pool),
+    () => tint(pick(r, vivid.slice(0, 3)), .93), () => tint(pick(r, vivid.slice(0, 3)), .24), () => vivid[Math.min(1, vivid.length - 1)]];
+  let ground = null; for (let k = 0; k < 12 && (!ground || ground.hex === imgPalLast); k++) ground = ways[Math.floor(r() * ways.length)]();
+  imgPalLast = ground.hex;
   let ink = [...cols].sort((a, b) => contrastOf(b.hex, ground.hex) - contrastOf(a.hex, ground.hex))[0], inkHex = ink.hex;
   if (contrastOf(inkHex, ground.hex) < 4.5) { const L = ground.L > .6 ? .16 : .96; inkHex = okl.hex([L, ink.lab[1] * .4, ink.lab[2] * .4]); if (contrastOf(inkHex, ground.hex) < 4.5) inkHex = ground.L > .6 ? '#000000' : '#ffffff'; }
   const rest = cols.filter(c => c !== ground && c.hex !== inkHex && contrastOf(c.hex, ground.hex) > 1.6).sort((a, b) => b.chroma * Math.sqrt(b.w) - a.chroma * Math.sqrt(a.w));

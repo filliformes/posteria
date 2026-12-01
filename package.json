@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "esbuild": "0.24.0",
-    "interactive-shader-format": "2.8.1"
+    "interactive-shader-format": "2.8.1",
+    "qrcode-generator": "^1.4.4"
   }
 }

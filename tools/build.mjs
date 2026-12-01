@@ -76,6 +76,10 @@ const natMeta = await buildNatives(ROOT, PAL, path.join(OUT, 'natives.js'))
   console.log('bundled npm packages:', [...pkgs.keys()].join(', '))
 }
 
+// 3c. The QR code generator (qrcode-generator, MIT, Kazuhiko Arase).
+await esbuild.build({ stdin: { contents: "import qrcode from 'qrcode-generator'; window.PQR = qrcode;", resolveDir: ROOT }, bundle: true, format: 'iife', minify: true, legalComments: 'inline',
+  outfile: path.join(OUT, 'qr.js'), logLevel: 'warning', banner: { js: '/* QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT License. */' } })
+
 // 4. Fonts (SIL OFL 1.1).
 const FONTS = { anton: 'anton-latin-400-normal.woff', archivo: 'archivo-black-latin-400-normal.woff', grotesk: 'space-grotesk-latin-700-normal.woff', serif: 'dm-serif-display-latin-400-normal.woff', mono: 'major-mono-display-latin-400-normal.woff' }
 const fd = {}; for (const k in FONTS) fd[k] = fs.readFileSync(path.join(ROOT, 'src', FONTS[k])).toString('base64')

@@ -37,6 +37,7 @@ const DEF = {
  midPic:'none', showText:true, midSrc:'organic', midVals:{}, midFx:[], midTone:'own', midSteps:0,
  fillLetters:'none', fillCells:'bg', fillShapes:'none', shSpeed:1,
  spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'source-over', spLayer:'behind', spArea:'zone',
+ comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrSpot:'auto', qrX:.9, qrY:.92,
  frame:'bands', frameFont:'same', frameSize:1.4, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'JEU FORMES•ONDES', sub:'PAR LE LABORATOIRE FORMES•ONDES', date:'27 JANVIER 2027', time:'19H - 23H', place:'LA CALE (6838 ST-HUBERT)',
  blockA:'SOIRÉE DE JAMS\nÉLECTRONIQUES\nEXPÉRIMENTAUX\nABSTRAITS\n\nAPPORTEZ UN INSTRUMENT/MACHINE', blockB:'SON | VIDEO | PLAISIR', blockC:'ENTRÉE GRATUITE / FREE\nOUVERT À TOUS•TES\nBIENVENUE AU PUBLIC',
@@ -145,6 +146,7 @@ function fitMap(q, ga) {
 
 /* ---------- frame text and the zone it leaves ---------- */
 function frameGeom(W, H) {
+  if (S.frame === 'composed') { if (!S.comp) S.comp = {...COMP_DEF}; return compGeom(W, H); }
   const mn = Math.min(W, H), m = mn * S.margin, avail = W - 2 * m; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
   // Blank lines inside a block are kept (a gap), blank lines at its ends are not.
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
@@ -207,6 +209,200 @@ function drawFrame(ctx, F, W, H) {
   }
 }
 
+/* ---------- composition: the Variation button ---------- */
+// A composed layout places the title, the facts (date, time, place) and the blocks, and gives the
+// main text its area, from a few rules of the trade:
+//   - a column grid inside the margins (4, 6 or 12 columns, one gutter), every group on its columns;
+//   - a modular type scale (major third, fourth, fifth or golden ratio): body, facts, title are steps of it;
+//   - one dominant alignment (flush left, flush right, or centred), mirrored as a whole;
+//   - proximity: what belongs together is stacked on one leading, groups are kept apart by more space;
+//   - balance: the heavy title against the light groups, often on a diagonal;
+//   - type is fitted to its box (lines broken by words, sizes reduced), never overflowing it.
+// Seven templates; the seed picks among the ways each one can be played.
+const COMP_DEF = {t: 0, seed: 1, ratio: 1.333, cols: 6, flip: false, center: false, dateBig: false};
+const COMP_NAMES = ['Masthead', 'Title at the foot', 'Sidebar', 'Vertical title', 'Diagonal', 'Centred', 'Split'];
+function compPool(W, H) { const a = W / H; return a > 2.5 ? [6, 0, 4] : a > 1.3 ? [0, 1, 2, 4, 5, 6] : [0, 1, 2, 3, 4, 5]; }
+function variation() {
+  const r = Math.random; const [W, H] = dims(); const pool = compPool(W, H); let t;
+  do t = pick(r, pool); while (S.comp && S.frame === 'composed' && t === S.comp.t && pool.length > 1);
+  S.comp = {t, seed: Math.floor(r() * 1e9), ratio: pick(r, [1.25, 1.333, 1.5, 1.618]), cols: pick(r, [4, 6, 12]), flip: r() < .5, center: r() < .3, dateBig: r() < .4};
+  S.frame = 'composed'; LAY = null; dirty = true; commit(); syncUI();
+  toast('Composition: ' + COMP_NAMES[t] + ', ' + S.comp.cols + ' columns');
+}
+function compGeom(W, H) {
+  const c = S.comp; const mn = Math.min(W, H), m = mn * S.margin; const ff = fonts[S.frameFont === 'same' ? S.font : S.frameFont] || fonts.grotesk;
+  const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
+  const blocks = [S.blockA, S.blockB, S.blockC].map(lines).filter(b => b.length);
+  const brand = prep(S.brand), sub = prep(S.sub), facts = [S.date, S.time, S.place].map(prep).filter(Boolean);
+  const N = c.cols, ratio = c.ratio, A = c.flip ? 'r' : 'l', O = A === 'l' ? 'r' : 'l';
+  const tw = (t, s) => t ? textW(ff, t, s) : 0, ch = s => capH(ff, s);
+  let s0 = mn * .02 * S.frameSize, items, zone;
+  for (let it = 0; it < 9; it++, s0 *= .88) {
+    items = []; const lead = s => s * 1.22 * S.leading, gut = Math.max(s0 * 1.2, mn * .015);
+    const colW = (W - 2 * m - gut * (N - 1)) / N, cx = i => m + i * (colW + gut), cr = i => cx(i) + colW;
+    const span = (a, b) => A === 'l' ? [cx(a), cr(b)] : [W - cr(b), W - cx(a)]; // columns a..b counted from the dominant side
+    const put = (t, x, y, s, al, rot) => { if (t) items.push({t, x, y, size: s, al, rot}); };
+    const xAt = (x0, x1, al) => al === 'l' ? x0 : al === 'r' ? x1 : (x0 + x1) / 2;
+    // a stack of lines [{t, s}] in [x0, x1], from its top (down) or its bottom (up); returns its height
+    const stackH = ls => ls.length ? ch(ls[0].s) + ls.slice(1).reduce((h, l) => h + lead(l.s), 0) : 0;
+    const down = (ls, x0, x1, y, al) => { let b = y; ls.forEach((l, i) => { b += i ? lead(l.s) : ch(l.s); put(l.t, xAt(x0, x1, al), b, l.s, al); }); return stackH(ls); };
+    const up = (ls, x0, x1, y, al) => { const h = stackH(ls); down(ls, x0, x1, y - h, al); return h; };
+    const fit = (t, s, w) => Math.min(s, w / Math.max(1, tw(t, 1)));
+    // the title broken into 1..n balanced lines, as large as fits the width and the height budget
+    function title(w, maxS, maxN, maxH) {
+      const words = brand.split(/\s+/).filter(Boolean); let best = null;
+      for (let n = 1; n <= Math.min(maxN, Math.max(1, words.length)); n++) {
+        const per = Math.ceil(words.length / n); const ls = []; for (let i = 0; i < words.length; i += per) ls.push(words.slice(i, i + per).join(' '));
+        let s = Math.min(maxS, ...ls.map(l => fit(l, maxS, w))); const hh = s2 => stackH(ls.map(t => ({t, s: s2})));
+        if (hh(s) > maxH) s *= maxH / hh(s);
+        if (!best || s > best.s * 1.08) best = {ls, s};
+      }
+      return best ? best.ls.map(t => ({t, s: best.s})) : [];
+    }
+    const tDesc = T => T.length ? T[0].s * .24 : 0; // how far a large title reaches below its last baseline
+    const subL = sub ? [{t: sub, s: s0}] : [];
+    const dateS = s0 * (c.dateBig ? ratio * ratio : ratio);
+    const factsL = facts.map((t, i) => ({t, s: i === 0 ? dateS : s0 * (c.dateBig ? 1 : ratio)}));
+    const fitLines = (ls, w) => { const k = Math.min(1, ...ls.map(l => w / Math.max(1, tw(l.t, l.s)))); return ls.map(l => ({t: l.t, s: l.s * k})); };
+    const blockL = b => b.map(t => ({t, s: s0}));
+    const blocksH = () => Math.max(0, ...blocks.map(b => stackH(blockL(b))), blocks.length === 3 ? stackH(blockL([...blocks[1], '', ...blocks[2]])) : 0);
+    // blocks side by side on the columns of [x0, x1]
+    const blockRow = (x0, x1, yBottom, al) => { let bl = blocks; const k0 = bl.length; if (!k0) return 0;
+      const shrink = (cols, w) => Math.min(...cols.map(b => Math.min(1, w / Math.max(1, ...b.map(t => tw(t, s0))))));
+      if (k0 === 3 && shrink(bl, (x1 - x0 - gut * 2) / 3) < .8) bl = [bl[0], [...bl[1], '', ...bl[2]]];
+      const k = bl.length; const w = (x1 - x0 - gut * (k - 1)) / k; let h = 0; const f = shrink(bl, w); // one size for every block
+      bl.forEach((b, i) => { const order = al === 'r' ? k - 1 - i : i; const bx = x0 + order * (w + gut); h = Math.max(h, up(b.map(t => ({t, s: s0 * f})), bx, bx + w, yBottom, al)); }); return h; };
+    const blockStack = (x0, x1, yBottom, al) => { const f = Math.min(1, ...blocks.flat().map(t => (x1 - x0) / Math.max(1, tw(t, s0)))); let y = yBottom, h = 0;
+      [...blocks].reverse().forEach((b, i) => { const hh = up(b.map(t => ({t, s: s0 * f})), x0, x1, y, al) + (i < blocks.length - 1 ? lead(s0 * f) * 1.2 : 0); y -= hh; h += hh; }); return h; };
+    const t = c.t;
+    if (t === 0) { // masthead: the title across the top, facts under it, blocks at the foot
+      const al = c.center ? 'c' : A; const T = title(W - 2 * m, s0 * ratio ** 7, 2, H * .2);
+      let y = m + down(T, m, W - m, m, al) + tDesc(T); if (subL.length) y += lead(s0) * .3 + down(subL, m, W - m, y + lead(s0) * .3, al);
+      y += lead(s0) * 1.4; const [fx0, fx1] = c.center ? [m, W - m] : span(0, N - 1);
+      y += down(fitLines(factsL, (fx1 - fx0)), fx0, fx1, y, c.center ? 'c' : O);
+      const bh = blockRow(m, W - m, H - m, c.center ? 'c' : A); zone = {x0: m, y0: y + gut * 1.4, x1: W - m, y1: H - m - bh - (bh ? gut * 1.4 : 0)};
+    } else if (t === 1) { // the title at the foot, blocks along the top
+      const bh = blockRow(m, W - m, m + blocksH(), A);
+      const T = title(W - 2 * m, s0 * ratio ** 7, 3, H * .26); let y = H - m; y -= up(T, m, W - m, y, A);
+      if (subL.length) { y -= lead(s0) * .4; y -= up(subL, m, W - m, y, A); }
+      y -= lead(s0) * 1.2; const [fx0, fx1] = span(Math.floor(N / 2), N - 1); y -= up(fitLines(factsL, fx1 - fx0), fx0, fx1, y, O);
+      zone = {x0: m, y0: m + bh + (bh ? gut * 1.4 : 0), x1: W - m, y1: y - gut * 1.4};
+    } else if (t === 2) { // a sidebar on the dominant side holds everything; the main text takes the rest
+      const k = N === 4 ? 1 : N === 6 ? 2 : 4; const [sx0, sx1] = span(0, k - 1);
+      const T = title(sx1 - sx0, s0 * ratio ** 6, 4, H * .32); let y = m + down(T, sx0, sx1, m, A) + tDesc(T);
+      if (subL.length) y += lead(s0) * .3 + down(fitLines(subL, sx1 - sx0), sx0, sx1, y + lead(s0) * .3, A);
+      y += lead(s0) * 1.4; down(fitLines(factsL, sx1 - sx0), sx0, sx1, y, A);
+      blockStack(sx0, sx1, H - m, A);
+      const [zx0, zx1] = span(k, N - 1); zone = {x0: zx0, y0: m, x1: zx1, y1: H - m};
+    } else if (t === 3) { // the title runs up the dominant edge, the rest sits at the foot
+      const bh = Math.max(blocksH(), stackH(factsL)); const len = H - 2 * m - bh - gut * 1.4;
+      const Ts = Math.min(fit(brand, s0 * ratio ** 5, len), (colW + gut) * 1.3 / .72); const sS = sub ? Math.min(s0, fit(sub, s0, len)) : 0, gT = Math.max(s0 * .5, Ts * .25);
+      const band = ch(Ts) + (sub ? gT + ch(sS) : 0);
+      // rotated a quarter turn: reading upward on the left edge, downward on the right one; caps toward the edge
+      if (A === 'l') { put(brand, m + ch(Ts), m + len, Ts, 'l', -1); if (sub) put(sub, m + ch(Ts) + gT + ch(sS), m + len, sS, 'l', -1); }
+      else { put(brand, W - m - ch(Ts), m, Ts, 'l', 1); if (sub) put(sub, W - m - ch(Ts) - gT - ch(sS), m, sS, 'l', 1); }
+      const zx0 = A === 'l' ? m + band + gut : m, zx1 = A === 'l' ? W - m : W - m - band - gut;
+      const half = (zx1 - zx0) / 2; up(fitLines(factsL, half - gut), O === 'r' ? zx1 - half : zx0, O === 'r' ? zx1 : zx0 + half, H - m, O);
+      const k = blocks.length; if (k) { const bw = (half - gut * k) / k; blocks.forEach((b, i) => { const bx = (A === 'l' ? zx0 : zx1 - half) + i * (bw + gut); up(fitLines(blockL(b), bw), bx, bx + bw, H - m, 'l'); }); }
+      zone = {x0: zx0, y0: m, x1: zx1, y1: H - m - bh - gut * 1.4};
+    } else if (t === 4) { // diagonal: the title high on one side, the facts low on the other
+      const [tx0, tx1] = span(0, Math.max(0, Math.ceil(N * .67) - 1)); const T = title(tx1 - tx0, s0 * ratio ** 7, 3, H * .26);
+      let y = m + down(T, tx0, tx1, m, A) + tDesc(T); if (subL.length) y += lead(s0) * .3 + down(fitLines(subL, tx1 - tx0), tx0, tx1, y + lead(s0) * .3, A);
+      const [fx0, fx1] = span(Math.floor(N / 2), N - 1); const fh = up(fitLines(factsL.map((l, i) => i === 0 ? {t: l.t, s: s0 * ratio * ratio} : l), fx1 - fx0), fx0, fx1, H - m, O);
+      const [bx0, bx1] = span(0, Math.floor(N / 2) - 1); const bh = blockStack(bx0, bx1, H - m, A);
+      const [zx0, zx1] = span(N > 4 ? 1 : 0, N - 1); zone = {x0: zx0, y0: y + gut * 1.4, x1: zx1, y1: H - m - Math.max(fh, bh) - gut * 1.4};
+    } else if (t === 5) { // centred: one axis down the middle
+      const T = title(W - 2 * m, s0 * ratio ** 6, 2, H * .18); let y = m + down(T, m, W - m, m, 'c') + tDesc(T);
+      if (subL.length) y += lead(s0) * .3 + down(subL, m, W - m, y + lead(s0) * .3, 'c');
+      if (facts.length) { y += lead(s0) * 1.2; y += down(fitLines([{t: facts.join('   /   '), s: s0 * ratio}], W - 2 * m), m, W - m, y, 'c'); }
+      const bh = blockRow(m, W - m, H - m, 'c'); zone = {x0: m, y0: y + gut * 1.4, x1: W - m, y1: H - m - bh - (bh ? gut * 1.4 : 0)};
+    } else { // split: the main text on one side, all the words on the other
+      const k = Math.max(1, Math.round(N * .38)); const [ix0, ix1] = span(N - k, N - 1); const iw = ix1 - ix0;
+      const T = title(iw, s0 * ratio ** 6, 4, H * .38); let y = m + down(T, ix0, ix1, m, A) + tDesc(T);
+      if (subL.length) y += lead(s0) * .3 + down(fitLines(subL, iw), ix0, ix1, y + lead(s0) * .3, A);
+      y += lead(s0) * 1.2; down(fitLines(factsL, iw), ix0, ix1, y, A);
+      blockStack(ix0, ix1, H - m, A);
+      const [zx0, zx1] = span(0, N - k - 1); zone = {x0: zx0, y0: m, x1: zx1, y1: H - m};
+    }
+    // enough room for the main text, and nothing in the frame text overlapping itself
+    const boxes = items.map(i => itemBox(i, ff)); let clash = false;
+    for (let a = 0; a < boxes.length && !clash; a++) for (let b = a + 1; b < boxes.length; b++) if (overlap(boxes[a], boxes[b]) > 1) { clash = true; break; }
+    if (!clash && zone.y1 - zone.y0 > H * .3 && zone.x1 - zone.x0 > W * .35) break;
+  }
+  return {zone, m, fs: s0, ff, items};
+}
+// The rectangle a frame text item covers (its cap height above the baseline, a little below it).
+function itemBox(it, ff) {
+  const w = textW(ff, it.t, it.size), h = capH(ff, it.size), d = it.size * .22;
+  const x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0; let b = [x0, -h, x0 + w, d];
+  if (it.rot) { const s = it.rot; const pts = [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map(([x, y]) => s > 0 ? [-y, x] : [y, -x]); b = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
+  return [it.x + b[0], it.y + b[1], it.x + b[2], it.y + b[3]];
+}
+const overlap = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/* ---------- QR code ---------- */
+// The code (qrcode-generator, MIT, Kazuhiko Arase, in qr.js), dark modules on the lighter of ink and
+// ground, with its four-module quiet zone; placed where it covers no words, near the facts.
+const qrCache = {url: null, m: null};
+function qrMatrix(url) {
+  if (qrCache.url === url) return qrCache.m;
+  let m = null;
+  try { const Q = window.PQR; Q.stringToBytes = Q.stringToBytesFuncs['UTF-8']; const q = Q(0, 'M'); q.addData(url, 'Byte'); q.make(); const n = q.getModuleCount(); m = {n, dark: (r, c) => q.isDark(r, c)}; }
+  catch (e) { m = null; if (url) toast('This link is too long for a QR code.'); }
+  qrCache.url = url; qrCache.m = m; return m;
+}
+const lum = h => { const [r, g, b] = hex3(h).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+function qrColours() {
+  let dark = S.ink, light = S.bg; if (lum(dark) > lum(light)) [dark, light] = [light, dark];
+  const contrast = (lum(light) + .05) / (lum(dark) + .05); return contrast < 4 ? ['#000000', '#ffffff'] : [dark, light];
+}
+// Placement: the code's visible square stays inside the margins; with its quiet zone and caption it must
+// not touch any frame text. Auto prefers the lower right, then the other corners, close to the margins;
+// if only the main text's area is free there, that area gives up the room.
+function qrPlace(F, W, H, cells) {
+  const url = (S.qrUrl || '').trim(); if (!url || !window.PQR) return null; const M = qrMatrix(url); if (!M) return null;
+  const mn = Math.min(W, H), m = F.m; let vs = mn * .12 * S.qrSize; const cap = prep(S.qrCaption || ''), capS = F.fs * .9;
+  const ff = F.ff; const capH0 = cap ? capH(ff, capS) * 1.9 : 0;
+  const obstacles = F.items.map(i => itemBox(i, ff));
+  const capW = cap ? textW(ff, cap, capS) : 0;
+  const foot = (x, y, v) => { const q = v / M.n * 4, right = x + v / 2 > W / 2, cw = Math.max(v + q, capW);
+    return right ? [Math.min(x - q, x + v - cw), y - q, x + v + q, y + v + q + (cap ? capH0 : 0)] : [x - q, y - q, Math.max(x + v + q, x + cw), y + v + q + (cap ? capH0 : 0)]; };
+  const make = (x, y, v) => ({x, y, v, n: M.n, cap, capS, capRight: x + v / 2 > W / 2});
+  if (S.qrSpot === 'custom') { const x = m + S.qrX * (W - 2 * m - vs), y = m + S.qrY * (H - 2 * m - vs - capH0); return make(x, y, vs); }
+  const corners = {br: [W - m, H - m, 0], bl: [m, H - m, .18], tr: [W - m, m, .3], tl: [m, m, .42]};
+  const want = S.qrSpot === 'auto' ? Object.keys(corners) : [S.qrSpot];
+  const Z = F.zone, zr = [Z.x0, Z.y0, Z.x1, Z.y1];
+  for (let tries = 0; tries < 4; tries++, vs *= .85) {
+    let best = null; const step = vs / 5;
+    const xs = [], ys = []; for (let x = m; x <= W - m - vs + .1; x += step) xs.push(x); xs.push(W - m - vs);
+    for (let y = m; y <= H - m - vs - capH0 + .1; y += step) ys.push(y); ys.push(H - m - vs - capH0);
+    for (const x of xs) for (const y of ys) {
+      const f = foot(x, y, vs); if (obstacles.some(o => overlap(o, f) > 0)) continue;
+      const zo = overlap(zr, f) / (vs * vs);
+      for (const k of want) { const [ax, ay, pen] = corners[k]; const dx = (ax > W / 2 ? ax - (x + vs) : x - ax) / W, dy = (ay > H / 2 ? ay - (y + vs + capH0) : y - ay) / H;
+        const sc = zo * 4 + Math.hypot(dx, dy) * 3 + pen; if (!best || sc < best.sc) best = {sc, x, y, zo}; }
+    }
+    if (best && (best.zo === 0 || tries === 3)) {
+      if (best.zo > 0) { // the main text's area gives way: from below or from above, whichever keeps more of it
+        const f = foot(best.x, best.y, vs), g = F.fs;
+        if (f[1] > (Z.y0 + Z.y1) / 2) Z.y1 = Math.min(Z.y1, f[1] - g); else if (f[3] < (Z.y0 + Z.y1) / 2) Z.y0 = Math.max(Z.y0, f[3] + g);
+        else if (f[0] > (Z.x0 + Z.x1) / 2) Z.x1 = Math.min(Z.x1, f[0] - g); else Z.x0 = Math.max(Z.x0, f[2] + g);
+      }
+      return make(best.x, best.y, vs);
+    }
+  }
+  return null;
+}
+function drawQR(ctx, Q) {
+  if (!Q) return; const M = qrMatrix((S.qrUrl || '').trim()); if (!M) return; const [dark, light] = qrColours(); const u = Q.v / M.n, q = u * 4;
+  ctx.fillStyle = light; ctx.fillRect(Q.x - q, Q.y - q, Q.v + 2 * q, Q.v + 2 * q);
+  ctx.fillStyle = dark; ctx.beginPath();
+  for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) ctx.rect(Q.x + c * u - .01, Q.y + r * u - .01, u + .02, u + .02);
+  ctx.fill();
+  if (Q.cap) { const ff = LAY.F.ff; ctx.fillStyle = S.infoColor === 'a1' ? S.a1 : S.infoColor === 'a2' ? S.a2 : S.ink; const w = textW(ff, Q.cap, Q.capS);
+    ctx.beginPath(); textPath(ctx, ff, Q.cap, Q.capRight ? Q.x + Q.v - w : Q.x, Q.y + Q.v + q + capH(ff, Q.capS) * 1.3, Q.capS); ctx.fill(); }
+}
+
 /* ---------- layouts ---------- */
 function cutQuads(r, Z, n, style, target = 2.2) {
   if (!(Z.x1 - Z.x0 > 1)) Z = Object.assign({}, Z, {x1: Z.x0 + 1}); if (!(Z.y1 - Z.y0 > 1)) Z = Object.assign({}, Z, {y1: Z.y0 + 1});
@@ -236,7 +432,7 @@ function cutQuads(r, Z, n, style, target = 2.2) {
 }
 let LAY = null;
 function layout(W, H) {
-  const r = rng(S.seed); const F = frameGeom(W, H); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0; const mn = Math.min(W, H);
+  const r = rng(S.seed); const F = frameGeom(W, H); const QR = qrPlace(F, W, H); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0; const mn = Math.min(W, H);
   const gap = S.gap * mn * .012; const cells = []; const colr = () => S.colorMode === 'ink' ? 'ink' : S.colorMode === 'two' ? (r() < .25 ? 'a1' : 'ink') : pick(r, ['ink', 'ink', 'a1', 'a2']);
   const zq = [[Z.x0, Z.y0], [Z.x1, Z.y0], [Z.x1, Z.y1], [Z.x0, Z.y1]];
   const style = S.style;
@@ -289,7 +485,7 @@ function layout(W, H) {
   // generative shapes
   const shapes = []; const sr = rng(S.seed * 7 + 3); const A = S.spArea === 'zone' ? Z : {x0: 0, y0: 0, x1: W, y1: H};
   for (let i = 0; i < S.spCount; i++) shapes.push({x: lerp(A.x0, A.x1, sr()), y: lerp(A.y0, A.y1, sr()), s: mn * (.05 + sr() * sr() * .5) * S.spSize * 2, rot: sr() * TAU, p: sr() * TAU, k: sr(), col: S.spColor === 'mixed' ? pick(sr, ['a1', 'a2', 'ink']) : S.spColor});
-  LAY = {W, H, F, Z, cells, shapes, area: A, img};
+  LAY = {W, H, F, Z, cells, shapes, area: A, img, qr: QR};
 }
 
 /* ---------- motion ---------- */
@@ -488,6 +684,7 @@ function render(ctx, k, W, H) {
   if (S.cropMarks) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
     for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) { ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); } ctx.stroke(); }
   if (S.grain > 0) { const p = ctx.createPattern(grainCanvas(), 'repeat'); const s = Math.max(.5, mn / 1400); p.setTransform(new DOMMatrix().scale(s).translate(S.animate ? (PH * 37) % 256 : 0, 0)); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = S.grain * .7; ctx.fillStyle = p; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+  drawQR(ctx, LAY.qr); // after the grain: the code stays crisp for the phone
 }
 
 /* ---------- view ---------- */
@@ -610,7 +807,8 @@ const SECTIONS = [
   {k:'spLayer', l:'Layer', t:'sel', o:[['behind','Behind text'],['over','Over text']], show:()=>S.spKind!=='none'},
   {k:'spArea', l:'Area', t:'sel', o:[['full','Whole sheet'],['zone','Text area']], show:()=>S.spKind!=='none'}]],
  ['Frame text', false, [
-  {k:'frame', l:'Layout', t:'sel', o:[['bands','Top and bottom'],['overlay','Over the text'],['side','Side rails'],['off','None']]},
+  {k:'frame', l:'Layout', t:'sel', o:[['composed','Composed (Variation)'],['bands','Top and bottom'],['overlay','Over the text'],['side','Side rails'],['off','None']]},
+  {k:'_var', t:'varbtn', show:()=>S.frame!=='off'},
   {k:'frameFont', l:'Typeface', t:'font', same:true, show:()=>S.frame!=='off'},
   {k:'frameSize', l:'Size', t:'rng', min:.5, max:2.2, step:.01, show:()=>S.frame!=='off'},
   {k:'leading', l:'Leading', t:'rng', min:.8, max:1.8, step:.01, show:()=>S.frame!=='off'},
@@ -619,6 +817,13 @@ const SECTIONS = [
   {k:'brand', l:'Title', t:'txt', show:()=>S.frame!=='off'}, {k:'sub', l:'Subtitle', t:'txt', show:()=>S.frame!=='off'},
   {k:'date', l:'Date', t:'txt', show:()=>S.frame!=='off'}, {k:'time', l:'Time', t:'txt', show:()=>S.frame!=='off'}, {k:'place', l:'Place', t:'txt', show:()=>S.frame!=='off'},
   {k:'blockA', l:'Block 1', t:'area', show:()=>S.frame!=='off'}, {k:'blockB', l:'Block 2', t:'area', show:()=>S.frame!=='off'}, {k:'blockC', l:'Block 3', t:'area', show:()=>S.frame!=='off'}]],
+ ['QR code', false, [
+  {k:'qrUrl', l:'Link', t:'txt', note:'Leave it empty for no code. Check it with your phone before printing.'},
+  {k:'qrCaption', l:'Caption', t:'txt', show:()=>!!(S.qrUrl||'').trim()},
+  {k:'qrSize', l:'Size', t:'rng', min:.5, max:2, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!(S.qrUrl||'').trim()},
+  {k:'qrSpot', l:'Spot', t:'sel', o:[['auto','Best place'],['br','Lower right'],['bl','Lower left'],['tr','Upper right'],['tl','Upper left'],['custom','Where I put it']], show:()=>!!(S.qrUrl||'').trim()},
+  {k:'qrX', l:'Across', t:'rng', min:0, max:1, step:.005, show:()=>!!(S.qrUrl||'').trim()&&S.qrSpot==='custom'},
+  {k:'qrY', l:'Down', t:'rng', min:0, max:1, step:.005, show:()=>!!(S.qrUrl||'').trim()&&S.qrSpot==='custom'}]],
  ['Motion', false, [
   {k:'animate', l:'Animate', t:'chk'},
   {k:'loop', l:'Loop length', t:'rng', min:2, max:20, step:.5, fmt:v=>v+' s'},
@@ -666,6 +871,8 @@ function makeCtrl(c) {
   else if (c.t === 'cols' || c.t === 'glcols') { row.className = 'row col'; const w = el('div', {class: 'colors'}); (c.t === 'cols' ? [['bg','Ground'],['ink','Ink'],['a1','Accent 1'],['a2','Accent 2']] : [['g1','Shader 1'],['g2','Shader 2'],['g3','Shader 3']]).forEach(([k, t]) => { const l = el('label', null, t); const i = el('input', {type: 'color', id: 'c_' + k}); i.value = S[k]; i.oninput = () => { set(k, i.value, true); S.palette = ''; }; i.onchange = commit; l.appendChild(i); w.appendChild(l); }); row.appendChild(w); }
   else if (c.t === 'export') row = exportUI();
   else if (c.t === 'note') { row.className = 'row col'; row.appendChild(el('p', {class: 'note'}, c.text)); }
+  else if (c.t === 'varbtn') { row.className = 'row col'; const b = el('button', null, S.frame === 'composed' ? 'New variation' : 'Compose a variation'); b.onclick = variation; row.appendChild(b);
+    if (S.frame === 'composed' && S.comp) row.appendChild(el('p', {class: 'note'}, COMP_NAMES[S.comp.t] + ', ' + S.comp.cols + ' columns, type scale ' + S.comp.ratio + (S.comp.flip ? ', mirrored' : '') + '. Or press V.')); }
   else if (c.t === 'srcpick') row = srcPicker(c.slot);
   else if (c.t === 'fxchain') row = fxChain(c.slot);
   else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
@@ -748,6 +955,7 @@ function commit() { const now = JSON.stringify(S); if (now === last) return; his
 // Values this build cannot serve (from an older or newer session) go back to their defaults.
 function sanitize() {
   if (!FMT[S.format]) S.format = DEF.format;
+  if (S.comp && !(S.comp.t >= 0 && S.comp.t < COMP_NAMES.length && S.comp.cols > 0 && S.comp.ratio > 1)) S.comp = {...COMP_DEF};
   if (!FONTNAMES[S.font] && !(S.font === 'upload' && fonts.upload)) S.font = DEF.font;
   if (!FONTNAMES[S.frameFont] && S.frameFont !== 'same' && !(S.frameFont === 'upload' && fonts.upload)) S.frameFont = DEF.frameFont;
   if (S.bgSrc !== 'none' && !SH[S.bgSrc]) S.bgSrc = DEF.bgSrc; if (!SH[S.midSrc]) S.midSrc = DEF.midSrc;
@@ -760,6 +968,7 @@ $('bRedo').onclick = () => { if (!fut.length) return; hist.push(last); restore(f
 $('bSeed').onclick = () => { S.seed = Math.floor(Math.random() * 1e9); LAY = null; dirty = true; commit(); };
 $('bPlay').onclick = () => { set('animate', !S.animate); syncUI(); commit(); };
 $('bRand').onclick = randomize;
+$('bVar').onclick = () => variation();
 function randomize() {
   const r = Math.random; const P = Object.keys(PALETTES);
   S.seed = Math.floor(r() * 1e9); S.style = pick(r, ['shards','shards','grid','stack','wave','orbit','scatter']); applyPalette(pick(r, P));
@@ -882,11 +1091,11 @@ let tt; function toast(m) { let t = document.querySelector('.toast'); if (!t) { 
 document.addEventListener('keydown', e => { const tag = (e.target.tagName || '').toLowerCase(); if (['input','textarea','select'].includes(tag)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? $('bRedo') : $('bUndo')).click(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'r' || e.key === 'R') randomize(); else if (e.key === 'n' || e.key === 'N') $('bSeed').click(); else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); } });
+  if (e.key === 'r' || e.key === 'R') randomize(); else if (e.key === 'n' || e.key === 'N') $('bSeed').click(); else if (e.key === 'v' || e.key === 'V') variation(); else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); } });
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v2')) S.animate = false; } catch (e) {}
 
 // For tests and the console: read-only views of the state and the shader engine.
-window.__posteria = {state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
+window.__posteria = {lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
 /* ---------- boot ---------- */
 async function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }

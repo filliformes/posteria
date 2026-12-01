@@ -20,6 +20,14 @@ browser.
   are among the sources. Marbling, Relief, Fur and Diffusion take the pointer: click or drag
   on the poster to draw in them.
 - **Picture fills:** letters, blank cells and shapes can show the background or the middle.
+- **Variation** (V): a new composition of the title, the facts, the blocks and the main
+  text's area, from the trade's rules: a column grid (4, 6 or 12), a modular type scale, one
+  dominant alignment, groups kept together, balance on the diagonal, type fitted to its box.
+  Seven templates (masthead, title at the foot, sidebar, vertical title, diagonal, centred,
+  split), each played differently by its seed. Style and colours are left as they are.
+- **QR code:** type a link and a code appears where it covers no words, near the facts,
+  dark modules on the lighter of ink and ground with its full quiet zone; size and spot
+  (best place, a corner, or where you put it) and an optional caption.
 - **Randomize** (R), **New layout** (N), undo and redo.
 - **Sessions:** the browser keeps everything between visits (settings in local storage; the
   image, an uploaded font and the drawings in IndexedDB). **Save session** writes one `.json`

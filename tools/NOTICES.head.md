@@ -33,6 +33,9 @@ Ideas behind those shaders and engines (no code taken), as Palinopsia's register
 - **mathjs** (Apache License 2.0, Jos de Jong and contributors) with **typed-function**,
   **tiny-emitter**, **escape-latex** and **mathjs-expression-parser**: the ISF runtime's
   expression evaluator, bundled with it. Versions and full texts: `licenses/npm-bundled.txt`.
+- **qrcode-generator** 1.4.4 (https://github.com/kazuhikoarase/qrcode-generator), Copyright (c)
+  2009 Kazuhiko Arase, MIT License. The QR codes, bundled into `docs/qr.js`. "QR Code" is a
+  registered trademark of DENSO WAVE INCORPORATED. Text: `licenses/MIT-qrcode-generator.txt`.
 - **opentype.js** 1.3.4 (https://github.com/opentypejs/opentype.js), Copyright (c) 2020
   Frederik De Bleser, MIT License. Loaded from cdnjs. Text: `licenses/MIT-opentype.js.txt`.
 

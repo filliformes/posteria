@@ -92,6 +92,11 @@ fs.writeFileSync(path.join(OUT, 'fonts.js'), '// Fonts: SIL Open Font License 1.
 fs.writeFileSync(path.join(OUT, 'index.html'), '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n' + fs.readFileSync(path.join(ROOT, 'src/page.html'), 'utf8') + '\n</body>\n</html>\n')
 fs.copyFileSync(path.join(ROOT, 'src/app.js'), path.join(OUT, 'app.js'))
 for (const f of ['i18n.js', 'fr.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(OUT, f))
+// each local script is loaded with a mark of its content (?v=...): a browser holding an older copy cannot mix it
+// with a newer page (GitHub Pages lets browsers keep files for ten minutes)
+{ const crypto = await import('crypto'); const ip = path.join(OUT, 'index.html'); let html = fs.readFileSync(ip, 'utf8');
+  html = html.replace(/<script src="([\w.-]+\.js)"><\/script>/g, (m, f) => { const fp = path.join(OUT, f); if (!fs.existsSync(fp)) return m; const v = crypto.createHash('sha1').update(fs.readFileSync(fp)).digest('hex').slice(0, 10); return '<script src="' + f + '?v=' + v + '"></script>'; });
+  fs.writeFileSync(ip, html) }
 // the typefaces read when chosen (licences in licenses/fonts/)
 fs.mkdirSync(path.join(OUT, 'fonts'), {recursive: true})
 for (const f of fs.readdirSync(path.join(ROOT, 'src/fonts'))) fs.copyFileSync(path.join(ROOT, 'src/fonts', f), path.join(OUT, 'fonts', f))

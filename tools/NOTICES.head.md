@@ -38,6 +38,8 @@ Ideas behind those shaders and engines (no code taken), as Palinopsia's register
   registered trademark of DENSO WAVE INCORPORATED. Text: `licenses/MIT-qrcode-generator.txt`.
 - **opentype.js** 1.3.4 (https://github.com/opentypejs/opentype.js), Copyright (c) 2020
   Frederik De Bleser, MIT License. Loaded from cdnjs. Text: `licenses/MIT-opentype.js.txt`.
+- **ag-psd** 34.1.0 by Agamnentzar (MIT, https://github.com/Agamnentzar/ag-psd): writes the layered PSD
+  export, bundled into `docs/psd.js` (licence in `licenses/npm-bundled.txt`).
 
 ## 3. Fonts
 

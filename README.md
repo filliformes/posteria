@@ -124,6 +124,15 @@ arrow keys on it); a double click goes back to the usual width.
   300 dpi) or a custom size.
 - **Export:** PNG, JPG or WebP at ½, 1 or 2 times the size (at most 8000 px a side and about
   16 megapixels); video in MP4 or WebM, one or more loops, recorded in real time.
+- **PSD with layers** (Photoshop): each part on its own layer, bottom to top (ground, background
+  picture, shapes, middle picture, blank cells, misregistration, centre text, cell outlines,
+  title, facts, each block, sponsors, crop marks, grain, QR code), cropped to what it holds, with
+  its blend mode and opacity where Photoshop has the same mode (wrap, weave, luma key and consume
+  come as normal), and the whole poster as the file's preview.
+- **SVG with vectors** (Illustrator): the same layers as groups. The ground, the shapes, the cell
+  outlines, the letters (their outlines as paths: nothing to install), the frame text, the crop
+  marks and the QR code are vectors; the pictures, the grain and the depth effects are pictures
+  inside the file.
 - **Zoom:** the bar under the poster, Ctrl + the wheel, or Ctrl + / − / 0 / 1: from the whole
   poster to 400%, 100% being one poster pixel per screen point. Zoomed in, a navigator shows the
   whole poster with the part on screen framed: drag in it to move around (or scroll, or drag with
@@ -146,8 +155,8 @@ npm run build
 The build copies Palinopsia's ISF sources and effects (with their shared GLSL and their curated
 random ranges) into `docs/shaders.js`, with the stronger effect defaults of `src/fx-strong.json`;
 bundles seven of its native engines from its TypeScript into `docs/natives.js` (with the stand-ins
-in `src/stubs/`); bundles the shader engine into `docs/isf.js` and the QR code generator into
-`docs/qr.js`; embeds the five built-in typefaces in `docs/fonts.js` and copies the others to
+in `src/stubs/`); bundles the shader engine into `docs/isf.js`, the QR code generator into `docs/qr.js` and
+the PSD writer into `docs/psd.js` (read only when a PSD is exported); embeds the five built-in typefaces in `docs/fonts.js` and copies the others to
 `docs/fonts/` (read when chosen); and rewrites `THIRD_PARTY_NOTICES.md` from Palinopsia's
 register.
 
@@ -179,7 +188,8 @@ Where things are:
   Mono Display, Space Grotesk (Fontsource); from Velvetyne and its designers, and Degheest Types;
   Frick, Gap Sans, Gloock. Each with its authors and licence in `THIRD_PARTY_NOTICES.md` and
   `licenses/`.
-- opentype.js (MIT, Frederik De Bleser), qrcode-generator (MIT, Kazuhiko Arase). QR Code is a
+- opentype.js (MIT, Frederik De Bleser), qrcode-generator (MIT, Kazuhiko Arase), ag-psd (MIT,
+  Agamnentzar). QR Code is a
   registered trademark of DENSO WAVE.
 
 ## License

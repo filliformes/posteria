@@ -67,7 +67,7 @@ const natMeta = await buildNatives(ROOT, PAL, path.join(OUT, 'natives.js'))
 {
   const pkgs = new Map()
   const scan = (meta) => { for (const k of Object.keys(meta.inputs)) { const m = k.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/); if (m) pkgs.set(m[1], path.join(k.slice(0, k.indexOf('node_modules/') + 13), m[1])) } }
-  scan(natMeta); scan(isfMeta)
+  scan(natMeta); scan(isfMeta); globalThis.__scan = scan
   let txt = 'npm packages bundled into docs/isf.js and docs/natives.js\n\n'
   for (const [name, dir] of [...pkgs].sort()) {
     const d = path.isAbsolute(dir) ? dir : path.join(ROOT, dir); const pj = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8'))
@@ -81,6 +81,15 @@ const natMeta = await buildNatives(ROOT, PAL, path.join(OUT, 'natives.js'))
 // 3c. The QR code generator (qrcode-generator, MIT, Kazuhiko Arase).
 await esbuild.build({ stdin: { contents: "import qrcode from 'qrcode-generator'; window.PQR = qrcode;", resolveDir: ROOT }, bundle: true, format: 'iife', minify: true, legalComments: 'inline',
   outfile: path.join(OUT, 'qr.js'), logLevel: 'warning', banner: { js: '/* QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT License. */' } })
+
+// 3d. The PSD writer (ag-psd, MIT, Agamnentzar), read only when a PSD is exported.
+const psdMeta = (await esbuild.build({ metafile: true, stdin: { contents: "import { writePsd } from 'ag-psd'; window.PPSD = { writePsd };", resolveDir: ROOT }, bundle: true, format: 'iife', minify: true, legalComments: 'inline',
+  outfile: path.join(OUT, 'psd.js'), logLevel: 'warning', banner: { js: '/* ag-psd, Copyright (c) 2016 Agamnentzar, MIT License. */' } })).metafile
+
+// (the PSD writer's package joins the bundled npm licences)
+{ const scan = globalThis.__scan; const before = fs.readFileSync(path.join(ROOT, 'licenses/npm-bundled.txt'), 'utf8');
+  if (!before.includes('==== ag-psd')) { const d = path.join(ROOT, 'node_modules/ag-psd'), pj = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')), lf = fs.readdirSync(d).find((f) => /^licen[cs]e/i.test(f));
+    fs.writeFileSync(path.join(ROOT, 'licenses/npm-bundled.txt'), before.replace('npm packages bundled into docs/isf.js and docs/natives.js', 'npm packages bundled into docs/isf.js, docs/natives.js and docs/psd.js') + '==== ag-psd ' + pj.version + ' (' + pj.license + '), Agamnentzar\n' + fs.readFileSync(path.join(d, lf), 'utf8') + '\n\n') } }
 
 // 4. Fonts (SIL OFL 1.1).
 const FONTS = { anton: 'anton-latin-400-normal.woff', archivo: 'archivo-black-latin-400-normal.woff', grotesk: 'space-grotesk-latin-700-normal.woff', serif: 'dm-serif-display-latin-400-normal.woff', mono: 'major-mono-display-latin-400-normal.woff' }
@@ -96,6 +105,9 @@ for (const f of ['i18n.js', 'fr.js']) fs.copyFileSync(path.join(ROOT, 'src', f),
 // with a newer page (GitHub Pages lets browsers keep files for ten minutes)
 { const crypto = await import('crypto'); const ip = path.join(OUT, 'index.html'); let html = fs.readFileSync(ip, 'utf8');
   html = html.replace(/<script src="([\w.-]+\.js)"><\/script>/g, (m, f) => { const fp = path.join(OUT, f); if (!fs.existsSync(fp)) return m; const v = crypto.createHash('sha1').update(fs.readFileSync(fp)).digest('hex').slice(0, 10); return '<script src="' + f + '?v=' + v + '"></script>'; });
+  // the PSD writer is loaded on demand, under the same kind of mark
+  const pv = crypto.createHash('sha1').update(fs.readFileSync(path.join(OUT, 'psd.js'))).digest('hex').slice(0, 10);
+  html = html.replace('<script src="app.js', '<script>window.POSTERIA_PSD = "psd.js?v=' + pv + '";</script>\n<script src="app.js');
   fs.writeFileSync(ip, html) }
 // the typefaces read when chosen (licences in licenses/fonts/)
 fs.mkdirSync(path.join(OUT, 'fonts'), {recursive: true})

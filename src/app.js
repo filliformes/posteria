@@ -95,6 +95,8 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /* ---------- glyph geometry ---------- */
 const geomCache = new Map();
+// curves become straight steps of about FLAT units (glyphs are set at 100): smooth even on a letter a sheet high
+const FLAT = .35;
 function geom(fontKey, str) {
   const font = fontOf(fontKey), key = (fonts[fontKey] ? fontKey : '~') + '|' + S.tracking + '|' + str;
   if (geomCache.has(key)) return geomCache.get(key); const size = 100; const cs = []; let x = 0;
@@ -105,8 +107,8 @@ function geom(fontKey, str) {
       if (c.type === 'M') { cur = [[c.x, c.y]]; cs.push(cur); px = c.x; py = c.y; }
       else if (!cur) continue;
       else if (c.type === 'L') { cur.push([c.x, c.y]); px = c.x; py = c.y; }
-      else if (c.type === 'Q') { for (let s = 1; s <= 6; s++) { const t = s / 6, m = 1 - t; cur.push([m*m*px + 2*m*t*c.x1 + t*t*c.x, m*m*py + 2*m*t*c.y1 + t*t*c.y]); } px = c.x; py = c.y; }
-      else if (c.type === 'C') { for (let s = 1; s <= 8; s++) { const t = s / 8, m = 1 - t; cur.push([m*m*m*px + 3*m*m*t*c.x1 + 3*m*t*t*c.x2 + t*t*t*c.x, m*m*m*py + 3*m*m*t*c.y1 + 3*m*t*t*c.y2 + t*t*t*c.y]); } px = c.x; py = c.y; }
+      else if (c.type === 'Q') { const n = clamp(Math.ceil((Math.hypot(c.x1 - px, c.y1 - py) + Math.hypot(c.x - c.x1, c.y - c.y1)) / FLAT), 4, 96); for (let s = 1; s <= n; s++) { const t = s / n, m = 1 - t; cur.push([m*m*px + 2*m*t*c.x1 + t*t*c.x, m*m*py + 2*m*t*c.y1 + t*t*c.y]); } px = c.x; py = c.y; }
+      else if (c.type === 'C') { const n = clamp(Math.ceil((Math.hypot(c.x1 - px, c.y1 - py) + Math.hypot(c.x2 - c.x1, c.y2 - c.y1) + Math.hypot(c.x - c.x2, c.y - c.y2)) / FLAT), 4, 128); for (let s = 1; s <= n; s++) { const t = s / n, m = 1 - t; cur.push([m*m*m*px + 3*m*m*t*c.x1 + 3*m*t*t*c.x2 + t*t*t*c.x, m*m*m*py + 3*m*m*t*c.y1 + 3*m*t*t*c.y2 + t*t*t*c.y]); } px = c.x; py = c.y; }
     }
     let k = 0; if (i < gl.length - 1) k = font.getKerningValue(g, gl[i + 1]) * size / font.unitsPerEm;
     x += g.advanceWidth * size / font.unitsPerEm + k + S.tracking * size;
@@ -862,6 +864,7 @@ function grainSheet(type, rough, col, gw, gh, v) {
       let px = r() * gw, py = r() * gh, a = r() * TAU; x.moveTo(px, py); for (let s2 = 0, L = 8 + r() * 20; s2 < L; s2++) { a += (r() - .5) * .7; px += Math.cos(a) * 5; py += Math.sin(a) * 5; x.lineTo(px, py); } x.stroke(); } }
   grainCache.set(key, c); return c;
 }
+function grainMode() { const t = S.grainType || 'film'; return t === 'film' || t === 'colour' ? ['overlay', clamp(S.grain * .8, 0, 1)] : t === 'paper' ? ['multiply', clamp(S.grain, 0, 1)] : ['source-over', clamp(S.grain, 0, 1)]; }
 function drawGrain(ctx, W, H, mn) {
   if (!(S.grain > 0)) return; const type = S.grainType || 'film', rough = Math.round((S.grainRough ?? .5) * 4) / 4;
   const s = Math.max(.25, mn / 1400) * (S.grainSize || 1), gw = Math.max(16, Math.min(2600, Math.round(W / s))), gh = Math.max(16, Math.min(2600, Math.round(H / s)));
@@ -869,8 +872,7 @@ function drawGrain(ctx, W, H, mn) {
   const col = type === 'riso' ? S.ink : type === 'copy' ? '#141414' : '';
   const sheet = grainSheet(type, rough, col, gw, gh, v);
   ctx.save(); ctx.imageSmoothingEnabled = type === 'film' || type === 'colour' || type === 'paper';
-  ctx.globalCompositeOperation = type === 'film' || type === 'colour' ? 'overlay' : type === 'paper' ? 'multiply' : 'source-over';
-  ctx.globalAlpha = clamp(type === 'film' || type === 'colour' ? S.grain * .8 : S.grain, 0, 1); ctx.drawImage(sheet, 0, 0, W, H); ctx.restore();
+  const gm = grainMode(); ctx.globalCompositeOperation = ROPT && ROPT.only ? 'source-over' : gm[0]; ctx.globalAlpha = ROPT && ROPT.only ? 1 : gm[1]; ctx.drawImage(sheet, 0, 0, W, H); ctx.restore();
 }
 function quadPath(ctx, q) { ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); }
 function drawBlank(ctx, c, q, mn, shImg, W, H) {
@@ -914,43 +916,60 @@ function drawShapes(ctx, mn, W, H) {
     else if (k === 'blobs') { const n = 64; for (let i = 0; i <= n; i++) { const a = i / n * TAU; const rr = s.s * (1 + .22 * Math.sin(a * 3 + s.p + Math.sin(PH) * S.drift * 2) + .12 * Math.sin(a * 5 - s.p * 2 + Math.cos(PH) * S.drift * 2)); const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.fill(); }
   }
 }
-function render(ctx, k, W, H) {
-  const pw = Math.round(W * k), phh = Math.round(H * k), mn = Math.min(W, H);
-  const P = renderPictures(k, W, H); const pic = n => n === 'bg' ? P.bg : n === 'mid' ? P.mid : null;
+// opt (the layered exports): only, one layer of LAYERS drawn alone on a clear sheet, its blend mode and opacity
+// left to the file; P, the pictures already made; vec, the target records vectors (SVG): letters drawn as paths.
+const LAYERS = [['ground', 'Ground'], ['bg', 'Background picture'], ['shapesB', 'Shapes'], ['mid', 'Middle picture'], ['blanks', 'Blank cells'], ['misreg', 'Misregistration'],
+  ['letters', 'Centre text'], ['lines', 'Cell outlines'], ['shapesO', 'Shapes over the text'], ['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'],
+  ['sponsors', 'Sponsors'], ['crop', 'Crop marks'], ['grain', 'Grain'], ['qr', 'QR code']];
+let ROPT = null;
+function render(ctx, k, W, H, opt) {
+  ROPT = opt || null; try { renderParts(ctx, k, W, H, opt); } finally { ROPT = null; }
+}
+function renderParts(ctx, k, W, H, opt) {
+  const pw = Math.round(W * k), phh = Math.round(H * k), mn = Math.min(W, H), only = opt && opt.only, want = key => !only || only === key;
+  const P = opt && opt.P ? opt.P : renderPictures(k, W, H); const pic = n => n === 'bg' ? P.bg : n === 'mid' ? P.mid : null;
   const drawPic = (x, p) => x.drawImage(p.c, p.x, p.y, p.w, p.h);
-  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H);
-  if (P.bg && S.bgArea !== 'off') composite(ctx, k, S.bgBlend, S.bgAlpha, 'bg', x => {
+  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = S.bg; if (want('ground')) ctx.fillRect(0, 0, W, H);
+  if (want('bg') && P.bg && S.bgArea !== 'off') composite(ctx, k, S.bgBlend, S.bgAlpha, 'bg', x => {
     if (S.bgArea === 'band') { const Z = LAY.Z; x.beginPath(); if (W >= H) { const bw = W * S.bandSize; x.rect(W / 2 - bw / 2, 0, bw, H); } else { const bh = H * S.bandSize; const cy = (Z.y0 + Z.y1) / 2; x.rect(0, cy - bh / 2, W, bh); } x.clip(); }
     drawPic(x, P.bg); });
   let shp = null;
-  if (S.spKind !== 'none' && S.spCount) { const [c, x] = layer('shapes', pw, phh); x.setTransform(k, 0, 0, k, 0, 0); drawShapes(x, mn, W, H); const fp = pic(S.fillShapes); if (fp) { x.globalCompositeOperation = 'source-in'; drawPic(x, fp); } shp = c; }
+  if (S.spKind !== 'none' && S.spCount && want(S.spLayer === 'behind' ? 'shapesB' : 'shapesO')) { const [c, x] = layer('shapes', pw, phh); x.setTransform(k, 0, 0, k, 0, 0); drawShapes(x, mn, W, H); const fp = pic(S.fillShapes); if (fp) { x.globalCompositeOperation = 'source-in'; drawPic(x, fp); } shp = c; }
   const putShapes = () => { if (shp) composite(ctx, k, S.spBlend, S.spAlpha, 'sp', x => { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(shp, 0, 0); }); };
   if (S.spLayer === 'behind') putShapes();
-  if (P.mid) { const A = LAY.img.A, aw = A.x1 - A.x0, ah = A.y1 - A.y0; const ic = P.mid.c;
+  if (P.mid && want('mid')) { const A = LAY.img.A, aw = A.x1 - A.x0, ah = A.y1 - A.y0; const ic = P.mid.c;
     composite(ctx, k, S.imgBlend, S.imgAlpha, 'img', x => {
       if (S.imgLayout !== 'cut') x.drawImage(ic, A.x0, A.y0, aw, ah);
       else for (const c of LAY.img.cells) { const q = c.q.map(p => disp(p, mn)); x.save(); quadPath(x, q); x.clip(); x.drawImage(ic, A.x0 + (c.dx * S.imgShift * .5 + S.motion * .02 * Math.sin(PH + c.p)) * aw, A.y0 + c.dy * S.imgShift * .5 * ah, aw, ah); x.restore(); } }); }
   const maps = LAY.cells.map(c => ({c, m: cellMap(c, mn)}));
-  for (const {c, m} of maps) if (c.fill) drawBlank(ctx, c, m.q, mn, pic(S.fillCells), W, H);
-  const [tc, tx] = layer('text', pw, phh); tx.setTransform(k, 0, 0, k, 0, 0); const sw = S.strokeW * mn * .0018;
-  for (const {c, m} of maps) { if (!c.g || !c.g.cs.length) continue; const map = wob(m.map, mn); fillGeom(tx, c.g, map);
-    if (S.letter === 'outline') { tx.lineJoin = 'round'; tx.lineWidth = sw; tx.strokeStyle = C(c.col); tx.stroke(); }
-    else if (S.letter === 'shadow') { const o = mn * .007; tx.save(); tx.translate(o, o); tx.fillStyle = C(c.col === 'ink' ? 'a1' : 'ink'); tx.fill(); tx.restore(); fillGeom(tx, c.g, map); tx.fillStyle = C(c.col); tx.fill(); }
-    else { tx.fillStyle = C(c.col); tx.fill(); } }
+  if (want('blanks')) for (const {c, m} of maps) if (c.fill) drawBlank(ctx, c, m.q, mn, pic(S.fillCells), W, H);
+  // letters straight onto a vector target when nothing has to work on them as a picture
+  const sw = S.strokeW * mn * .0018, vecLetters = opt && opt.vec && !lpOn() && !pic(S.fillLetters);
+  const letterPaths = x => { for (const {c, m} of maps) { if (!c.g || !c.g.cs.length) continue; const map = wob(m.map, mn); fillGeom(x, c.g, map);
+    if (S.letter === 'outline') { x.lineJoin = 'round'; x.lineWidth = sw; x.strokeStyle = C(c.col); x.stroke(); }
+    else if (S.letter === 'shadow') { const o = mn * .007; fillGeom(x, c.g, (u, v) => { const p = map(u, v); return [p[0] + o, p[1] + o]; }); x.fillStyle = C(c.col === 'ink' ? 'a1' : 'ink'); x.fill(); fillGeom(x, c.g, map); x.fillStyle = C(c.col); x.fill(); }
+    else { x.fillStyle = C(c.col); x.fill(); } } };
+  if (vecLetters && (want('letters') || want('misreg'))) {
+    if (S.misreg > 0 && want('misreg')) { const o = S.misreg * mn * .008; ctx.save(); if (!only) { ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = .85; }
+      for (const {c, m} of maps) if (c.g && c.g.cs.length) { const map = wob(m.map, mn); fillGeom(ctx, c.g, (u, v) => { const p = map(u, v); return [p[0] + o, p[1] - o * .6]; }); ctx.fillStyle = S.a2; ctx.fill(); } ctx.restore(); }
+    if (want('letters')) letterPaths(ctx);
+  } else if (want('letters') || want('misreg')) {
+  const [tc, tx] = layer('text', pw, phh); tx.setTransform(k, 0, 0, k, 0, 0); letterPaths(tx);
   livingLetters(tc, tx, W, H);
   const lp = pic(S.fillLetters); if (lp) { tx.globalCompositeOperation = 'source-in'; drawPic(tx, lp); tx.globalCompositeOperation = 'source-over'; }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (S.misreg > 0) { const [mc, mx] = layer('mis', pw, phh); mx.drawImage(tc, 0, 0); mx.globalCompositeOperation = 'source-in'; mx.fillStyle = S.a2; mx.fillRect(0, 0, pw, phh); const o = S.misreg * mn * .008 * k;
-    ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = .85; ctx.drawImage(mc, o, -o * .6); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
-  ctx.drawImage(tc, 0, 0); ctx.setTransform(k, 0, 0, k, 0, 0);
-  if (S.cellLines) { ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.lineJoin = 'miter'; for (const {c, m} of maps) if (m.q) { quadPath(ctx, m.q); ctx.stroke(); } }
+  if (S.misreg > 0 && want('misreg')) { const [mc, mx] = layer('mis', pw, phh); mx.drawImage(tc, 0, 0); mx.globalCompositeOperation = 'source-in'; mx.fillStyle = S.a2; mx.fillRect(0, 0, pw, phh); const o = S.misreg * mn * .008 * k;
+    if (!only) { ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = .85; } ctx.drawImage(mc, o, -o * .6); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+  if (want('letters')) ctx.drawImage(tc, 0, 0); }
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  if (S.cellLines && want('lines')) { ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.lineJoin = 'miter'; for (const {c, m} of maps) if (m.q) { quadPath(ctx, m.q); ctx.stroke(); } }
   if (S.spLayer === 'over') putShapes();
-  drawFrame(ctx, LAY.F, W, H, k); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  drawSponsors(ctx, LAY.sp);
-  if (S.cropMarks) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
+  drawFrame(ctx, LAY.F, W, H, k, only); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  if (want('sponsors')) drawSponsors(ctx, LAY.sp);
+  if (S.cropMarks && want('crop')) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
     for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) { ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); } ctx.stroke(); }
-  drawGrain(ctx, W, H, mn);
-  drawQR(ctx, LAY.qr); // after the grain: the code stays crisp for the phone
+  if (want('grain')) drawGrain(ctx, W, H, mn);
+  if (want('qr')) drawQR(ctx, LAY.qr); // after the grain: the code stays crisp for the phone
 }
 
 /* ---------- blend modes: Palinopsia's twenty ---------- */
@@ -1091,7 +1110,8 @@ precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; void main(
 // Draws what draw(x) draws over ctx (whose transform is the poster's, k), in a blend mode and an opacity.
 let blendWarned = false;
 function composite(ctx, k, mode, alpha, key, draw) {
-  mode = OLD_BLEND[mode] || mode; const op = CANVAS_OP[mode];
+  mode = OLD_BLEND[mode] || mode; if (ROPT && ROPT.only) { mode = 'normal'; alpha = 1; } const op = CANVAS_OP[mode];
+  if (ctx.isRecorder) { ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = op || 'source-over'; draw(ctx); ctx.restore(); return; }
   if (!op && MODE_IX[mode] !== undefined) {
     const cv = ctx.canvas; const [c, x] = layer('blendTop', cv.width, cv.height); x.setTransform(k, 0, 0, k, 0, 0); draw(x);
     if (BL.run(ctx, c, mode, alpha, key)) return;
@@ -1125,8 +1145,8 @@ function itemPath(x, ff, it, proj) {
     for (const c of gl[i].getPath(cx, 0, it.size).commands) {
       if (c.type === 'M') { const p = P(c.x, c.y); x.moveTo(p[0], p[1]); px = c.x; py = c.y; }
       else if (c.type === 'L') { const p = P(c.x, c.y); x.lineTo(p[0], p[1]); px = c.x; py = c.y; }
-      else if (c.type === 'Q') { for (let s = 1; s <= 6; s++) { const t = s / 6, m = 1 - t; const p = P(m * m * px + 2 * m * t * c.x1 + t * t * c.x, m * m * py + 2 * m * t * c.y1 + t * t * c.y); x.lineTo(p[0], p[1]); } px = c.x; py = c.y; }
-      else if (c.type === 'C') { for (let s = 1; s <= 8; s++) { const t = s / 8, m = 1 - t; const p = P(m * m * m * px + 3 * m * m * t * c.x1 + 3 * m * t * t * c.x2 + t * t * t * c.x, m * m * m * py + 3 * m * m * t * c.y1 + 3 * m * t * t * c.y2 + t * t * t * c.y); x.lineTo(p[0], p[1]); } px = c.x; py = c.y; }
+      else if (c.type === 'Q') { const n = clamp(Math.ceil((Math.hypot(c.x1 - px, c.y1 - py) + Math.hypot(c.x - c.x1, c.y - c.y1)) / FLAT), 4, 96); for (let s = 1; s <= n; s++) { const t = s / n, m = 1 - t; const p = P(m * m * px + 2 * m * t * c.x1 + t * t * c.x, m * m * py + 2 * m * t * c.y1 + t * t * c.y); x.lineTo(p[0], p[1]); } px = c.x; py = c.y; }
+      else if (c.type === 'C') { const n = clamp(Math.ceil((Math.hypot(c.x1 - px, c.y1 - py) + Math.hypot(c.x2 - c.x1, c.y2 - c.y1) + Math.hypot(c.x - c.x2, c.y - c.y2)) / FLAT), 4, 128); for (let s = 1; s <= n; s++) { const t = s / n, m = 1 - t; const p = P(m * m * m * px + 3 * m * m * t * c.x1 + 3 * m * t * t * c.x2 + t * t * t * c.x, m * m * m * py + 3 * m * m * t * c.y1 + 3 * m * t * t * c.y2 + t * t * t * c.y); x.lineTo(p[0], p[1]); } px = c.x; py = c.y; }
       else if (c.type === 'Z') x.closePath();
     }
     cx += gl[i].advanceWidth * sc + (i < gl.length - 1 ? ff.getKerningValue(gl[i], gl[i + 1]) * sc + tr * it.size : 0);
@@ -1187,10 +1207,10 @@ function drawElement(ctx, F, items, e, W, H, k, key) {
   ox.drawImage(fc, 0, 0);
   composite(ctx, k, e.blend, e.alpha, 'el:' + key, x => { x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(oc, X0, Y0); x.restore(); });
 }
-function drawFrame(ctx, F, W, H, k) {
+function drawFrame(ctx, F, W, H, k, only) {
   if (S.frame === 'off') return; const groups = {};
   for (const it of F.items) (groups[it.k] = groups[it.k] || []).push(it);
-  for (const key in groups) drawElement(ctx, F, groups[key], E(key), W, H, k, key);
+  for (const key in groups) if (!only || only === key) drawElement(ctx, F, groups[key], E(key), W, H, k, key);
 }
 
 /* ---------- sponsors ---------- */
@@ -2080,12 +2100,119 @@ function exportUI() {
     opts.forEach(([v, t]) => { const b = el('button', {role: 'radio', 'aria-checked': String(S[k] === v)}, t); b.onclick = () => { S[k] = v; commit(); g.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b))); }; g.appendChild(b); }); r.appendChild(g); return r; };
   const r1 = seg('c_imgType', 'Image', [['png','PNG'],['jpeg','JPG'],['webp','WebP']], 'imgType'), r2 = seg('c_exportScale', 'Scale', [[.5,'½ ×'],[1,'1 ×'],[2,'2 ×']], 'exportScale');
   const bi = el('button', {class: 'main'}, 'Export image'); bi.onclick = exportImage;
+  const lay = el('div', {class: 'two'}), bp = el('button', null, 'PSD with layers'), bs = el('button', null, 'SVG with vectors'); bp.onclick = exportPSD; bs.onclick = exportSVG; lay.append(bp, bs);
+  const ln = el('p', {class: 'note'}, 'PSD: each part on its own layer (Photoshop), at the size above. SVG: words, shapes and outlines as vectors, pictures and grain inside it (Illustrator).');
   const r3 = el('div', {class: 'row wide'}); r3.appendChild(el('label', {for: 'c_vidRepeat'}, 'Video length')); const vr = el('select', {id: 'c_vidRepeat'}); [1, 2, 3, 5, 10].forEach(n => vr.appendChild(el('option', {value: n}, n === 1 ? '1 loop' : n + ' loops'))); vr.value = S.vidRepeat; vr.onchange = () => { S.vidRepeat = +vr.value; commit(); }; r3.appendChild(vr);
   const bv = el('button', null, 'Record video'); bv.id = 'bVid'; bv.onclick = exportVideo;
   const pr = el('div', {class: 'prog'}); pr.hidden = true; pr.id = 'vprog'; pr.appendChild(el('i'));
   const n = el('p', {class: 'note', id: 'vnote'}); n.textContent = videoNote();
-  box.append(r1, r2, bi, r3, bv, pr, n); return box;
+  box.append(r1, r2, bi, lay, ln, r3, bv, pr, n); return box;
 }
+/* ---------- layered exports: PSD (Photoshop) and SVG (Illustrator) ---------- */
+// Both draw the poster one layer at a time (LAYERS, bottom to top), each alone on a clear sheet, and give each its
+// blend mode and opacity where the file format has the same mode (Palinopsia's wrap, weave, luma key and consume
+// have none: those layers come as normal). The PSD's layers are pictures at the export size, cropped to what they
+// hold, with the whole poster as its preview. The SVG's ground, shapes, outlines, words, crop marks and QR code are
+// vectors (the letters' outlines as paths, nothing to install); pictures, grain and effects are pictures inside it.
+const PSD_BLEND = {normal: 'normal', add: 'linear dodge', '50add': 'linear dodge', subtract: 'subtract', multiply: 'multiply', screen: 'screen', overlay: 'overlay', softlight: 'soft light',
+  hardlight: 'hard light', darken: 'darken', lighten: 'lighten', difference: 'difference', exclusion: 'exclusion', dodge: 'color dodge', burn: 'color burn', lightercolor: 'lighter color', luminosity: 'luminosity'};
+const CSS_BLEND = {multiply: 'multiply', screen: 'screen', overlay: 'overlay', softlight: 'soft-light', hardlight: 'hard-light', darken: 'darken', lighten: 'lighten', difference: 'difference',
+  exclusion: 'exclusion', dodge: 'color-dodge', burn: 'color-burn', luminosity: 'luminosity', add: 'plus-lighter', '50add': 'plus-lighter'};
+// which layers the poster has, and each one's mode and opacity
+function layerList(P) {
+  const has = {ground: true, bg: !!(P.bg && S.bgArea !== 'off'), shapesB: S.spKind !== 'none' && S.spCount > 0 && S.spLayer === 'behind', shapesO: S.spKind !== 'none' && S.spCount > 0 && S.spLayer === 'over',
+    mid: !!P.mid, blanks: LAY.cells.some(c => c.fill && c.fill !== 'empty'), misreg: S.misreg > 0 && S.showText, letters: S.showText && LAY.cells.some(c => c.g), lines: S.cellLines && LAY.cells.some(c => c.q),
+    sponsors: !!LAY.sp, crop: !!S.cropMarks, grain: S.grain > 0, qr: !!LAY.qr};
+  if (S.frame !== 'off') for (const it of LAY.F.items) has[it.k] = true;
+  const g = grainMode(), gm = g[0] === 'overlay' ? 'overlay' : g[0] === 'multiply' ? 'multiply' : 'normal';
+  const look = {bg: [S.bgBlend, S.bgAlpha], shapesB: [S.spBlend, S.spAlpha], shapesO: [S.spBlend, S.spAlpha], mid: [S.imgBlend, S.imgAlpha], misreg: ['multiply', .85], grain: [gm, g[1]]};
+  for (const k of TEXT_ELS) { const e = E(k); look[k] = [e.blend, e.alpha]; }
+  return LAYERS.filter(([k]) => has[k]).map(([k, name]) => { const [b, a] = look[k] || ['normal', 1]; return {key: k, name, blend: OLD_BLEND[b] || b || 'normal', alpha: a ?? 1}; });
+}
+// what a canvas holds, cropped (null when it holds nothing)
+function cropped(c) {
+  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) { const row = y * w * 4; let any = false; for (let x = 0; x < w; x++) if (d[row + x * 4 + 3]) { any = true; if (x < x0) x0 = x; if (x > x1) x1 = x; } if (any) { if (y < y0) y0 = y; y1 = y; } }
+  if (x1 < 0) return null; const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, -x0, -y0); return {canvas: o, left: x0, top: y0};
+}
+const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('could not load ' + src)); document.head.appendChild(s); });
+async function exportPSD() {
+  try { if (!window.PPSD) await loadScript(window.POSTERIA_PSD || 'psd.js'); } catch (e) { toast('The PSD writer could not be loaded.'); return; }
+  await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
+  const [W, H] = dims(); let k = S.exportScale; k = Math.min(k, 8000 / Math.max(W, H), Math.sqrt(16.7e6 / (W * H)));
+  const pw = Math.round(W * k), ph = Math.round(H * k), keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true; toast('Making the PSD…');
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    layout(W, H); const P = renderPictures(k, W, H), children = [];
+    for (const L of layerList(P)) { const c = document.createElement('canvas'); c.width = pw; c.height = ph; render(c.getContext('2d'), k, W, H, {only: L.key, P});
+      const cr = cropped(c); if (!cr) continue; children.push({name: L.name, canvas: cr.canvas, left: cr.left, top: cr.top, blendMode: PSD_BLEND[L.blend] || 'normal', opacity: clamp(L.alpha, 0, 1)}); }
+    const all = document.createElement('canvas'); all.width = pw; all.height = ph; render(all.getContext('2d'), k, W, H, {P});
+    const buf = PPSD.writePsd({width: pw, height: ph, children, canvas: all});
+    saveFile(new Blob([buf], {type: 'image/vnd.adobe.photoshop'}), fileBase() + '.psd');
+  } catch (e) { toast('The PSD export failed: ' + (e.message || e)); console.error(e); }
+  finally { exporting = false; PH = keep; dirty = true; }
+}
+// A drawing context that writes SVG: the canvas calls the poster uses, each path in sheet units with its transform
+// applied, images as embedded PNG, clips as clip paths, blend modes and opacity as styles.
+function svgRecorder(W, H) {
+  const out = [], defs = [], stack = []; let st = {m: [1, 0, 0, 1, 0, 0], fill: '#000', stroke: '#000', lw: 1, alpha: 1, op: 'source-over', cap: 'butt', join: 'miter', dash: [], clip: null}, path = [], cur = null, ids = 0;
+  const f = v => Math.round(v * 100) / 100, T = (x, y) => { const m = st.m; return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; };
+  const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  const esc = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const paint = v => typeof v === 'string' ? v : 'none';
+  const OPS = {multiply: 'multiply', screen: 'screen', overlay: 'overlay', darken: 'darken', lighten: 'lighten', 'color-dodge': 'color-dodge', 'color-burn': 'color-burn', 'hard-light': 'hard-light', 'soft-light': 'soft-light', difference: 'difference', exclusion: 'exclusion', luminosity: 'luminosity', lighter: 'plus-lighter'};
+  const common = () => (st.alpha < 1 ? ' opacity="' + f(st.alpha) + '"' : '') + (OPS[st.op] ? ' style="mix-blend-mode:' + OPS[st.op] + '"' : '') + (st.clip ? ' clip-path="url(#' + st.clip + ')"' : '');
+  const scaleOf = () => Math.sqrt(Math.abs(st.m[0] * st.m[3] - st.m[1] * st.m[2])) || 1;
+  const pt = (c, x, y) => { const p = T(x, y); path.push(c + f(p[0]) + ' ' + f(p[1])); cur = [x, y]; };
+  const ctx = {
+    isRecorder: true, canvas: null, imageSmoothingEnabled: true, lineDashOffset: 0, textBaseline: 'alphabetic', font: '10px sans-serif',
+    get fillStyle() { return st.fill; }, set fillStyle(v) { st.fill = v; }, get strokeStyle() { return st.stroke; }, set strokeStyle(v) { st.stroke = v; },
+    get lineWidth() { return st.lw; }, set lineWidth(v) { st.lw = v; }, get globalAlpha() { return st.alpha; }, set globalAlpha(v) { st.alpha = v; },
+    get globalCompositeOperation() { return st.op; }, set globalCompositeOperation(v) { st.op = v; }, get lineCap() { return st.cap; }, set lineCap(v) { st.cap = v; }, get lineJoin() { return st.join; }, set lineJoin(v) { st.join = v; },
+    save() { stack.push({...st, m: st.m.slice(), dash: st.dash.slice()}); }, restore() { if (stack.length) st = stack.pop(); },
+    setTransform(a, b, c, d, e, g) { st.m = [a, b, c, d, e, g]; }, transform(a, b, c, d, e, g) { st.m = mul(st.m, [a, b, c, d, e, g]); },
+    translate(x, y) { ctx.transform(1, 0, 0, 1, x, y); }, scale(x, y) { ctx.transform(x, 0, 0, y, 0, 0); }, rotate(t) { const c = Math.cos(t), s = Math.sin(t); ctx.transform(c, s, -s, c, 0, 0); },
+    beginPath() { path = []; cur = null; }, moveTo(x, y) { pt('M', x, y); }, lineTo(x, y) { if (!cur) pt('M', x, y); else pt('L', x, y); }, closePath() { path.push('Z'); },
+    quadraticCurveTo(cx, cy, x, y) { const c = T(cx, cy), p = T(x, y); path.push('Q' + f(c[0]) + ' ' + f(c[1]) + ' ' + f(p[0]) + ' ' + f(p[1])); cur = [x, y]; },
+    bezierCurveTo(ax, ay, bx, by, x, y) { const a = T(ax, ay), b = T(bx, by), p = T(x, y); path.push('C' + f(a[0]) + ' ' + f(a[1]) + ' ' + f(b[0]) + ' ' + f(b[1]) + ' ' + f(p[0]) + ' ' + f(p[1])); cur = [x, y]; },
+    rect(x, y, w, h) { pt('M', x, y); pt('L', x + w, y); pt('L', x + w, y + h); pt('L', x, y + h); path.push('Z'); },
+    arc(cx, cy, r, a0, a1, ccw) { // in quarter turns at most, as cubic curves
+      let sweep = a1 - a0; if (!ccw && sweep < 0) sweep = sweep % TAU + TAU; if (ccw && sweep > 0) sweep = sweep % TAU - TAU; if (Math.abs(sweep) > TAU) sweep = ccw ? -TAU : TAU;
+      const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0); cur ? pt('L', x0, y0) : pt('M', x0, y0);
+      const n = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2))), d = sweep / n, kk = 4 / 3 * Math.tan(d / 4);
+      for (let i = 0; i < n; i++) { const s = a0 + i * d, e = s + d, c1 = [cx + r * (Math.cos(s) - kk * Math.sin(s)), cy + r * (Math.sin(s) + kk * Math.cos(s))], c2 = [cx + r * (Math.cos(e) + kk * Math.sin(e)), cy + r * (Math.sin(e) - kk * Math.cos(e))];
+        ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], cx + r * Math.cos(e), cy + r * Math.sin(e)); } },
+    fill(rule) { if (!path.length) return; out.push('<path d="' + path.join('') + '" fill="' + esc(paint(st.fill)) + '"' + (rule === 'evenodd' ? ' fill-rule="evenodd"' : '') + common() + '/>'); },
+    stroke() { if (!path.length) return; out.push('<path d="' + path.join('') + '" fill="none" stroke="' + esc(paint(st.stroke)) + '" stroke-width="' + f(st.lw * scaleOf()) + '" stroke-linecap="' + st.cap + '" stroke-linejoin="' + st.join + '"' + (st.dash.length ? ' stroke-dasharray="' + st.dash.map(v => f(v * scaleOf())).join(' ') + '"' : '') + common() + '/>'); },
+    fillRect(x, y, w, h) { const keep = path, kc = cur; path = []; ctx.rect(x, y, w, h); ctx.fill(); path = keep; cur = kc; },
+    strokeRect(x, y, w, h) { const keep = path, kc = cur; path = []; ctx.rect(x, y, w, h); ctx.stroke(); path = keep; cur = kc; },
+    clearRect() {}, setLineDash(d) { st.dash = (d || []).slice(); }, getLineDash() { return st.dash.slice(); }, measureText() { return {width: 0}; }, createPattern() { return null; },
+    clip() { if (!path.length) return; const id = 'c' + (++ids); defs.push('<clipPath id="' + id + '"' + (st.clip ? ' clip-path="url(#' + st.clip + ')"' : '') + '><path d="' + path.join('') + '"/></clipPath>'); st.clip = id; },
+    drawImage(img, ...a) {
+      let sx = 0, sy = 0, sw = img.width, sh = img.height, dx, dy, dw, dh;
+      if (a.length === 2) { [dx, dy] = a; dw = sw; dh = sh; } else if (a.length === 4) { [dx, dy, dw, dh] = a; } else { [sx, sy, sw, sh, dx, dy, dw, dh] = a; }
+      if (!(sw > 0 && sh > 0 && dw && dh)) return;
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(sw)); c.height = Math.max(1, Math.round(sh)); c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      const m = mul(st.m, [dw / c.width, 0, 0, dh / c.height, dx, dy]);
+      out.push('<image width="' + c.width + '" height="' + c.height + '" preserveAspectRatio="none" transform="matrix(' + m.map(f).join(' ') + ')" href="' + c.toDataURL('image/png') + '"' + common() + '/>'); },
+    group(name, blend, alpha) { const cb = CSS_BLEND[blend]; out.push('<g id="' + esc(name.replace(/[^\w-]+/g, '-')) + '" data-name="' + esc(name) + '"' + (alpha < 1 ? ' opacity="' + f(alpha) + '"' : '') + (cb ? ' style="mix-blend-mode:' + cb + '"' : '') + '>'); },
+    endGroup() { out.push('</g>'); },
+    svg() { return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">\n<title>Posteria</title>\n' + (defs.length ? '<defs>' + defs.join('') + '</defs>\n' : '') + out.join('\n') + '\n</svg>\n'; }
+  };
+  return ctx;
+}
+async function exportSVG() {
+  await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
+  const [W, H] = dims(), keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true; toast('Making the SVG…');
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    layout(W, H); const P = renderPictures(1, W, H), rec = svgRecorder(W, H);
+    for (const L of layerList(P)) { rec.group(L.name, L.blend, L.alpha); rec.save(); render(rec, 1, W, H, {only: L.key, P, vec: true}); rec.restore(); rec.endGroup(); }
+    saveFile(new Blob([rec.svg()], {type: 'image/svg+xml'}), fileBase() + '.svg');
+  } catch (e) { toast('The SVG export failed: ' + (e.message || e)); console.error(e); }
+  finally { exporting = false; PH = keep; dirty = true; }
+}
+
 function vidType() { if (!window.MediaRecorder) return null; for (const t of ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (MediaRecorder.isTypeSupported(t)) return t; return null; }
 function videoNote() { const t = vidType(); if (!t) return 'This browser cannot record video.'; return 'Records the loop (or several) in real time as ' + (t.includes('mp4') ? 'MP4' : 'WebM') + '. Type, shapes and grain loop seamlessly; most shaders run on their own clock and do not. Large print sizes are scaled to 1920 px on the long side.' + (t.includes('mp4') ? '' : ' Instagram wants MP4: Safari and recent Chrome record it.'); }
 async function exportImage() {

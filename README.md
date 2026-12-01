@@ -1,113 +1,186 @@
 # Posteria
 
-A generative poster maker in the browser. Type cut into cells, rows, waves or rings;
-Palinopsia's shader sources and effects behind it, in the middle, or inside the letters;
-your own image, whole or cut into pieces; sizes for Instagram, Facebook, X, YouTube,
-LinkedIn, album covers, Spotify Canvas and print; PNG, JPG, WebP and MP4/WebM export.
+A generative poster maker in the browser. Words cut into cells, rows, waves or rings; a title,
+a date, a place and blocks of text laid out by the rules of the trade; Palinopsia's shader
+sources and effects behind it, in the middle or inside the letters; your own image; sizes for
+social media and print; PNG, JPG, WebP and MP4 or WebM export. In English or in French.
 
-## Use
+Online at **https://filliformes.github.io/posteria/** (GitHub Pages serves the `docs/` folder
+of `main` as is). It also runs from any static web server pointed at `docs/`. Nothing is
+uploaded anywhere: images, fonts, logos and exports stay in the browser.
 
-Online at **https://filliformes.github.io/posteria/** (GitHub Pages serves the `docs/`
-folder of `main` as is). It also works from any static web server pointed at `docs/`. Nothing is uploaded anywhere: images, fonts and exports stay in the
-browser.
+## Getting started
 
-- **Text:** the main words, how they split, capitals.
-- **Middle:** none, your image, or a generated source; whole or cut into pieces; its own
-  chain of effects and colours.
-- **Background:** any source, shown on the whole sheet, in a centre band, or only where a
-  fill uses it; its own chain of effects.
-- **Palinopsia's engines:** Model, Relief, Fur, Lattice, Automata, Marbling and Diffusion
-  are among the sources. Marbling, Relief, Fur and Diffusion take the pointer: click or drag
-  on the poster to draw in them.
-- **Poster from my image** (Middle, once an image is loaded): reads the image's palette (k-means in
-  OKLab), the character of its contours (straight, diagonal, round, textured) and any lettering in
-  it (weight, width, stroke contrast, regularity), then builds a new version: ground, ink and
-  accents (readable contrast kept), layout style, shapes, blank fills, a background shader in
-  those colours, and the closest of the five typefaces. Each press gives another; words, image
-  and composition stay.
-- **Palette from my image** (Colour, once an image is loaded): only the colours, sampled from the
-  image as Poster from my image does it; each press arranges them differently.
-- **Living letters:** the main text's letters reworked by a stack of algorithmic layers, after Ivan
-  Murit's LivingPath (GPL-3.0): melt (blur and threshold), grain (noise), pixels, quality loss, weight
-  (dilate or erode), facets (polygonize), reaction-diffusion (Gray-Scott) and phase separation
-  (Cahn-Hilliard); each layer and the whole stack can be switched off, and the stack can also
-  work the title (at the scale of its own letters). Rewritten for WebGL2 from
-  LivingPath's plugins, at one working size so the preview and the export agree.
-- **Effect switches:** each effect of the background and middle chains has its own on / off
-  switch, and each chain one for all its effects, as in Palinopsia.
+The page opens on a basic poster in lorem ipsum (an imaginary evening at an imaginary hall),
+there only to show what goes where. Replace its words under **Words**, press **Randomize** or
+**Variation** a few times, then pick a size and export under **Output**.
+
+The top bar:
+
+| Button | Key | What it does |
+|---|---|---|
+| Randomize | R | a new style, palette, typeface, shapes and pictures (the words stay) |
+| New layout | N | the same settings, cut another way |
+| Variation | V | a new composition of the title, facts and blocks |
+| Init | | back to the basic poster (tap twice; Undo brings the settings back) |
+| ↶ ↷ | Ctrl+Z, Ctrl+Shift+Z | undo, redo (100 steps) |
+| Pause / Play | Space | the animation |
+| EN / FR | | the language of the interface (English by default, remembered) |
+
+Under them, a bar jumps to each of the panel's five groups. Every section shows, next to its
+name, what it holds. On and off are switches; short choices are buttons side by side; short
+fields sit two to a line. The panel's width can be dragged by its left edge (or set with the
+arrow keys on it); a double click goes back to the usual width.
+
+## Words
+
+- **Text:** the big words in the middle, how they split (letters, words, two words, mixed),
+  capitals, and a switch to hide them.
+- **Frame text:** title and subtitle, date and time, place and address, three blocks. Layouts:
+  composed (Variation), top and bottom, over the text, side rails, none. Typeface, size, a
+  title size of its own (above 100% the title may take more lines, never past the margins),
+  leading, tracking, colour, crop marks. The address sits under the place, a step smaller, or
+  after it where the facts run on one line.
+- **Variation:** a new composition from the trade's rules: a column grid (4, 6 or 12), a modular
+  type scale, one dominant alignment, groups kept together, balance on the diagonal, type
+  fitted to its box. Seven templates (masthead, title at the foot, sidebar, vertical title,
+  diagonal, centred, split), each played differently by its seed.
+- **Type:** 31 typefaces grouped by family (sans, serif, display, pixel and mono, script,
+  experimental), or one of your own (TTF, OTF or WOFF); distortion, cell padding, tracking,
+  solid, outline or shadowed letters, word colours. Tracking shows only where a cell holds more
+  than one letter; in Scatter, distortion stretches each word and padding makes the words
+  smaller.
+- **Elements:** the title, the facts, each block, the sponsors' line and the QR code, each with
+  a lock. Unlocked, an element is outlined on the preview and dragged with the pointer; it snaps
+  to the margins, the centre lines, the main text's area and the other elements, with magenta
+  guides (hold Alt to move it freely); a double click puts it back. Each text group also has its
+  own blend mode, opacity and depth: an extrusion, a long shadow (flat or fading), a perspective
+  turn and tilt, and a bevel lit from a chosen side.
+
+## Look
+
+- **Colour:** eleven palettes and the four colours (ground, ink, two accents). With an image
+  loaded, **Palette from my image** samples its colours; each press arranges them differently
+  (the ground is one of the largest areas, the lightest, the most vivid, the darkest, any of them,
+  or a pale or deep tint), the ink always readable on it.
+- **Layout:** shards, grid, slanted rows, wave, rings, scatter; blank cells and how they are
+  filled (ink, accent, hatching, dots, outline, geometric, shader, mixed), disorder, gutter, cell
+  outlines, word order, margin.
+- **Shapes:** discs, rings, bars, arcs, crosses, blobs, stripes, a halftone field; count, size,
+  colour, blend mode, opacity, behind or over the text.
+- **Living letters:** the centre text's letters reworked by a stack of algorithmic layers, after
+  Ivan Murit's LivingPath: melt (blur and threshold), grain (noise), pixels, quality loss,
+  weight (dilate or erode), facets (polygonize), reaction-diffusion (Gray-Scott) and phase
+  separation (Cahn-Hilliard). Each layer and the whole stack can be switched off; the stack can
+  also work the title, at the scale of its own letters.
+- **Finish:** grain in six kinds (film, colour noise, riso, paper, photocopy, dust and hairs)
+  with size, roughness and whether it moves, made over the whole sheet so it never repeats;
+  misregistration (a copy of the centre letters in Accent 2, slightly off, as in a print whose
+  colours did not line up).
+
+## Pictures
+
+- **Middle:** none, your image (JPG, PNG, WebP, GIF; it can be dropped on the poster) or a
+  generated source; whole or cut into pieces; its area, fit, zoom and position; blend mode and
+  opacity; its own colours, the poster's or two colours; a chain of effects. **Poster from my
+  image** reads the image's palette, the character of its contours and any lettering in it, and
+  builds a new version of the poster from them (colours, layout style, shapes, a background in
+  those colours, the closest of the five built-in typefaces); each press gives another.
+- **Background:** any source, on the whole sheet, in a centre band, or only where a fill uses it;
+  blend mode, opacity, colours, a chain of effects.
+- **Sources and effects:** Palinopsia's 43 sources (seven of them its native engines: Model,
+  Relief, Fur, Lattice, Automata, Marbling, Diffusion; Marbling, Relief, Fur and Diffusion take
+  the pointer, so you can draw in them on the poster), Posteria's five, and Palinopsia's 66
+  effects. Each effect has its own on and off switch, and each chain one for all its effects. The
+  dice at the top of Background and of Middle randomizes that whole part. Effects whose own
+  defaults hardly change a picture start from stronger values (see `tools/tune-fx.cjs`).
+- **Blend modes:** Palinopsia's twenty (normal, 50 add, add, subtract, multiply, screen, overlay,
+  soft light, hard light, darken, lighten, difference, exclusion, dodge, burn, wrap, weave, luma
+  key, consume, lighter colour), plus luminosity, for the image, the background, the shapes and
+  every text group. The ones a 2D canvas computes the same way are drawn by the canvas; the others
+  run through Palinopsia's blend shader in WebGL2 (large exports in tiles).
 - **Picture fills:** letters, blank cells and shapes can show the background or the middle.
-- **Typefaces:** 31, grouped by family in the menus (sans, serif, display, pixel and mono,
-  script, experimental), all under the SIL Open Font License 1.1: five built in, and 26 from
-  Velvetyne and its designers, Degheest Types, Frick, Gap Sans and Gloock, each read only when
-  chosen (`src/fonts/`, licences in `licenses/fonts/`). Or upload your own.
-- **Tracking for the frame text:** its own slider under Frame text. The main text's Tracking
-  shows only where cells hold more than one letter; in Scatter, Distortion stretches each word
-  and Cell padding makes the words smaller.
-- **Title size:** its own slider under Frame text (the Size slider sets the rest); above 100% the
-  title may take more lines, never past the margins.
-- **Dice** at the top of Background and Middle: everything in that part at once (source, its
-  settings, effects, colours, how it shows), the rest of the poster unchanged.
-- **Address:** under the place, set a step smaller and right under it (or after it, on one
-  line, where the facts run on one line).
-- **Variation** (V): a new composition of the title, the facts, the blocks and the main
-  text's area, from the trade's rules: a column grid (4, 6 or 12), a modular type scale, one
-  dominant alignment, groups kept together, balance on the diagonal, type fitted to its box.
-  Seven templates (masthead, title at the foot, sidebar, vertical title, diagonal, centred,
-  split), each played differently by its seed. Style and colours are left as they are.
-- **QR code:** type a link and a code appears where it covers no words, near the facts,
-  dark modules on the lighter of ink and ground with its full quiet zone; size and spot
-  (best place, a corner, or dragged on the poster) and an optional caption with its own size and place (under, over or beside the code).
-- **Elements:** the title, the facts, each block, the sponsors and the QR code are locked by
-  default. Unlocked, an element is outlined on the preview and dragged with the pointer; a double
-  click puts it back (Variation puts every block back too). Each text group also has its own
-  blend mode, opacity and depth: an extrusion, a long shadow (flat or fading), a perspective turn
-  and tilt, and a bevel lit from a chosen side.
-- **Blend modes:** Palinopsia's twenty (normal, 50 add, add, subtract, multiply, screen,
-  overlay, soft light, hard light, darken, lighten, difference, exclusion, dodge, burn, wrap,
-  weave, luma key, consume, lighter colour), plus luminosity, for the image, the background,
-  the shapes and every text group. The ones a 2D canvas computes the same way are drawn by the
-  canvas; the others run through Palinopsia's blend shader in WebGL2 (large exports in tiles).
-- **Sponsors:** up to ten logos with an optional line of text under each, lined up along the
-  foot of the poster (the rest of the layout moves up to make room); balanced by eye (a wide logo
-  sits lower than a square one), in their own colours or in one of the poster's.
-- **Randomize** (R), **New layout** (N), undo and redo.
-- **Zoom:** the bar under the poster (or Ctrl + the wheel, Ctrl + / − / 0 / 1): from the whole poster
-  to 400%, 100% being one poster pixel per screen point. Zoomed in, a navigator shows the whole
-  poster with the part on screen framed: drag in it to move around (or scroll, or drag with the
-  middle button).
-- **Magnetic guides:** a dragged element snaps to the margins, the centre lines, the main text's
-  area and the other elements (Alt to move it freely).
-- **The panel:** five groups (Words, Look, Pictures, Extras, Output) with a bar to jump to each,
-  a line under every section's name saying what it holds, switches for on / off, buttons for
-  short choices, and short fields two to a line.
-- **Grain:** six kinds (film, colour noise, riso, paper, photocopy, dust and hairs) with size,
-  roughness and whether it moves.
-- **Panel width:** drag the panel's left edge (or use the arrow keys on it); a double click
-  goes back to the usual width.
-- **English or French:** the EN / FR switch in the top bar (English by default, remembered in this
-  browser). The French is `src/fr.js`; Palinopsia's shader names and settings stay as Palinopsia
-  writes them.
+
+## Extras
+
+- **QR code:** type a link and a code appears where it covers no words, dark modules on the
+  lighter of ink and ground with its full quiet zone. Code size; an optional caption with its own
+  size and place (under, centred or flush left or right; over; beside the code); a spot (best
+  place, a corner, or dragged on the poster once unlocked under Elements).
+- **Sponsors:** up to ten logos (PNG, SVG, JPG, WebP), each with an optional line of text under
+  it, lined up along the foot of the poster, the rest of the layout moving up to make room.
+  Balanced by eye (a wide logo sits lower than a square one), spread or aligned, in their own
+  colours or in one of the poster's. Moved under Elements, the line goes anywhere and gives its
+  band back to the layout.
+- **Motion:** animation on or off, loop length and cycles, shader speed, layout motion, letter
+  wobble, shape drift, and the moment of the loop shown when still.
+
+## Output
+
+- **Format:** Instagram (post, square, grid, story), Facebook (event, feed, page cover), X,
+  YouTube, LinkedIn, album cover, Spotify Canvas, print (2:3 poster, A4, A3, Letter, Tabloid at
+  300 dpi) or a custom size.
+- **Export:** PNG, JPG or WebP at ½, 1 or 2 times the size (at most 8000 px a side and about
+  16 megapixels); video in MP4 or WebM, one or more loops, recorded in real time.
+- **Zoom:** the bar under the poster, Ctrl + the wheel, or Ctrl + / − / 0 / 1: from the whole
+  poster to 400%, 100% being one poster pixel per screen point. Zoomed in, a navigator shows the
+  whole poster with the part on screen framed: drag in it to move around (or scroll, or drag with
+  the middle button). It can be hidden.
 - **Sessions:** the browser keeps everything between visits (settings in local storage; the
   image, the sponsors' logos, an uploaded font and the drawings in IndexedDB). **Save session**
-  writes one `.json` file with all of it, image, logos and font included; **Open session** resumes it on any device.
-  Drawings are the hand-made logs of Marbling, Relief and Diffusion, replayed by a new engine.
+  writes one `.json` file with all of it; **Open session** resumes it on any device. Drawings are
+  the hand-made logs of Marbling, Relief and Diffusion, replayed by a new engine.
 
 ## Build
 
-`docs/` is generated and committed: a push to `main` updates the site. To rebuild it, with a Palinopsia checkout next to
-this folder (or pass `--palinopsia <path>`):
+`docs/` is generated and committed: a push to `main` updates the site. To rebuild it, with a
+Palinopsia checkout next to this folder (or pass `--palinopsia <path>`):
 
 ```
 npm install
 npm run build
 ```
 
-The build copies Palinopsia's ISF sources and effects (with their shared GLSL and their
-curated random ranges) into `docs/shaders.js`, bundles seven of its native engines from
-its TypeScript into `docs/natives.js` (with the stand-ins in `src/stubs/`), bundles the shader engine into
-`docs/isf.js`, and rewrites `THIRD_PARTY_NOTICES.md` from Palinopsia's register.
+The build copies Palinopsia's ISF sources and effects (with their shared GLSL and their curated
+random ranges) into `docs/shaders.js`, with the stronger effect defaults of `src/fx-strong.json`;
+bundles seven of its native engines from its TypeScript into `docs/natives.js` (with the stand-ins
+in `src/stubs/`); bundles the shader engine into `docs/isf.js` and the QR code generator into
+`docs/qr.js`; embeds the five built-in typefaces in `docs/fonts.js` and copies the others to
+`docs/fonts/` (read when chosen); and rewrites `THIRD_PARTY_NOTICES.md` from Palinopsia's
+register.
+
+`tools/tune-fx.cjs` remakes `src/fx-strong.json`: it runs every effect on a photo in a headless
+browser and, where Palinopsia's defaults change it by less than 4%, keeps the draw within the
+curated ranges closest to a 10% change (it needs Playwright).
+
+Where things are:
+
+| Path | What |
+|---|---|
+| `src/app.js` | the whole app: layout, drawing, panel, sessions, export |
+| `src/page.html` | the page and its styles |
+| `src/i18n.js`, `src/fr.js` | the language switch and the French |
+| `src/isf-engine.js` | the shader engine (ISF runtime, Palinopsia's phases) |
+| `src/natives-entry.ts`, `src/stubs/` | Palinopsia's native engines and their stand-ins |
+| `src/shaders/` | Posteria's own sources and its tone pass |
+| `src/fonts/`, `src/*.woff` | the typefaces |
+| `tools/` | the build, the native engines' bundle, the effect tuner |
+
+## Credits
+
+- Palinopsia (Filliformes, GPL-3.0-or-later): the shaders, effects, native engines and blend
+  modes, run by interactive-shader-format (ISC, Michael Feldstein).
+- LivingPath (Ivan Murit, GPL-3.0): the idea and the layers of Living letters, rewritten here.
+- FRACTURED by Mark Do: the idea of cutting the sheet into cells that each hold one warped word.
+  None of its code is used.
+- Typefaces under the SIL Open Font License 1.1: Anton, Archivo Black, DM Serif Display, Major
+  Mono Display, Space Grotesk (Fontsource); from Velvetyne and its designers, and Degheest Types;
+  Frick, Gap Sans, Gloock. Each with its authors and licence in `THIRD_PARTY_NOTICES.md` and
+  `licenses/`.
+- opentype.js (MIT, Frederik De Bleser), qrcode-generator (MIT, Kazuhiko Arase). QR Code is a
+  registered trademark of DENSO WAVE.
 
 ## License
 
-GPL-3.0-or-later (`LICENSE`), like Palinopsia, whose shaders it carries. Everything that
-comes from someone else is in `THIRD_PARTY_NOTICES.md`.
+GPL-3.0-or-later (`LICENSE`), like Palinopsia, whose shaders it carries. Everything that comes from
+someone else is in `THIRD_PARTY_NOTICES.md`.

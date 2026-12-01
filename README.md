@@ -130,7 +130,7 @@ arrow keys on it); a double click goes back to the usual width.
   the middle button). It can be hidden.
 - **Sessions:** the browser keeps everything between visits (settings in local storage; the
   image, the sponsors' logos, an uploaded font and the drawings in IndexedDB). **Save session**
-  writes one `.json` file with all of it; **Open session** resumes it on any device. Drawings are
+  writes one `.json` file with all of it, named after the optional session name; **Open session** resumes it on any device. Drawings are
   the hand-made logs of Marbling, Relief and Diffusion, replayed by a new engine.
 
 ## Build

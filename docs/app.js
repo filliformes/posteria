@@ -60,7 +60,7 @@ const DEF = {
  midPic:'none', showText:true, midSrc:'organic', midVals:{}, midFx:[], midTone:'own', midSteps:0,
  fillLetters:'none', fillCells:'bg', fillShapes:'none', shSpeed:1,
  spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'normal', spLayer:'behind', spArea:'zone',
- lpFx:[], lpTitle:false, el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
+ sessionName:'', lpFx:[], lpTitle:false, el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
  comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrCapPos:'auto', qrSpot:'auto', qrX:.9, qrY:.92,
  frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, subSize:1, frameTracking:0, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'LOREM IPSUM', sub:'DOLOR SIT AMET PRESENTS', date:'14 MARCH 2031', time:'8 PM - 1 AM', place:'THE VELLUM HALL', addr:'42 QUILL STREET, NOWHERESVILLE',
@@ -1752,7 +1752,10 @@ function makeCtrl(c) {
     const x = el('button', null, 'Remove'); x.disabled = !IMG.has; x.onclick = () => { IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; keepSoon(); LAY = null; dirty = true; syncUI(); }; w.append(b, x);
     row.append(w, el('p', {class: 'note'}, IMG.has ? IMG.name + '. Kept in this browser and in saved sessions.' : 'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.'));
     if (IMG.has) { const pf = el('button', {class: 'main'}, 'Poster from my image'); pf.onclick = posterFromImage; row.append(pf, el('p', {class: 'note'}, 'Reads the colours, the shapes and any lettering in your image, and builds a new version of the poster from them. Each press gives another one; Undo goes back.')); } }
-  else if (c.t === 'settings') { row.className = 'row col'; const w = el('div', {class: 'two'}); const a = el('button', {class: 'main'}, 'Save session'), b = el('button', null, 'Open session'); a.onclick = saveSession; b.onclick = () => $('setFile').click();
+  else if (c.t === 'settings') { row.className = 'row col';
+    const nr = el('div', {class: 'row wide'}); nr.appendChild(el('label', {for: 'c_sessionName'}, 'Session name')); const ni = el('input', {type: 'text', id: 'c_sessionName', placeholder: 'Optional'}); ni.value = S.sessionName || '';
+    ni.oninput = () => { S.sessionName = ni.value; }; ni.onchange = commit; ni.onkeydown = e => { if (e.key === 'Enter') { commit(); saveSession(); } }; nr.appendChild(ni); row.appendChild(nr);
+    const w = el('div', {class: 'two'}); const a = el('button', {class: 'main'}, 'Save session'), b = el('button', null, 'Open session'); a.onclick = saveSession; b.onclick = () => $('setFile').click();
     const z = el('button', null, 'Reset everything'); armed(z, 'Reset everything', 'Tap again to reset', resetAll);
     w.append(a, b); row.append(w, z, el('p', {class: 'note'}, 'A session file holds everything: the settings, your image, the sponsors\' logos, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.')); }
   if (c.note && c.t !== 'area') { const wrap = el('div', {class: 'row col'}); wrap.append(row, el('p', {class: 'note'}, c.note)); return wrap; }
@@ -2029,7 +2032,9 @@ async function saveSession() {
   if (FONTUP) o.font = {name: FONTUP.name, data: toB64(FONTUP.buf)};
   o.logos = []; for (const s of S.sponsors || []) if (s && LOGOS[s.id]) { const l = LOGOS[s.id]; o.logos.push({id: s.id, name: l.name, type: l.blob.type || 'image/png', data: toB64(await l.blob.arrayBuffer())}); }
   const d = new Date(); const day = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  saveFile(new Blob([JSON.stringify(o)], {type: 'application/json'}), 'posteria-session-' + day + '.json');
+  // the file is named after the session when it has a name (letters, digits, dashes), else after the day
+  const nm = (S.sessionName || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).toLowerCase();
+  saveFile(new Blob([JSON.stringify(o)], {type: 'application/json'}), 'posteria-' + (nm ? nm + '-' : 'session-') + day + '.json');
 }
 async function openSession(o) {
   if (o.font && o.font.data) useFont(b64(o.font.data), o.font.name); else { FONTUP = null; delete fonts.upload; }

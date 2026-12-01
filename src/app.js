@@ -38,9 +38,12 @@ const FORMATS = [
  ['YouTube', [['yt-thumb','Thumbnail',1280,720],['yt-banner','Channel banner',2560,1440]]],
  ['LinkedIn', [['li-post','Post 1:1',1200,1200],['li-link','Link / landscape',1200,627]]],
  ['Music', [['album','Album cover',3000,3000],['sp-canvas','Spotify Canvas 9:16',1080,1920]]],
+ ['Bandcamp', [['bc-head','Custom header',975,180],['bc-art','Album art',3000,3000],['bc-bg','Background image',1920,1080]]],
  ['Print', [['poster23','Poster 2:3',2400,3600],['a4','A4, 300 dpi',2480,3508],['a3','A3, 300 dpi',3508,4961],['letter','Letter, 300 dpi',2550,3300],['tabloid','Tabloid 11×17, 300 dpi',3300,5100]]],
  ['Other', [['custom','Custom size',0,0]]]];
 const FMT = {}; FORMATS.forEach(([g, l]) => l.forEach(f => FMT[f[0]] = {g, l: f[1], w: f[2], h: f[3]}));
+// what a site takes: its file types, its largest file, and whether the size must stay exact (no ½ × or 2 ×)
+const LIMITS = {'bc-head': {max: 2e6, types: ['png', 'jpeg', 'gif'], exact: true}, 'bc-art': {max: 10e6, types: ['png', 'jpeg', 'gif']}, 'bc-bg': {max: 2e6, types: ['png', 'jpeg', 'gif']}};
 
 /* ---------- palettes: bg, ink, accent 1, accent 2 ---------- */
 const PALETTES = {
@@ -2334,12 +2337,23 @@ function vidType() { if (!window.MediaRecorder) return null; for (const t of ['v
 function videoNote() { const t = vidType(); if (!t) return 'This browser cannot record video.'; return 'Records the loop (or several) in real time as ' + (t.includes('mp4') ? 'MP4' : 'WebM') + '. Type, shapes and grain loop seamlessly; most shaders run on their own clock and do not. Large print sizes are scaled to 1920 px on the long side.' + (t.includes('mp4') ? '' : ' Instagram wants MP4: Safari and recent Chrome record it.'); }
 async function exportImage() {
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
-  const [W, H] = dims(), k = exportK(W, H); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const lim = LIMITS[S.format]; const [W, H] = dims(), k = lim && lim.exact ? 1 : exportK(W, H); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
   const keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true;
   try { layout(W, H); const cx = c.getContext('2d'); if (!cx) throw new Error('the browser refused a canvas this large'); render(cx, k, W, H); }
   catch (e) { toast('The export failed: ' + (e.message || e)); return; } finally { exporting = false; PH = keep; dirty = true; }
-  const type = 'image/' + S.imgType; c.toBlob(b => { if (!b) { toast('The image was too large for this browser.'); return; } const ext = (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg'); if (b.type !== type) toast('This browser wrote ' + ext.toUpperCase() + ' instead.'); saveFile(b, fileBase() + '.' + ext); }, type, S.jpgQ);
-  if (k < S.exportScale) toast('Scaled down to ' + c.width + ' × ' + c.height + ' px, the most this browser takes.');
+  const blob = (t, q) => new Promise(r => c.toBlob(r, t, q));
+  let type = 'image/' + (lim && !lim.types.includes(S.imgType) ? 'png' : S.imgType), b = await blob(type, S.jpgQ); const notes = [];
+  if (!b) { toast('The image was too large for this browser.'); return; }
+  const swapped = lim && type !== 'image/' + S.imgType;
+  // over the site's limit: JPG, then a lower quality, until it fits
+  if (lim && b.size > lim.max) { for (const q of [.92, .85, .78, .7, .6, .5]) { const j = await blob('image/jpeg', q); if (j && j.type === 'image/jpeg') { b = j; type = 'image/jpeg'; if (j.size <= lim.max) break; } }
+    notes.push(b.size <= lim.max ? 'Saved as JPG to stay under ' + lim.max / 1e6 + ' MB.' : 'Still over ' + lim.max / 1e6 + ' MB: try 1 × or less grain.'); }
+  else if (swapped) notes.push(S.imgType.toUpperCase() + ' is not taken there: saved as PNG.');
+  const ext = (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg'); if (!lim && b.type !== type) notes.push('This browser wrote ' + ext.toUpperCase() + ' instead.');
+  saveFile(b, fileBase() + '.' + ext);
+  if (k < S.exportScale && !(lim && lim.exact)) notes.push('Scaled down to ' + c.width + ' × ' + c.height + ' px, the most this browser takes.');
+  else if (lim && lim.exact && S.exportScale !== 1) notes.push('Kept at ' + c.width + ' × ' + c.height + ' px, the size the site asks for.');
+  if (notes.length) toast(notes[0]); // the one that matters most
 }
 async function exportVideo() {
   const type = vidType(); if (!type) { toast('This browser cannot record video.'); return; } if (recording) return;

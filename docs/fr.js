@@ -180,6 +180,10 @@ I18N.add({'All the effects are on: click to turn them all off': 'Tous les effets
   'All the effects are off: click to turn them all on': 'Tous les effets sont coupés : cliquer pour tous les activer',
   'Off: click to turn it on': 'Coupé : cliquer pour l\'activer', 'On: click to turn it off': 'Actif : cliquer pour le couper'});
 I18N.rule(/^(\d+) of (\d+) effects on: click to turn them all on$/, m => m[1] + ' effets actifs sur ' + m[2] + S + ': cliquer pour tous les activer');
+I18N.add({'Caption place': 'Place de la légende', 'Under, on the side of the code': 'Dessous, du côté du code', 'Under, centred': 'Dessous, centrée', 'Under, left': 'Dessous, à gauche',
+  'Under, right': 'Dessous, à droite', 'Over, centred': 'Dessus, centrée', 'Over, left': 'Dessus, à gauche', 'Over, right': 'Dessus, à droite', 'Left of the code': 'À gauche du code', 'Right of the code': 'À droite du code',
+  'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.':
+    "Interlettrage : ici chaque case contient une seule lettre (Texte, Découpe : Lettres), il n'y a donc pas d'espacement à régler. Le texte du cadre a le sien, dans Texte du cadre."});
 I18N.add({'Sans': 'Linéales', 'Serif': 'Empattements', 'Display': 'Titrage', 'Pixel and mono': 'Pixel et chasse fixe', 'Script': 'Scriptes', 'Experimental': 'Expérimentales', 'Your own': 'Les vôtres',
   'Randomize the whole background': "Tout l'arrière-plan au hasard", 'Randomize the whole middle': 'Tout le centre au hasard', 'Title size': 'Taille du titre',
   'The title alone. Above 100% it may break onto more lines; it never runs past the margins.': 'Le titre seul. Au-delà de 100 % il peut passer sur plus de lignes ; il ne dépasse jamais les marges.'});

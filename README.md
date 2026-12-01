@@ -39,6 +39,9 @@ browser.
   script, experimental), all under the SIL Open Font License 1.1: five built in, and 26 from
   Velvetyne and its designers, Degheest Types, Frick, Gap Sans and Gloock, each read only when
   chosen (`src/fonts/`, licences in `licenses/fonts/`). Or upload your own.
+- **Tracking for the frame text:** its own slider under Frame text. The main text's Tracking
+  shows only where cells hold more than one letter; in Scatter, Distortion stretches each word
+  and Cell padding makes the words smaller.
 - **Title size:** its own slider under Frame text (the Size slider sets the rest); above 100% the
   title may take more lines, never past the margins.
 - **Dice** at the top of Background and Middle: everything in that part at once (source, its
@@ -52,7 +55,7 @@ browser.
   split), each played differently by its seed. Style and colours are left as they are.
 - **QR code:** type a link and a code appears where it covers no words, near the facts,
   dark modules on the lighter of ink and ground with its full quiet zone; size and spot
-  (best place, a corner, or dragged on the poster) and an optional caption with its own size.
+  (best place, a corner, or dragged on the poster) and an optional caption with its own size and place (under, over or beside the code).
 - **Elements:** the title, the facts, each block, the sponsors and the QR code are locked by
   default. Unlocked, an element is outlined on the preview and dragged with the pointer; a double
   click puts it back (Variation puts every block back too). Each text group also has its own

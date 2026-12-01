@@ -60,8 +60,8 @@ const DEF = {
  fillLetters:'none', fillCells:'bg', fillShapes:'none', shSpeed:1,
  spKind:'none', spCount:4, spSize:.5, spColor:'a2', spAlpha:1, spBlend:'normal', spLayer:'behind', spArea:'zone',
  lpFx:[], el:{}, spoOn:false, sponsors:[], spoSize:1, spoColor:'original', spoAlign:'spread',
- comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrSpot:'auto', qrX:.9, qrY:.92,
- frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, leading:1.05, infoColor:'ink', cropMarks:true,
+ comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrCapPos:'auto', qrSpot:'auto', qrX:.9, qrY:.92,
+ frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, frameTracking:0, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'JEU FORMES•ONDES', sub:'PAR LE LABORATOIRE FORMES•ONDES', date:'27 JANVIER 2027', time:'19H - 23H', place:'LA CALE', addr:'6838 ST-HUBERT',
  blockA:'SOIRÉE DE JAMS\nÉLECTRONIQUES\nEXPÉRIMENTAUX\nABSTRAITS\n\nAPPORTEZ UN INSTRUMENT/MACHINE', blockB:'SON | VIDEO | PLAISIR', blockC:'ENTRÉE GRATUITE / FREE\nOUVERT À TOUS•TES\nBIENVENUE AU PUBLIC',
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
@@ -121,18 +121,19 @@ function fillGeom(ctx, g, map) {
   ctx.beginPath();
   for (const c of g.cs) { let p = map(c[0][0], c[0][1]); ctx.moveTo(p[0], p[1]); for (let i = 1; i < c.length; i++) { p = map(c[i][0], c[i][1]); ctx.lineTo(p[0], p[1]); } ctx.closePath(); }
 }
-function textPath(ctx, font, str, x, y, size) {
+function textPath(ctx, font, str, x, y, size, tr = 0) {
   str = '' + str; const gl = font.stringToGlyphs(str).filter(g => g.index !== 0); let cx = x; const sc = size / font.unitsPerEm;
   for (let i = 0; i < gl.length; i++) {
     for (const c of gl[i].getPath(cx, y, size).commands) {
       if (c.type === 'M') ctx.moveTo(c.x, c.y); else if (c.type === 'L') ctx.lineTo(c.x, c.y);
       else if (c.type === 'Q') ctx.quadraticCurveTo(c.x1, c.y1, c.x, c.y); else if (c.type === 'C') ctx.bezierCurveTo(c.x1, c.y1, c.x2, c.y2, c.x, c.y); else if (c.type === 'Z') ctx.closePath();
     }
-    cx += gl[i].advanceWidth * sc + (i < gl.length - 1 ? font.getKerningValue(gl[i], gl[i + 1]) * sc : 0);
+    cx += gl[i].advanceWidth * sc + (i < gl.length - 1 ? font.getKerningValue(gl[i], gl[i + 1]) * sc + tr * size : 0);
   }
 }
-const textW = (font, str, size) => { const gl = font.stringToGlyphs('' + str).filter(g => g.index !== 0); let w = 0; const sc = size / font.unitsPerEm;
-  for (let i = 0; i < gl.length; i++) w += gl[i].advanceWidth * sc + (i < gl.length - 1 ? font.getKerningValue(gl[i], gl[i + 1]) * sc : 0); return w; };
+const textWT = (font, str, size, tr) => { const gl = font.stringToGlyphs('' + str).filter(g => g.index !== 0); let w = 0; const sc = size / font.unitsPerEm;
+  for (let i = 0; i < gl.length; i++) w += gl[i].advanceWidth * sc + (i < gl.length - 1 ? font.getKerningValue(gl[i], gl[i + 1]) * sc + tr * size : 0); return w; };
+const textW = (font, str, size) => textWT(font, str, size, 0);
 const capH = (font, size) => ((font.tables.os2 && font.tables.os2.sCapHeight) || font.ascender * .7) / font.unitsPerEm * size;
 
 /* ---------- text splitting ---------- */
@@ -173,6 +174,7 @@ function fitMap(q, ga) {
 
 /* ---------- frame text and the zone it leaves ---------- */
 function frameGeom(W, H, mnR) {
+  const textW = (f, t, z) => textWT(f, t, z, S.frameTracking || 0);
   if (S.frame === 'composed') { if (!S.comp) S.comp = {...COMP_DEF}; return compGeom(W, H, mnR); }
   const mn = mnR || Math.min(W, H), m = mn * S.margin, avail = W - 2 * m; const ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont);
   // Blank lines inside a block are kept (a gap), blank lines at its ends are not.
@@ -186,7 +188,7 @@ function frameGeom(W, H, mnR) {
   let fs = mn * .024 * S.frameSize, items, topH, botH, rail;
   for (let it = 0; it < 10; it++) {
     const TS = S.titleSize || 1, B = fs * 2.1 * TS, lead = fs * 1.22 * S.leading, cf = capH(ff, fs); items = []; rail = 0; topH = 0; botH = 0;
-    const put = (t, x, y, size, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size, al, rot}); };
+    const put = (t, x, y, size, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size, al, rot, tr: S.frameTracking || 0}); };
     if (blocks.length) {
       const gap = fs * 2, ws = blocks.map(b => wOf(b, fs)); let cols;
       if (blocks.length < 3 || (ws[0] + gap + ws[1] / 2 <= avail / 2 && ws[2] + gap + ws[1] / 2 <= avail / 2)) cols = blocks.length === 1 ? [[blocks[0], 'l']] : blocks.length === 2 ? [[blocks[0], 'l'], [blocks[1], 'r']] : [[blocks[0], 'l'], [blocks[1], 'c'], [blocks[2], 'r']];
@@ -254,6 +256,7 @@ function variation() {
   toast('Composition: ' + COMP_NAMES[t] + ', ' + S.comp.cols + ' columns');
 }
 function compGeom(W, H, mnR) {
+  const textW = (f, t, z) => textWT(f, t, z, S.frameTracking || 0);
   const c = S.comp; const mn = mnR || Math.min(W, H), m = mn * S.margin; const ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont);
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
   const blocks = ['blockA', 'blockB', 'blockC'].map(k => lines(S[k]).map(t => tagged(t, k))).filter(b => b.length);
@@ -265,7 +268,7 @@ function compGeom(W, H, mnR) {
     items = []; const lead = s => s * 1.22 * S.leading, gut = Math.max(s0 * 1.2, mn * .015);
     const colW = (W - 2 * m - gut * (N - 1)) / N, cx = i => m + i * (colW + gut), cr = i => cx(i) + colW;
     const span = (a, b) => A === 'l' ? [cx(a), cr(b)] : [W - cr(b), W - cx(a)]; // columns a..b counted from the dominant side
-    const put = (t, x, y, s, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size: s, al, rot}); };
+    const put = (t, x, y, s, al, rot) => { if (t) items.push({t: '' + t, k: t.k || 'title', x, y, size: s, al, rot, tr: S.frameTracking || 0}); };
     const xAt = (x0, x1, al) => al === 'l' ? x0 : al === 'r' ? x1 : (x0 + x1) / 2;
     // a stack of lines [{t, s}] in [x0, x1], from its top (down) or its bottom (up); returns its height
     const stackH = ls => ls.length ? ch(ls[0].s) + ls.slice(1).reduce((h, l) => h + lead(l.s), 0) : 0;
@@ -364,7 +367,7 @@ function compGeom(W, H, mnR) {
 }
 // The rectangle a frame text item covers (its cap height above the baseline, a little below it).
 function itemBox(it, ff) {
-  const w = textW(ff, it.t, it.size), h = capH(ff, it.size), d = it.size * .22;
+  const w = textWT(ff, it.t, it.size, it.tr || 0), h = capH(ff, it.size), d = it.size * .22;
   const x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0; let b = [x0, -h, x0 + w, d];
   if (it.rot) { const s = it.rot; const pts = [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map(([x, y]) => s > 0 ? [-y, x] : [y, -x]); b = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
   return [it.x + b[0], it.y + b[1], it.x + b[2], it.y + b[3]];
@@ -390,29 +393,41 @@ function qrColours() {
 // Placement: the code's visible square stays inside the margins; with its quiet zone and caption it must
 // not touch any frame text. Auto prefers the lower right, then the other corners, close to the margins;
 // if only the main text's area is free there, that area gives up the room.
+// The caption: under the code (centred, or flush to one side), over it, or beside it, half way up. Auto puts it
+// under the code, flush to the side the code sits on, so it lines up with the margin.
+function qrCap(x, y, v, n, cap, capS, ff, W) {
+  if (!cap) return null; const q = v / n * 4, w = textW(ff, cap, capS), ch = capH(ff, capS), g = capS * .45; let pos = S.qrCapPos || 'auto';
+  if (pos === 'auto') pos = x + v / 2 > W / 2 ? 'br' : 'bl';
+  let bx, base;
+  if (pos === 'left' || pos === 'right') { bx = pos === 'left' ? x - q - g - w : x + v + q + g; base = y + v / 2 + ch / 2; }
+  else { const above = pos[0] === 't'; base = above ? y - q - g - capS * .22 : y + v + q + g + ch; const al = pos[1];
+    bx = al === 'c' ? x + v / 2 - w / 2 : al === 'r' ? x + v - w : x; }
+  return {x: bx, y: base, s: capS, box: [bx, base - ch, bx + w, base + capS * .22]};
+}
 function qrPlace(F, W, H, mnR, extra) {
   const url = (S.qrUrl || '').trim(); if (!url || !window.PQR) return null; const M = qrMatrix(url); if (!M) return null;
   const mn = mnR || Math.min(W, H), m = F.m; let vs = mn * .12 * S.qrSize; const cap = prep(S.qrCaption || ''), capS = F.fs * .9 * (S.qrCapSize || 1);
-  const ff = F.ff; const capH0 = cap ? capH(ff, capS) * 1.9 : 0;
+  const ff = F.ff;
   const obstacles = [...F.items.map(i => itemBox(i, ff)), ...(extra || [])];
-  const capW = cap ? textW(ff, cap, capS) : 0;
-  const foot = (x, y, v) => { const q = v / M.n * 4, right = x + v / 2 > W / 2, cw = Math.max(v + q, capW);
-    return right ? [Math.min(x - q, x + v - cw), y - q, x + v + q, y + v + q + (cap ? capH0 : 0)] : [x - q, y - q, Math.max(x + v + q, x + cw), y + v + q + (cap ? capH0 : 0)]; };
-  const make = (x, y, v) => ({x, y, v, n: M.n, cap, capS, capRight: x + v / 2 > W / 2});
+  // what the code takes: itself, its quiet zone and its caption
+  const foot = (x, y, v) => { const q = v / M.n * 4, c = qrCap(x, y, v, M.n, cap, capS, ff, W), b = [x - q, y - q, x + v + q, y + v + q]; return c ? union(b, c.box) : b; };
+  const make = (x, y, v) => ({x, y, v, n: M.n, cap, capS, c: qrCap(x, y, v, M.n, cap, capS, ff, W)});
+  const inside = (f, x0, y0, x1, y1) => f[0] >= x0 - 1 && f[1] >= y0 - 1 && f[2] <= x1 + 1 && f[3] <= y1 + 1;
   // placed by hand: qrX, qrY are the code's centre, a share of the sheet (HS: the whole sheet's height)
-  if (S.qrSpot === 'custom') { const HS = H + (F.res || 0); const q = vs / M.n * 4; return make(clamp(S.qrX * W - vs / 2, q, W - vs - q), clamp(S.qrY * HS - vs / 2, q, HS - vs - capH0 - q), vs); }
+  if (S.qrSpot === 'custom') { const HS = H + (F.res || 0); const q = vs / M.n * 4; return make(clamp(S.qrX * W - vs / 2, q, W - vs - q), clamp(S.qrY * HS - vs / 2, q, HS - vs - q), vs); }
   const corners = {br: [W - m, H - m, 0], bl: [m, H - m, .18], tr: [W - m, m, .3], tl: [m, m, .42]};
   const want = S.qrSpot === 'auto' ? Object.keys(corners) : [S.qrSpot];
   const Z = F.zone, zr = [Z.x0, Z.y0, Z.x1, Z.y1];
   for (let tries = 0; tries < 4; tries++, vs *= .85) {
     let best = null; const step = vs / 5;
     const xs = [], ys = []; for (let x = m; x <= W - m - vs + .1; x += step) xs.push(x); xs.push(W - m - vs);
-    for (let y = m; y <= H - m - vs - capH0 + .1; y += step) ys.push(y); ys.push(H - m - vs - capH0);
+    for (let y = m; y <= H - m - vs + .1; y += step) ys.push(y); ys.push(H - m - vs);
     for (const x of xs) for (const y of ys) {
       const f = foot(x, y, vs); if (obstacles.some(o => overlap(o, f) > 0)) continue;
+      const c = qrCap(x, y, vs, M.n, cap, capS, ff, W); if (c && !inside(c.box, m, m, W - m, H - m)) continue; // the caption stays inside the margins
       const zo = overlap(zr, f) / (vs * vs);
-      for (const k of want) { const [ax, ay, pen] = corners[k]; const dx = (ax > W / 2 ? ax - (x + vs) : x - ax) / W, dy = (ay > H / 2 ? ay - (y + vs + capH0) : y - ay) / H;
-        const sc = zo * 4 + Math.hypot(dx, dy) * 3 + pen; if (!best || sc < best.sc) best = {sc, x, y, zo}; }
+      for (const k of want) { const [ax, ay, pen] = corners[k]; const dx = (ax > W / 2 ? ax - f[2] : f[0] - ax) / W, dy = (ay > H / 2 ? ay - f[3] : f[1] - ay) / H;
+        const sc = zo * 4 + Math.hypot(Math.max(0, dx), Math.max(0, dy)) * 3 + pen; if (!best || sc < best.sc) best = {sc, x, y, zo}; }
     }
     if (best && (best.zo === 0 || tries === 3)) {
       if (best.zo > 0) { // the main text's area gives way: from below or from above, whichever keeps more of it
@@ -431,8 +446,7 @@ function drawQR(ctx, Q) {
   ctx.fillStyle = dark; ctx.beginPath();
   for (let r = 0; r < M.n; r++) for (let c = 0; c < M.n; c++) if (M.dark(r, c)) ctx.rect(Q.x + c * u - .01, Q.y + r * u - .01, u + .02, u + .02);
   ctx.fill();
-  if (Q.cap) { const ff = LAY.F.ff; ctx.fillStyle = S.infoColor === 'a1' ? S.a1 : S.infoColor === 'a2' ? S.a2 : S.ink; const w = textW(ff, Q.cap, Q.capS);
-    ctx.beginPath(); textPath(ctx, ff, Q.cap, Q.capRight ? Q.x + Q.v - w : Q.x, Q.y + Q.v + q + capH(ff, Q.capS) * 1.3, Q.capS); ctx.fill(); }
+  if (Q.c) { ctx.fillStyle = infoCol(); ctx.beginPath(); textPath(ctx, LAY.F.ff, Q.cap, Q.c.x, Q.c.y, Q.c.s); ctx.fill(); }
 }
 
 /* ---------- layouts ---------- */
@@ -505,7 +519,7 @@ function layout(W, H) {
     L.forEach((s, i) => { const t = wts[i] / ws * R * .92; cells.push({orbit: true, c, ro, t: t - gap, g: geom(S.font, s), col: colr(), a0: r() * TAU, dir: i % 2 ? -1 : 1}); ro -= t; });
   } else {
     const ch = chunks(r);
-    ch.forEach((s, i) => { const g = geom(S.font, s); let h = mn * (.07 + r() * r() * .32); let w = h * Math.min(g.aspect, 6); const rot = (r() - .5) * S.jitter * 2.4;
+    ch.forEach((s, i) => { const g = geom(S.font, s); let h = mn * (.07 + r() * r() * .32) * (1 - S.pad * 1.4); let w = h * Math.min(g.aspect, 6); const sx = Math.exp((r() - .5) * 2.4 * S.stretch); w *= sx; h /= Math.sqrt(sx); const rot = (r() - .5) * S.jitter * 2.4;
       // the rotated box's extent, shrunk until it fits the area, then placed inside it
       const ext = (w, h) => [Math.abs(w * Math.cos(rot)) + Math.abs(h * Math.sin(rot)), Math.abs(w * Math.sin(rot)) + Math.abs(h * Math.cos(rot))];
       let [ex, ey] = ext(w, h); const f = Math.min(1, zw * .96 / ex, zh * .96 / ey); w *= f; h *= f; [ex, ey] = ext(w, h);
@@ -1033,8 +1047,8 @@ const union = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[
 const plainEl = e => (OLD_BLEND[e.blend] || e.blend) === 'normal' && e.alpha >= 1 && e.depth === 'none' && !e.tiltX && !e.tiltY && !e.bevel;
 // a text item's outline into the current path; proj (poster point -> poster point) bends it in perspective
 function itemPath(x, ff, it, proj) {
-  const w = textW(ff, it.t, it.size), x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0;
-  if (!proj) { x.save(); x.translate(it.x, it.y); if (it.rot) x.rotate(it.rot * Math.PI / 2); textPath(x, ff, it.t, x0, 0, it.size); x.restore(); return; }
+  const tr = it.tr || 0, w = textWT(ff, it.t, it.size, tr), x0 = it.al === 'r' ? -w : it.al === 'c' ? -w / 2 : 0;
+  if (!proj) { x.save(); x.translate(it.x, it.y); if (it.rot) x.rotate(it.rot * Math.PI / 2); textPath(x, ff, it.t, x0, 0, it.size, tr); x.restore(); return; }
   const a = (it.rot || 0) * Math.PI / 2, cs = Math.cos(a), sn = Math.sin(a);
   const gl = ff.stringToGlyphs(it.t).filter(g => g.index !== 0); let cx = x0; const sc = it.size / ff.unitsPerEm;
   const P = (gx, gy) => proj(it.x + gx * cs - gy * sn, it.y + gx * sn + gy * cs);
@@ -1046,7 +1060,7 @@ function itemPath(x, ff, it, proj) {
       else if (c.type === 'C') { for (let s = 1; s <= 8; s++) { const t = s / 8, m = 1 - t; const p = P(m * m * m * px + 3 * m * m * t * c.x1 + 3 * m * t * t * c.x2 + t * t * t * c.x, m * m * m * py + 3 * m * m * t * c.y1 + 3 * m * t * t * c.y2 + t * t * t * c.y); x.lineTo(p[0], p[1]); } px = c.x; py = c.y; }
       else if (c.type === 'Z') x.closePath();
     }
-    cx += gl[i].advanceWidth * sc + (i < gl.length - 1 ? ff.getKerningValue(gl[i], gl[i + 1]) * sc : 0);
+    cx += gl[i].advanceWidth * sc + (i < gl.length - 1 ? ff.getKerningValue(gl[i], gl[i + 1]) * sc + tr * it.size : 0);
   }
 }
 // Perspective: the group turns about its vertical axis (Turn) and its horizontal one (Tilt), up to 60°, seen
@@ -1348,8 +1362,7 @@ function elBoxes() {
   if (S.frame !== 'off') for (const it of LAY.F.items) { const b = itemBox(it, LAY.F.ff); g[it.k] = g[it.k] ? union(g[it.k], b) : b; }
   for (const k of TEXT_ELS) if (g[k]) { const p = LAY.F.fs * .3; out.push({k, b: [g[k][0] - p, g[k][1] - p, g[k][2] + p, g[k][3] + p]}); }
   if (LAY.sp) { const p = LAY.F.fs * .3, b = LAY.sp.box; out.push({k: 'sponsors', b: [b[0] - p, b[1] - p, b[2] + p, b[3] + p]}); }
-  if (LAY.qr) { const Q = LAY.qr, q = Q.v / Q.n * 4, cw = Q.cap ? textW(LAY.F.ff, Q.cap, Q.capS) : 0, x0 = Q.capRight ? Math.min(Q.x, Q.x + Q.v - cw) : Q.x, x1 = Q.capRight ? Q.x + Q.v : Math.max(Q.x + Q.v, Q.x + cw);
-    out.push({k: 'qr', b: [x0 - q, Q.y - q, x1 + q, Q.y + Q.v + q + (Q.cap ? capH(LAY.F.ff, Q.capS) * 1.9 : 0)]}); }
+  if (LAY.qr) { const Q = LAY.qr, q = Q.v / Q.n * 4, b = [Q.x - q, Q.y - q, Q.x + Q.v + q, Q.y + Q.v + q]; out.push({k: 'qr', b: Q.c ? union(b, Q.c.box) : b}); }
   return out;
 }
 const posterPt = e => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * LAY.W, (e.clientY - r.top) / r.height * LAY.H]; };
@@ -1463,7 +1476,8 @@ const SECTIONS = [
   {k:'font', l:'Typeface', t:'font'},
   {k:'stretch', l:'Distortion', t:'rng', min:0, max:1, step:.01, fmt:v=>Math.round(v*100)+'%'},
   {k:'pad', l:'Cell padding', t:'rng', min:0, max:.4, step:.01},
-  {k:'tracking', l:'Tracking', t:'rng', min:-.05, max:.3, step:.005},
+  {k:'tracking', l:'Tracking', t:'rng', min:-.05, max:.3, step:.005, show:()=>!oneLetter()},
+  {k:'_trnote', t:'note', text:'Tracking: here every cell holds one letter (Text, Split: Letters), so there is no spacing to set. The frame text has its own, under Frame text.', show:()=>oneLetter()},
   {k:'letter', l:'Letters', t:'sel', o:[['solid','Solid'],['outline','Outline'],['shadow','Solid + shadow']]},
   {k:'strokeW', l:'Outline width', t:'rng', min:.3, max:5, step:.1, show:()=>S.letter==='outline'},
   {k:'colorMode', l:'Word colours', t:'sel', o:[['ink','Ink only'],['two','Ink + accent 1'],['all','Ink + both accents']]}]],
@@ -1486,6 +1500,7 @@ const SECTIONS = [
   {k:'frameSize', l:'Size', t:'rng', min:.5, max:2.2, step:.01, show:()=>S.frame!=='off'},
   {k:'titleSize', l:'Title size', t:'rng', min:.3, max:2.5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.frame!=='off', note:'The title alone. Above 100% it may break onto more lines; it never runs past the margins.'},
   {k:'leading', l:'Leading', t:'rng', min:.8, max:1.8, step:.01, show:()=>S.frame!=='off'},
+  {k:'frameTracking', l:'Tracking', t:'rng', min:-.05, max:.4, step:.005, show:()=>S.frame!=='off'},
   {k:'cropMarks', l:'Crop marks', t:'chk'},
   {k:'infoColor', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2']], show:()=>S.frame!=='off'},
   {k:'brand', l:'Title', t:'txt', show:()=>S.frame!=='off'}, {k:'sub', l:'Subtitle', t:'txt', show:()=>S.frame!=='off'},
@@ -1496,6 +1511,7 @@ const SECTIONS = [
   {k:'qrUrl', l:'Link', t:'txt', note:'Leave it empty for no code. Check it with your phone before printing.'},
   {k:'qrCaption', l:'Caption', t:'txt', show:()=>!!(S.qrUrl||'').trim()},
   {k:'qrSize', l:'Code size', t:'rng', min:.5, max:2, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!(S.qrUrl||'').trim()},
+  {k:'qrCapPos', l:'Caption place', t:'sel', o:[['auto','Under, on the side of the code'],['bc','Under, centred'],['bl','Under, left'],['br','Under, right'],['tc','Over, centred'],['tl','Over, left'],['tr','Over, right'],['left','Left of the code'],['right','Right of the code']], show:()=>!!(S.qrUrl||'').trim()&&!!(S.qrCaption||'').trim()},
   {k:'qrCapSize', l:'Caption size', t:'rng', min:.5, max:3, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!(S.qrUrl||'').trim()&&!!(S.qrCaption||'').trim()},
   {k:'qrSpot', l:'Spot', t:'sel', o:[['auto','Best place'],['br','Lower right'],['bl','Lower left'],['tr','Upper right'],['tl','Upper left'],['custom','Where I put it']], show:()=>!!(S.qrUrl||'').trim(), note:'To place it yourself, unlock it under Elements and drag it on the poster.'}]],
  ['Sponsors', false, [
@@ -1519,6 +1535,7 @@ const SECTIONS = [
  ['Export', true, [{k:'_export', t:'export'}]],
  ['Settings', false, [{k:'_settings', t:'settings'}]]];
 
+const oneLetter = () => S.split === 'letters' && ['shards', 'grid', 'scatter'].includes(S.style);
 const fmtV = (c, v) => c.fmt ? c.fmt(v) : (Math.abs(v) < 10 && c.step < 1 ? (+v).toFixed(2) : String(v));
 function el(tag, attrs, html) { const e = document.createElement(tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (html != null) e.textContent = html; return e; }
 const rowsBy = {};

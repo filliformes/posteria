@@ -123,13 +123,19 @@ arrow keys on it); a double click goes back to the usual width.
 
 - **Format:** Instagram (post, square, grid, story), Facebook (event, feed, page cover), X,
   YouTube, LinkedIn, album cover, Spotify Canvas, Bandcamp (custom header 975 × 180, album art
-  3000 × 3000, background image 1920 × 1080), print (2:3 poster, A4, A3, Letter, Tabloid at
+  3000 × 3000, background 2560 × 1440), print (2:3 poster, A4, A3, Letter, Tabloid at
   300 dpi) or a custom size.
 - **Export:** PNG, JPG or WebP at ½, 1 or 2 times the size (at most 8000 px a side; about 16
   megapixels on Safari); video in MP4 or WebM, one or more loops, recorded in real time. Bandcamp
   formats keep to what the site takes: PNG or JPG (WebP becomes PNG), the header always at
   975 × 180, and a file over the limit (2 MB for the header and background, 10 MB for the album
   art) saved as JPG at the quality that fits.
+- **Bandcamp header and background.** The header holds only the title, as large as its 180 px allow,
+  and the art under it (anything smaller would be a few pixels high there). The background puts a
+  composition of the art on each side, without words, each with its own seed, and leaves the
+  middle (1040 px) to the ground: Bandcamp's page column covers it. In Bandcamp's Edit Design, set
+  Align to Center, untick Repeat Horizontally, and give Background Color the poster's ground
+  colour so the page carries on past the image.
 - **PSD with layers** (Photoshop): each part on its own layer, bottom to top (ground, background
   picture, shapes, middle picture, blank cells, misregistration, centre text, cell outlines,
   title, facts, each block, sponsors, crop marks, grain, QR code), cropped to what it holds, with

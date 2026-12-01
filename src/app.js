@@ -38,7 +38,7 @@ const FORMATS = [
  ['YouTube', [['yt-thumb','Thumbnail',1280,720],['yt-banner','Channel banner',2560,1440]]],
  ['LinkedIn', [['li-post','Post 1:1',1200,1200],['li-link','Link / landscape',1200,627]]],
  ['Music', [['album','Album cover',3000,3000],['sp-canvas','Spotify Canvas 9:16',1080,1920]]],
- ['Bandcamp', [['bc-head','Custom header',975,180],['bc-art','Album art',3000,3000],['bc-bg','Background image',1920,1080]]],
+ ['Bandcamp', [['bc-head','Custom header',975,180],['bc-art','Album art',3000,3000],['bc-bg','Background (sides)',2560,1440]]],
  ['Print', [['poster23','Poster 2:3',2400,3600],['a4','A4, 300 dpi',2480,3508],['a3','A3, 300 dpi',3508,4961],['letter','Letter, 300 dpi',2550,3300],['tabloid','Tabloid 11×17, 300 dpi',3300,5100]]],
  ['Other', [['custom','Custom size',0,0]]]];
 const FMT = {}; FORMATS.forEach(([g, l]) => l.forEach(f => FMT[f[0]] = {g, l: f[1], w: f[2], h: f[3]}));
@@ -186,6 +186,7 @@ function fitMap(q, ga) {
 /* ---------- frame text and the zone it leaves ---------- */
 function frameGeom(W, H, mnR) {
   const textW = (f, t, z) => textWT(f, t, z, S.frameTracking || 0);
+  if (S.format === 'bc-head' && S.frame !== 'off') return headGeom(W, H, mnR);
   if (S.frame === 'composed') { if (!S.comp) S.comp = {...COMP_DEF}; return compGeom(W, H, mnR); }
   const mn = mnR || Math.min(W, H), m = mn * S.margin, avail = W - 2 * m; const ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont);
   // Blank lines inside a block are kept (a gap), blank lines at its ends are not.
@@ -251,6 +252,17 @@ function frameGeom(W, H, mnR) {
   if (S.frame === 'side') { zone.x0 = m + rail + fs; zone.x1 = W - m - rail - fs; zone.y1 = H - m - botH - (botH ? fs * 1.2 : 0); }
   keepZone(zone, W, H);
   return {zone, m, fs, ff, items: S.frame === 'off' ? [] : items};
+}
+// Bandcamp's header (975 × 180): only the title, as large as the band allows, across the top; the art below it.
+// Anything smaller would be a few pixels high there.
+function headGeom(W, H, mnR) {
+  const mn = mnR || Math.min(W, H), m = Math.max(mn * S.margin, 8), ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont), tr = S.frameTracking || 0;
+  const brand = tagged(prep(S.brand), 'title'), items = [], zone = {x0: m, y0: m, x1: W - m, y1: H - m}; let fs = (H - 2 * m) * .12;
+  if (brand) { const cr = capH(ff, 1), w1 = Math.max(1e-6, textWT(ff, brand, 1, tr)), TS = S.titleSize || 1;
+    const B = Math.min((W - 2 * m) / w1, (H - 2 * m) * .4 * TS / cr), base = m + cr * B;
+    items.push({t: '' + brand, k: 'title', x: m, y: base, size: B, al: 'l', rot: 0, tr}); fs = B / 2.1;
+    zone.y0 = Math.min(H - m - (H - 2 * m) * .25, base + B * .24 + Math.max(B * .18, 6)); }
+  return {zone, m, fs, ff, items};
 }
 /* ---------- composition: the Variation button ---------- */
 // A composed layout places the title, the facts (date, time, place) and the blocks, and gives the
@@ -501,7 +513,20 @@ function cutQuads(r, Z, n, style, target = 2.2) {
   return quads;
 }
 let LAY = null;
+// Bandcamp: the page's column (about 1000 px, centred) covers the middle of the background; its sides carry the picture
+const BC_COL = 1040;
+// S without what a format cannot show (restored after): words for the background, small things for the header
+function bare(fn, extra) { const keep = {}, set = {spoOn: false, qrUrl: '', cropMarks: false, ...(extra || {})}; for (const k in set) { keep[k] = S[k]; S[k] = set[k]; } try { return fn(); } finally { Object.assign(S, keep); } }
+const BG_BARE = {frame: 'off', lpTitle: false};
 function layout(W, H) {
+  if (S.format === 'bc-head') return bare(() => layoutCore(W, H));
+  if (S.format !== 'bc-bg') return layoutCore(W, H);
+  // the background: one composition on each side, its own seed for each, the middle left to the ground
+  const sw = Math.round((W - BC_COL) / 2), seed = S.seed;
+  const sides = bare(() => [0, 1].map(i => { S.seed = seed + i * 7919; layoutCore(sw, H); return LAY; }), BG_BARE);
+  bare(() => layoutCore(W, H), BG_BARE); LAY.sides = sides; LAY.sw = sw; return LAY;
+}
+function layoutCore(W, H) {
   const r = rng(S.seed); const mn = Math.min(W, H);
   // the sponsors' line first: the rest of the poster is laid out above it
   // moved up or down by more than its own band, the line gives that band back to the rest
@@ -941,10 +966,25 @@ const LAYERS = [['ground', 'Ground'], ['bg', 'Background picture'], ['shapesB', 
   ['sponsors', 'Sponsors'], ['crop', 'Crop marks'], ['grain', 'Grain'], ['qr', 'QR code']];
 let ROPT = null;
 function render(ctx, k, W, H, opt) {
+  if (S.format === 'bc-bg' && LAY && LAY.sides && !(opt && opt.side)) return renderSides(ctx, k, W, H, opt);
   ROPT = opt || null; try { renderParts(ctx, k, W, H, opt); } finally { ROPT = null; }
 }
+// Bandcamp's background: the ground everywhere, a composition on each side (the background picture running on
+// across both), the grain over the whole sheet.
+function renderSides(ctx, k, W, H, opt) {
+  const only = opt && opt.only, want = key => !only || only === key, main = LAY, sw = main.sw, seed = S.seed, mn = Math.min(W, H);
+  const P = opt && opt.P ? opt.P : bare(() => renderPictures(k, W, H), BG_BARE);
+  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  if (want('ground')) { ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H); }
+  main.sides.forEach((L, i) => { const x0 = i ? W - sw : 0, [c, x] = layer('bcSide' + i, Math.round(sw * k), Math.round(H * k));
+    const Ps = {bg: P.bg && {...P.bg, x: P.bg.x - x0}, mid: P.mid};
+    LAY = L; try { bare(() => { S.seed = seed + i * 7919; render(x, k, sw, H, {...(opt || {}), P: Ps, side: true, noGrain: true, noLetters: true}); }, BG_BARE); } finally { LAY = main; }
+    ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(c, x0, 0, sw, H); });
+  ROPT = opt || null; try { if (want('grain')) drawGrain(ctx, W, H, mn); } finally { ROPT = null; }
+}
 function renderParts(ctx, k, W, H, opt) {
-  const pw = Math.round(W * k), phh = Math.round(H * k), mn = Math.min(W, H), only = opt && opt.only, want = key => !only || only === key;
+  // noLetters (Bandcamp's background): the cells and their pictures without the words
+  const pw = Math.round(W * k), phh = Math.round(H * k), mn = Math.min(W, H), only = opt && opt.only, want = key => (!only || only === key) && !(opt && opt.noLetters && (key === 'letters' || key === 'misreg'));
   const P = opt && opt.P ? opt.P : renderPictures(k, W, H); const pic = n => n === 'bg' ? P.bg : n === 'mid' ? P.mid : null;
   const drawPic = (x, p) => x.drawImage(p.c, p.x, p.y, p.w, p.h);
   ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = S.bg; if (want('ground')) ctx.fillRect(0, 0, W, H);
@@ -986,9 +1026,9 @@ function renderParts(ctx, k, W, H, opt) {
   if (S.spLayer === 'over') putShapes();
   drawFrame(ctx, LAY.F, W, H, k, only); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   if (want('sponsors')) drawSponsors(ctx, LAY.sp);
-  if (S.cropMarks && want('crop')) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
+  if (S.cropMarks && want('crop') && !/^bc-/.test(S.format)) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
     for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) { ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); } ctx.stroke(); }
-  if (want('grain')) drawGrain(ctx, W, H, mn);
+  if (want('grain') && !(opt && opt.noGrain)) drawGrain(ctx, W, H, mn);
   if (want('qr')) drawQR(ctx, LAY.qr); // after the grain: the code stays crisp for the phone
 }
 

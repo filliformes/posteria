@@ -79,6 +79,8 @@ browser.
 - **The panel:** five groups (Words, Look, Pictures, Extras, Output) with a bar to jump to each,
   a line under every section's name saying what it holds, switches for on / off, buttons for
   short choices, and short fields two to a line.
+- **Grain:** six kinds (film, colour noise, riso, paper, photocopy, dust and hairs) with size,
+  roughness and whether it moves.
 - **Panel width:** drag the panel's left edge (or use the arrow keys on it); a double click
   goes back to the usual width.
 - **English or French:** the EN / FR switch in the top bar (English by default, remembered in this

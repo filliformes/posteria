@@ -66,7 +66,7 @@ const DEF = {
  blockA:'SOIRÉE DE JAMS\nÉLECTRONIQUES\nEXPÉRIMENTAUX\nABSTRAITS\n\nAPPORTEZ UN INSTRUMENT/MACHINE', blockB:'SON | VIDEO | PLAISIR', blockC:'ENTRÉE GRATUITE / FREE\nOUVERT À TOUS•TES\nBIENVENUE AU PUBLIC',
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
  animate:true, loop:6, cycles:1, still:.3, wobble:.15, motion:.35, drift:.4,
- grain:0, misreg:0,
+ grain:0, grainType:'film', grainSize:1, grainRough:.5, grainMove:true, misreg:0,
  exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1};
 let S = Object.assign({}, DEF);
 try { const s = JSON.parse(localStorage.getItem('posteria.v2') || 'null'); if (s) S = Object.assign({}, DEF, {addr: ''}, s); } catch (e) {}
@@ -810,9 +810,53 @@ function posterFromImage() {
 /* ---------- drawing ---------- */
 const layers = {};
 function layer(n, w, h) { let c = layers[n]; if (!c) { c = layers[n] = document.createElement('canvas'); } if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h); return [c, x]; }
-let grainPat = null;
-function grainCanvas() { if (grainPat) return grainPat; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); const d = x.createImageData(256, 256); const r = rng(9);
-  for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (r() - .5) * 255 * .9; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return grainPat = c; }
+/* ---------- grain ---------- */
+// Six kinds, each a 512 px tile made once (per colour where it takes one), laid over the sheet in its own way:
+//   film: fine grey grain (overlay); colour: grain in red, green and blue (overlay); riso: clumped specks in the ink and
+//   white flecks where the drum missed (multiply, screen); paper: mottling and fibres (multiply); photocopy: toner
+//   specks and dark clumps (multiply); dust: white and dark specks and a few hairs (on top).
+const GRAINS = [['film', 'Film'], ['colour', 'Colour noise'], ['riso', 'Riso'], ['paper', 'Paper'], ['copy', 'Photocopy'], ['dust', 'Dust and hairs']];
+const grainTiles = {};
+function grainTile(type, rough, col) {
+  const key = type + '|' + rough + '|' + (col || ''); if (grainTiles[key]) return grainTiles[key];
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), d = x.createImageData(N, N), D = d.data, r = rng(9 + type.length * 31);
+  const g = () => { let u = 0; for (let k = 0; k < 4; k++) u += r(); return (u - 2) / 1.15; }; // about gaussian
+  // smooth value noise on a wrapping lattice (the tile repeats without a seam)
+  const lat = (n, sd) => { const rr = rng(sd), L = new Float32Array(n * n).map(() => rr()); return (px, py) => { const fx = px / N * n, fy = py / N * n, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const a = L[(iy % n) * n + ix % n], b = L[(iy % n) * n + (ix + 1) % n], cc = L[((iy + 1) % n) * n + ix % n], dd = L[((iy + 1) % n) * n + (ix + 1) % n]; return lerp(lerp(a, b, sx), lerp(cc, dd, sx), sy); }; };
+  const k = .5 + rough; // roughness: 0 soft, 1 harsh
+  const [cr, cg, cb] = col ? hex3(col).map(v => v * 255) : [0, 0, 0];
+  if (type === 'film' || type === 'colour') {
+    for (let i = 0; i < D.length; i += 4) { if (type === 'film') { const v = 128 + g() * 46 * k; D[i] = D[i + 1] = D[i + 2] = v; } else { D[i] = 128 + g() * 72 * k; D[i + 1] = 128 + g() * 72 * k; D[i + 2] = 128 + g() * 72 * k; } D[i + 3] = 255; }
+  } else if (type === 'paper') {
+    const n1 = lat(8, 3), n2 = lat(32, 4), n3 = lat(128, 5);
+    for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) { const i = (y * N + xx) * 4, v = 255 - (n1(xx, y) * 22 + n2(xx, y) * 14 + n3(xx, y) * 10 + r() * 8) * k; D[i] = v; D[i + 1] = v * .985; D[i + 2] = v * .96; D[i + 3] = 255; }
+  } else {
+    // clumps from a mid-scale noise, thresholded, plus single specks
+    const n1 = lat(type === 'riso' ? 64 : 96, 7), n2 = lat(160, 8);
+    for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) { const i = (y * N + xx) * 4, v = n1(xx, y) * .7 + n2(xx, y) * .3; let a = 0, w = 0;
+      if (type === 'riso') { a = clamp((v - .74 + rough * .08) * 9, 0, 1) * .9; if (r() < .006 * k) a = .7; w = clamp((.2 - v) * 8, 0, 1) * .55; }
+      else if (type === 'copy') { a = clamp((v - .78 + rough * .08) * 10, 0, 1); if (r() < .012 * k) a = 1; }
+      else { if (r() < .004 * k) w = 1; if (r() < .003 * k) a = .9; }
+      if (type === 'dust') { D[i] = D[i + 1] = D[i + 2] = w ? 255 : 20; D[i + 3] = (w || a) * 255; }
+      else { D[i] = cr; D[i + 1] = cg; D[i + 2] = cb; D[i + 3] = a * 255; if (w) { D[i] = D[i + 1] = D[i + 2] = 255; D[i + 3] = w * 255; } } }
+  }
+  x.putImageData(d, 0, 0);
+  if (type === 'dust') { const rr = rng(77); x.lineCap = 'round'; for (let h = 0; h < 7 + rough * 10; h++) { x.strokeStyle = rr() < .5 ? '#ffffffcc' : '#141414bb'; x.lineWidth = .6 + rr(); x.beginPath(); let px = rr() * N, py = rr() * N, a = rr() * TAU; x.moveTo(px, py); for (let s2 = 0; s2 < 14; s2++) { a += (rr() - .5) * .7; px += Math.cos(a) * 5; py += Math.sin(a) * 5; x.lineTo(px, py); } x.stroke(); } }
+  return grainTiles[key] = c;
+}
+function drawGrain(ctx, W, H, mn) {
+  if (!(S.grain > 0)) return; const type = S.grainType || 'film', rough = Math.round((S.grainRough ?? .5) * 4) / 4;
+  const s = Math.max(.25, mn / 1400) * (S.grainSize || 1), move = S.animate && S.grainMove !== false ? (PH * 37) % 512 : 0;
+  const lay = (tile, op, a) => { const p = ctx.createPattern(tile, 'repeat'); p.setTransform(new DOMMatrix().scale(s).translate(move, move * .61)); ctx.globalCompositeOperation = op; ctx.globalAlpha = clamp(a, 0, 1); ctx.fillStyle = p; ctx.fillRect(0, 0, W, H); };
+  ctx.save();
+  if (type === 'film' || type === 'colour') lay(grainTile(type, rough), 'overlay', S.grain * .8);
+  else if (type === 'paper') lay(grainTile(type, rough), 'multiply', S.grain);
+  else if (type === 'riso') { const t = grainTile(type, rough, S.ink); lay(t, 'source-over', S.grain); }
+  else if (type === 'copy') lay(grainTile(type, rough, '#141414'), 'source-over', S.grain);
+  else lay(grainTile(type, rough), 'source-over', S.grain);
+  ctx.restore();
+}
 function quadPath(ctx, q) { ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); }
 function drawBlank(ctx, c, q, mn, shImg, W, H) {
   const col = C(c.col); const kind = c.fill === 'shader' && !shImg ? 'accent' : c.fill;
@@ -890,7 +934,7 @@ function render(ctx, k, W, H) {
   drawSponsors(ctx, LAY.sp);
   if (S.cropMarks) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
     for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) { ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); } ctx.stroke(); }
-  if (S.grain > 0) { const p = ctx.createPattern(grainCanvas(), 'repeat'); const s = Math.max(.5, mn / 1400); p.setTransform(new DOMMatrix().scale(s).translate(S.animate ? (PH * 37) % 256 : 0, 0)); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = S.grain * .7; ctx.fillStyle = p; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+  drawGrain(ctx, W, H, mn);
   drawQR(ctx, LAY.qr); // after the grain: the code stays crisp for the phone
 }
 
@@ -1607,7 +1651,11 @@ const SECTIONS = [
   {k:'still', l:'Still frame', t:'rng', min:0, max:1, step:.01, show:()=>!S.animate, note:'The moment of the loop shown and exported as an image.'}]],
  ['Finish', false, [
   {k:'grain', l:'Grain', t:'rng', min:0, max:1, step:.01},
-  {k:'misreg', l:'Misregistration', t:'rng', min:0, max:1.5, step:.01}]],
+  {k:'grainType', l:'Kind', t:'sel', o:GRAINS, show:()=>S.grain>0},
+  {k:'grainSize', l:'Grain size', t:'rng', min:.3, max:4, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.grain>0},
+  {k:'grainRough', l:'Roughness', t:'rng', min:0, max:1, step:.01, show:()=>S.grain>0},
+  {k:'grainMove', l:'Grain moves', t:'chk', show:()=>S.grain>0&&S.animate},
+  {k:'misreg', l:'Misregistration', t:'rng', min:0, max:1.5, step:.01, note:'As in a print where the colours did not line up: a copy of the centre letters in Accent 2, slightly off, under the ink.'}]],
  ['Export', true, [{k:'_export', t:'export'}]],
  ['Settings', false, [{k:'_settings', t:'settings'}]]];
 { const first = ['Text', 'Frame text', 'Type', 'Elements', 'Colour']; SECTIONS.sort((a, b) => (first.includes(a[0]) ? first.indexOf(a[0]) : 99) - (first.includes(b[0]) ? first.indexOf(b[0]) : 99)); }
@@ -1879,7 +1927,7 @@ function applyPalette(n) { const p = PALETTES[n]; S.palette = n; [S.bg, S.ink, S
 
 /* ---------- state, history ---------- */
 const hist = [], fut = []; let last = JSON.stringify(S);
-function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat','spoColor'].includes(k);
+function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','grainType','grainSize','grainRough','grainMove','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat','spoColor'].includes(k);
   if (relay) LAY = null; if (k === 'format' || k === 'cw' || k === 'ch') fit(); dirty = true; vis(); if (k === 'animate') $('bPlay').textContent = v ? 'Pause' : 'Play'; }
 function commit() { const now = JSON.stringify(S); if (now === last) return; hist.push(last); if (hist.length > 100) hist.shift(); fut.length = 0; last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} undoBtns(); }
 // Values this build cannot serve (from an older or newer session) go back to their defaults.
@@ -1915,7 +1963,7 @@ function randomize() {
   if (S.midPic !== 'none') { S.midFx = randomFx(r); S.midTone = pick(r, ['own','palette','duotone']); }
   S.spKind = pick(r, ['none','discs','rings','bars','arcs','crosses','blobs','stripes','halftone']); S.spCount = 2 + Math.floor(r() * 12); S.spSize = +(.2 + r() * .9).toFixed(2); S.spArea = r() < .6 ? 'zone' : 'full'; S.spColor = pick(r, ['a1','a2','mixed']); S.spBlend = pick(r, ['normal','multiply','difference','screen']); S.spLayer = r() < .75 ? 'behind' : 'over';
   if (S.midPic !== 'none') { S.imgLayout = r() < .4 ? 'cut' : 'whole'; S.imgPieces = 3 + Math.floor(r() * 14); S.imgShift = +(r() * .6).toFixed(2); }
-  S.misreg = r() < .3 ? +(r()).toFixed(2) : 0; S.grain = +(r() * .5).toFixed(2);
+  S.misreg = r() < .3 ? +(r()).toFixed(2) : 0; S.grain = +(r() * .5).toFixed(2); S.grainType = pick(r, GRAINS.map(g => g[0]));
   LAY = null; commit(); syncUI();
 }
 

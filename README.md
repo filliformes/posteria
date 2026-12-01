@@ -37,7 +37,8 @@ arrow keys on it); a double click goes back to the usual width.
 - **Text:** the big words in the middle, how they split (letters, words, two words, mixed),
   capitals, and a switch to hide them.
 - **Frame text:** title and subtitle, date and time, place and address, three blocks. Layouts:
-  composed (Variation), top and bottom, over the text, side rails, none. Typeface, size, a
+  composed (Variation), top and bottom, over the text, side rails, none. Typeface, size (up to 4×;
+  large type stacks the blocks in one column and takes room from the main text), a
   title size and a subtitle size of their own (above 100% the title may take more lines, never
   past the margins),
   leading, tracking, colour, crop marks. The address sits under the place, a step smaller, or

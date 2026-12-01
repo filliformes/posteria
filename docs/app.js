@@ -194,11 +194,13 @@ function frameGeom(W, H, mnR) {
       const gap = fs * 2, ws = blocks.map(b => wOf(b, fs)); let cols;
       if (blocks.length < 3 || (ws[0] + gap + ws[1] / 2 <= avail / 2 && ws[2] + gap + ws[1] / 2 <= avail / 2)) cols = blocks.length === 1 ? [[blocks[0], 'l']] : blocks.length === 2 ? [[blocks[0], 'l'], [blocks[1], 'r']] : [[blocks[0], 'l'], [blocks[1], 'c'], [blocks[2], 'r']];
       else cols = [[blocks[0], 'l'], [[...blocks[1], '', ...blocks[2]], 'r']];
+      // too wide side by side (large type): the blocks stacked in one column before any shrinking
+      const widthOf = cs => cs.length === 1 ? wOf(cs[0][0], fs) : cs.reduce((w, c) => w + wOf(c[0], fs), 0) + gap * (cs.length - 1);
+      if (widthOf(cols) > avail && blocks.length > 1 && S.frameSize > 2) { const st = blocks.reduce((a, b, i) => i ? [...a, '', ...b] : [...b], []); if (wOf(st, fs) <= avail) cols = [[st, 'l']]; }
+      if (widthOf(cols) > avail && it < 9) { fs *= .88; continue; } // (the last round always places everything)
       const n = Math.max(...cols.map(c => c[0].length)); const by = H - m - (n - 1) * lead;
       cols.forEach(([b, al]) => b.forEach((t, k) => put(t, al === 'l' ? m : al === 'r' ? W - m : W / 2, by + (n - b.length + k) * lead, fs, al)));
       botH = cf + (n - 1) * lead;
-      const wide = cols.length === 2 ? wOf(cols[0][0], fs) + wOf(cols[1][0], fs) + gap : 0;
-      if (wide > avail) { fs *= .88; continue; }
     }
     if (S.frame === 'side') {
       // rails run from the top margin down to just above the bottom blocks, their type shrunk to fit
@@ -228,7 +230,8 @@ function frameGeom(W, H, mnR) {
       }
     }
     const zh = H - 2 * m - (S.frame === 'bands' ? topH + botH + fs * 2.4 : S.frame === 'side' ? botH + fs * 1.2 : 0);
-    if (zh > H * .42 || S.frame === 'off' || S.frame === 'overlay') break; fs *= .88;
+    const need = Math.max(.14, .42 * Math.min(1, 2 / S.frameSize)); // a larger frame text leaves the main text less room
+    if (zh > H * need || S.frame === 'off' || S.frame === 'overlay') break; fs *= .88;
   }
   const zone = {x0: m, y0: m, x1: W - m, y1: H - m};
   if (S.frame === 'bands') { zone.y0 = m + topH + (topH ? fs * 1.6 : 0); zone.y1 = H - m - botH - (botH ? fs * 1.6 : 0); }
@@ -362,7 +365,8 @@ function compGeom(W, H, mnR) {
     // enough room for the main text, and nothing in the frame text overlapping itself
     const boxes = items.map(i => itemBox(i, ff)); let clash = false;
     for (let a = 0; a < boxes.length && !clash; a++) for (let b = a + 1; b < boxes.length; b++) if (overlap(boxes[a], boxes[b]) > 1) { clash = true; break; }
-    if (!clash && zone.y1 - zone.y0 > H * .3 && zone.x1 - zone.x0 > W * .35) break;
+    const big = Math.min(1, 2 / S.frameSize); // a larger frame text leaves the main text less room
+    if (!clash && zone.y1 - zone.y0 > H * Math.max(.12, .3 * big) && zone.x1 - zone.x0 > W * Math.max(.2, .35 * big)) break;
   }
   return {zone, m, fs: s0, ff, items};
 }
@@ -1635,7 +1639,7 @@ const SECTIONS = [
   {k:'frame', l:'Layout', t:'sel', o:[['composed','Composed (Variation)'],['bands','Top and bottom'],['overlay','Over the text'],['side','Side rails'],['off','None']]},
   {k:'_var', t:'varbtn', show:()=>S.frame!=='off'},
   {k:'frameFont', l:'Typeface', t:'font', same:true, show:()=>S.frame!=='off'},
-  {k:'frameSize', l:'Size', t:'rng', min:.5, max:2.2, step:.01, show:()=>S.frame!=='off'},
+  {k:'frameSize', l:'Size', t:'rng', min:.5, max:4, step:.01, fmt:v=>v.toFixed(2)+'×', show:()=>S.frame!=='off'},
   {k:'titleSize', l:'Title size', t:'rng', min:.3, max:2.5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.frame!=='off', note:'The title alone. Above 100% it may break onto more lines; it never runs past the margins.'},
   {k:'subSize', l:'Subtitle size', t:'rng', min:.4, max:3, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.frame!=='off'&&!!(S.sub||'').trim()},
   {k:'leading', l:'Leading', t:'rng', min:.8, max:1.8, step:.01, show:()=>S.frame!=='off'},

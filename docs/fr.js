@@ -172,5 +172,9 @@ I18N.add({
   'Could not read that logo.': 'Impossible de lire ce logo.', 'Panel width': 'Largeur du panneau',
   "Drag to change the panel's width; double click: back to the usual width": 'Glisser pour changer la largeur du panneau ; double clic : largeur habituelle'
 });
+I18N.add({'Palette from my image': "Palette d'après mon image",
+  'Samples the colours of the loaded image: a ground, an ink that stays readable on it, two accents. Each press arranges them differently; Undo goes back.':
+    "Échantillonne les couleurs de l'image importée : un fond, une encre qui y reste lisible, deux accents. Chaque clic les arrange autrement ; Annuler revient en arrière."});
+I18N.rule(/^Palette from your image: (\d+) colours\. Press again for another arrangement\.$/, m => "Palette d'après votre image" + S + ': ' + m[1] + ' couleurs. Cliquez encore pour un autre arrangement.');
 I18N.rule(/^Line under the logo (\d+)$/, m => 'Ligne sous le logo ' + m[1]);
 })();

@@ -25,6 +25,8 @@ browser.
   accents (readable contrast kept), layout style, shapes, blank fills, a background shader in
   those colours, and the closest of the five typefaces. Each press gives another; words, image
   and composition stay.
+- **Palette from my image** (Colour, once an image is loaded): only the colours, sampled from the
+  image as Poster from my image does it; each press arranges them differently.
 - **Picture fills:** letters, blank cells and shapes can show the background or the middle.
 - **Variation** (V): a new composition of the title, the facts, the blocks and the main
   text's area, from the trade's rules: a column grid (4, 6 or 12), a modular type scale, one

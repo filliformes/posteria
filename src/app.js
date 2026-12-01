@@ -707,9 +707,7 @@ function lettering(px, w, h) {
   const font = strokeContrast > 1.35 ? 'serif' : weight < .3 || mono > .6 ? 'mono' : width < .62 && weight > .45 ? 'anton' : weight > .6 ? 'archivo' : 'grotesk';
   return {n: found.cs.length, weight, width, strokeContrast, mono, font};
 }
-function posterFromImage() {
-  if (!IMG.has) return; const R = readImage(), r = Math.random, cols = R.colours, sh = R.shape;
-  if (!cols.length) { toast('No colours could be read from this image.'); return; }
+function imagePalette(cols, r) {
   // colours: a ground among the largest areas (sometimes the darkest), the ink as far from it as can be read,
   // two accents among the most saturated that still show on the ground
   const bigs = cols.slice(0, Math.min(3, cols.length)); let ground = r() < .3 ? [...cols].sort((a, b) => a.L - b.L)[0] : pick(r, bigs.flatMap(c => c.w > .15 ? [c, c] : [c]));
@@ -720,6 +718,16 @@ function posterFromImage() {
   const shade = d => okl.hex([clamp(ground.L + d, .05, .97), ground.lab[1] * 1.2, ground.lab[2] * 1.2]);
   const a1 = take() || shade(ground.L > .5 ? -.25 : .25), a2 = take() || shade(ground.L > .5 ? -.45 : .45);
   Object.assign(S, {bg: ground.hex, ink: inkHex, a1, a2, palette: ''});
+}
+// The Colour section's button: only the palette, a new arrangement of the image's colours at each press.
+function paletteFromImage() {
+  if (!IMG.has) return; const cols = readImage().colours; if (!cols.length) { toast('No colours could be read from this image.'); return; }
+  imagePalette(cols, Math.random); commit(); syncUI(); toast('Palette from your image: ' + cols.length + ' colours. Press again for another arrangement.');
+}
+function posterFromImage() {
+  if (!IMG.has) return; const R = readImage(), r = Math.random, cols = R.colours, sh = R.shape;
+  if (!cols.length) { toast('No colours could be read from this image.'); return; }
+  imagePalette(cols, r);
   // shapes and style, weighted by the contours
   const wpick = o => { const ks = Object.keys(o), t = ks.reduce((s, k) => s + Math.max(0, o[k]), 0) * r(); let a = 0; for (const k of ks) { a += Math.max(0, o[k]); if (a >= t) return k; } return ks[0]; };
   const st = sh.straight, dg = sh.diagonal, rd = sh.round, tx = sh.texture;
@@ -1267,7 +1275,7 @@ const SECTIONS = [
   {k:'strokeW', l:'Outline width', t:'rng', min:.3, max:5, step:.1, show:()=>S.letter==='outline'},
   {k:'colorMode', l:'Word colours', t:'sel', o:[['ink','Ink only'],['two','Ink + accent 1'],['all','Ink + both accents']]}]],
  ['Colour', false, [
-  {k:'palette', l:'Palettes', t:'pal'}, {k:'_cols', l:'', t:'cols'}]],
+  {k:'palette', l:'Palettes', t:'pal'}, {k:'_cols', l:'', t:'cols'}, {k:'_imgpal', t:'imgpal', show:()=>IMG.has}]],
  ['Shapes', false, [
   {k:'spKind', l:'Shapes', t:'sel', o:[['none','Off'],['discs','Discs'],['rings','Rings'],['bars','Bars'],['arcs','Arcs'],['crosses','Crosses'],['blobs','Blobs'],['stripes','Stripes'],['halftone','Halftone field']]},
   {k:'spCount', l:'Count', t:'rng', min:1, max:40, step:1, show:()=>S.spKind!=='none'},
@@ -1350,6 +1358,8 @@ function makeCtrl(c) {
   else if (c.t === 'varbtn') { row.className = 'row col'; const b = el('button', null, S.frame === 'composed' ? 'New variation' : 'Compose a variation'); b.onclick = variation; row.appendChild(b);
     if (S.frame === 'composed' && S.comp) row.appendChild(el('p', {class: 'note'}, COMP_NAMES[S.comp.t] + ', ' + S.comp.cols + ' columns, type scale ' + S.comp.ratio + (S.comp.flip ? ', mirrored' : '') + '. Or press V.')); }
   else if (c.t === 'srcpick') row = srcPicker(c.slot);
+  else if (c.t === 'imgpal') { row.className = 'row col'; const b = el('button', null, 'Palette from my image'); b.onclick = paletteFromImage;
+    row.append(b, el('p', {class: 'note'}, 'Samples the colours of the loaded image: a ground, an ink that stays readable on it, two accents. Each press arranges them differently; Undo goes back.')); }
   else if (c.t === 'elements') row = elementsUI();
   else if (c.t === 'sponsors') row = sponsorsUI();
   else if (c.t === 'fxchain') row = fxChain(c.slot);

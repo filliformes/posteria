@@ -19,6 +19,12 @@ browser.
 - **Palinopsia's engines:** Model, Relief, Fur, Lattice, Automata, Marbling and Diffusion
   are among the sources. Marbling, Relief, Fur and Diffusion take the pointer: click or drag
   on the poster to draw in them.
+- **Poster from my image** (Middle, once an image is loaded): reads the image's palette (k-means in
+  OKLab), the character of its contours (straight, diagonal, round, textured) and any lettering in
+  it (weight, width, stroke contrast, regularity), then builds a new version: ground, ink and
+  accents (readable contrast kept), layout style, shapes, blank fills, a background shader in
+  those colours, and the closest of the five typefaces. Each press gives another; words, image
+  and composition stay.
 - **Picture fills:** letters, blank cells and shapes can show the background or the middle.
 - **Variation** (V): a new composition of the title, the facts, the blocks and the main
   text's area, from the trade's rules: a column grid (4, 6 or 12), a modular type scale, one

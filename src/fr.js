@@ -109,6 +109,14 @@ I18N.add({
 });
 // phrases with a value in them
 const tail = (m, f) => m;
+I18N.add({
+  'Poster from my image': "Affiche d'après mon image", 'No colours could be read from this image.': "Aucune couleur n'a pu être lue dans cette image.",
+  'Reads the colours, the shapes and any lettering in your image, and builds a new version of the poster from them. Each press gives another one; Undo goes back.':
+    "Lit les couleurs, les formes et le lettrage éventuel de votre image, et en tire une nouvelle version de l'affiche. Chaque clic en donne une autre ; Annuler revient en arrière."
+});
+I18N.rule(/^From your image: (\d+) colours, (round|straight|diagonal|textured|mixed) shapes, (lettering found|no lettering found) \((.+)\)\.$/, m =>
+  "D'après votre image" + S + ': ' + m[1] + ' couleurs, formes ' + {round: 'rondes', straight: 'droites', diagonal: 'diagonales', textured: 'texturées', mixed: 'mélangées'}[m[2]] + ', '
+  + (m[3] === 'lettering found' ? 'lettrage trouvé' : 'aucun lettrage trouvé') + ' (' + m[4] + ').');
 I18N.rule(/^Image loaded: (.+)$/, m => 'Image chargée' + S + ': ' + m[1]);
 I18N.rule(/^Font loaded: (.+)$/, m => 'Police chargée' + S + ': ' + m[1]);
 I18N.rule(/^Could not read that font\.\s*(.*)$/, m => 'Impossible de lire cette police.' + (m[1] ? ' ' + m[1] : ''));

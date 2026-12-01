@@ -601,6 +601,143 @@ function srcImages(id, w, h) { if (!IMG.has || !readsImage(id, ['scanColor', 'si
 const told = new Set();
 function reportErrors() { for (const [k, e] of ENGINE.errors) if (!told.has(k + e)) { told.add(k + e); toast('A shader could not run here (' + k + ').'); console.warn('Posteria shader', k, e); } }
 
+/* ---------- a poster from my image ---------- */
+// The loaded image is read once (cached per image): its palette (k-means in OKLab), the character of its
+// contours (straight, diagonal, round, textured, from a Sobel orientation histogram) and, if it has some, the
+// look of its lettering (glyph-like shapes on a line: weight, width, stroke contrast, regularity). Each press of
+// the button turns that reading into a poster: which colour is the ground, the ink, the accents (contrast kept
+// for reading), the layout style, shapes, blank fills and a background shader in those colours, and the closest
+// of the five typefaces. The words, the image and the composition stay.
+const okl = (() => {
+  const lin = c => (c /= 255) <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+  const enc = v => { v = v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055; return Math.round(clamp(v, 0, 1) * 255); };
+  return {
+    from(r, g, b) { r = lin(r); g = lin(g); b = lin(b);
+      const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+      return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; },
+    hex([L, a, b]) { const l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
+      return '#' + [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s].map(enc).map(v => v.toString(16).padStart(2, '0')).join(''); }
+  };
+})();
+const contrastOf = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+let imgRead = {n: -1};
+function readImage() {
+  if (imgRead.n === IMG.n) return imgRead;
+  const bmp = IMG.bmp, sc = Math.min(1, 480 / Math.max(bmp.width, bmp.height)), w = Math.max(8, Math.round(bmp.width * sc)), h = Math.max(8, Math.round(bmp.height * sc));
+  const [c, x] = layer('imgRead', w, h); x.drawImage(bmp, 0, 0, w, h); const px = x.getImageData(0, 0, w, h).data;
+  imgRead = {n: IMG.n, colours: palette(px, w, h), shape: contours(px, w, h), type: lettering(px, w, h)}; return imgRead;
+}
+// The palette: k-means (k 8, k-means++ seeding) on up to 9000 pixels in OKLab; near clusters merged.
+function palette(px, w, h) {
+  const r = rng(1234 + IMG.n), N = w * h, step = Math.max(1, Math.floor(N / 9000)), P = [];
+  for (let i = 0; i < N; i += step) { const k = i * 4; if (px[k + 3] < 128) continue; P.push(okl.from(px[k], px[k + 1], px[k + 2])); }
+  const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+  const C = [P[Math.floor(r() * P.length)]];
+  while (C.length < 8) { const ds = P.map(p => Math.min(...C.map(c => d2(p, c)))); let t = r() * ds.reduce((a, b) => a + b, 0), i = 0; while ((t -= ds[i]) > 0 && i < ds.length - 1) i++; C.push(P[i]); }
+  let as = new Array(P.length).fill(0);
+  for (let it = 0; it < 12; it++) {
+    as = P.map(p => { let bi = 0, bd = 1e9; C.forEach((c, j) => { const d = d2(p, c); if (d < bd) { bd = d; bi = j; } }); return bi; });
+    C.forEach((c, j) => { let n = 0; const s = [0, 0, 0]; P.forEach((p, i) => { if (as[i] === j) { n++; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; } }); if (n) C[j] = s.map(v => v / n); });
+  }
+  let cl = C.map((c, j) => ({lab: c, w: as.filter(a => a === j).length / P.length})).filter(c => c.w > .004);
+  cl.sort((a, b) => b.w - a.w);
+  const out = []; for (const c of cl) { const near = out.find(o => d2(o.lab, c.lab) < .045 ** 2); if (near) near.w += c.w; else out.push(c); }
+  return out.map(c => ({lab: c.lab, w: c.w, hex: okl.hex(c.lab), chroma: Math.hypot(c.lab[1], c.lab[2]), L: c.lab[0]}));
+}
+// The contours: gradient energy by orientation (36 bins over 180°); share near 0/90° (straight), near 45/135°
+// (diagonal), how evenly it spreads (round or organic) and how much there is (texture).
+function contours(px, w, h) {
+  const g = new Float32Array(w * h); for (let i = 0; i < w * h; i++) g[i] = (px[i * 4] * .299 + px[i * 4 + 1] * .587 + px[i * 4 + 2] * .114) / 255;
+  const bins = new Float64Array(36); let tot = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const a = (dx, dy) => g[(y + dy) * w + x + dx];
+    const gx = a(1, -1) + 2 * a(1, 0) + a(1, 1) - a(-1, -1) - 2 * a(-1, 0) - a(-1, 1), gy = a(-1, 1) + 2 * a(0, 1) + a(1, 1) - a(-1, -1) - 2 * a(0, -1) - a(1, -1);
+    const m = Math.hypot(gx, gy); n++; if (m < .08) continue; tot += m;
+    let t = Math.atan2(gy, gx); if (t < 0) t += Math.PI; bins[Math.min(35, Math.floor(t / Math.PI * 36))] += m;
+  }
+  if (!tot) return {straight: 0, diagonal: 0, round: .5, texture: 0};
+  const share = c => [-1, 0, 1].reduce((s, k) => s + bins[(c + k + 36) % 36], 0) / tot; // 3 bins = 15° around a direction
+  const st = share(0) + share(18), dg = share(9) + share(27);  // each pair covers 30° of 180: 1/6 when evenly spread
+  // round: the share of contours away from the four main directions (2/3 when evenly spread, a pixel circle reads
+  // about .55, ruled shapes under .1); all 0..1
+  return {straight: clamp((st * 6 - 1) / 3, 0, 1), diagonal: clamp((dg * 6 - 1) / 3, 0, 1), round: clamp((1 - st - dg - .35) / .3, 0, 1), texture: clamp(tot / n * 4, 0, 1)};
+}
+// Lettering: in either polarity (dark on light, light on dark), shapes sized like glyphs sitting in a row with
+// similar heights. Their ink density gives the weight, width over height the width, horizontal against vertical
+// stroke thickness the contrast (serifs), even widths and spacing a monospace.
+function lettering(px, w, h) {
+  const g = new Uint8Array(w * h); const hist = new Array(256).fill(0);
+  for (let i = 0; i < w * h; i++) { const v = Math.round(px[i * 4] * .299 + px[i * 4 + 1] * .587 + px[i * 4 + 2] * .114); g[i] = v; hist[v]++; }
+  let sum = 0, sB = 0, wB = 0, best = 0, th = 128; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = w * h - wB; if (!wF) break; sB += i * hist[i]; const v = wB * wF * (sB / wB - (sum - sB) / wF) ** 2; if (v > best) { best = v; th = i; } }
+  let found = null;
+  for (const dark of [true, false]) {
+    const ink = i => dark ? g[i] < th : g[i] >= th; const lab = new Int32Array(w * h).fill(-1); const comps = [];
+    for (let i = 0; i < w * h; i++) {
+      if (lab[i] >= 0 || !ink(i)) continue; const id = comps.length; const st = [i]; lab[i] = id; let x0 = w, y0 = h, x1 = 0, y1 = 0, area = 0;
+      while (st.length) { const j = st.pop(), x = j % w, y = (j - x) / w; area++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const k = yy * w + xx; if (lab[k] < 0 && ink(k)) { lab[k] = id; st.push(k); } } }
+      comps.push({id, x0, y0, x1, y1, area, bw: x1 - x0 + 1, bh: y1 - y0 + 1});
+    }
+    const glyphs = comps.filter(c => c.bh >= 7 && c.bh <= h * .2 && c.area >= 14 && c.bw / c.bh > .12 && c.bw / c.bh < 2.2 && c.area / (c.bw * c.bh) > .12 && c.area / (c.bw * c.bh) < .92);
+    glyphs.sort((a, b) => a.x0 - b.x0); const rows = [];
+    for (const c of glyphs) { const cy = (c.y0 + c.y1) / 2; const row = rows.find(r => Math.abs(r.cy - cy) < r.h * .3 && Math.abs(r.h - c.bh) < r.h * .35 && c.x0 - r.last < r.h * 1.6);
+      if (row) { row.cs.push(c); row.last = c.x1; } else rows.push({cy, h: c.bh, last: c.x1, cs: [c]}); }
+    const lines = rows.filter(r => r.cs.length >= 3); const cs = lines.flatMap(r => r.cs);
+    if (cs.length >= 6 && (!found || cs.length > found.cs.length)) found = {cs, lines, lab, dark};
+  }
+  if (!found) return null;
+  const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }, cv = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return m ? Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / a.length) / m : 0; };
+  const weight = med(found.cs.map(c => c.area / (c.bw * c.bh))), width = med(found.cs.map(c => c.bw / c.bh));
+  // stroke thickness: horizontal runs across vertical stems against vertical runs across horizontal bars
+  const runsH = [], runsV = [];
+  for (const c of found.cs) {
+    for (let y = c.y0; y <= c.y1; y += Math.max(1, Math.floor(c.bh / 6))) { let run = 0; for (let x = c.x0; x <= c.x1 + 1; x++) { if (x <= c.x1 && found.lab[y * w + x] === c.id) run++; else if (run) { runsH.push(run); run = 0; } } }
+    for (let x = c.x0; x <= c.x1; x += Math.max(1, Math.floor(c.bw / 4))) { let run = 0; for (let y = c.y0; y <= c.y1 + 1; y++) { if (y <= c.y1 && found.lab[y * w + x] === c.id) run++; else if (run) { runsV.push(run); run = 0; } } }
+  }
+  const strokeContrast = runsH.length && runsV.length ? med(runsH) / Math.max(1, med(runsV)) : 1;
+  const mono = Math.max(...found.lines.map(l => l.cs.length >= 4 ? 1 - Math.min(1, cv(l.cs.slice(1).map((c, i) => c.x0 - l.cs[i].x0)) * 4) : 0));
+  // measured on the five faces set in a picture: serif contrast 1.6 (sans 1.0-1.1), Major Mono ink .18, Anton width .5,
+  // Archivo Black ink .67, Space Grotesk Bold ink .55
+  const font = strokeContrast > 1.35 ? 'serif' : weight < .3 || mono > .6 ? 'mono' : width < .62 && weight > .45 ? 'anton' : weight > .6 ? 'archivo' : 'grotesk';
+  return {n: found.cs.length, weight, width, strokeContrast, mono, font};
+}
+function posterFromImage() {
+  if (!IMG.has) return; const R = readImage(), r = Math.random, cols = R.colours, sh = R.shape;
+  if (!cols.length) { toast('No colours could be read from this image.'); return; }
+  // colours: a ground among the largest areas (sometimes the darkest), the ink as far from it as can be read,
+  // two accents among the most saturated that still show on the ground
+  const bigs = cols.slice(0, Math.min(3, cols.length)); let ground = r() < .3 ? [...cols].sort((a, b) => a.L - b.L)[0] : pick(r, bigs.flatMap(c => c.w > .15 ? [c, c] : [c]));
+  let ink = [...cols].sort((a, b) => contrastOf(b.hex, ground.hex) - contrastOf(a.hex, ground.hex))[0], inkHex = ink.hex;
+  if (contrastOf(inkHex, ground.hex) < 4.5) { const L = ground.L > .6 ? .16 : .96; inkHex = okl.hex([L, ink.lab[1] * .4, ink.lab[2] * .4]); if (contrastOf(inkHex, ground.hex) < 4.5) inkHex = ground.L > .6 ? '#000000' : '#ffffff'; }
+  const rest = cols.filter(c => c !== ground && c.hex !== inkHex && contrastOf(c.hex, ground.hex) > 1.6).sort((a, b) => b.chroma * Math.sqrt(b.w) - a.chroma * Math.sqrt(a.w));
+  const take = () => { if (!rest.length) return null; const i = Math.min(rest.length - 1, Math.floor(r() * Math.min(3, rest.length))); return rest.splice(i, 1)[0].hex; };
+  const shade = d => okl.hex([clamp(ground.L + d, .05, .97), ground.lab[1] * 1.2, ground.lab[2] * 1.2]);
+  const a1 = take() || shade(ground.L > .5 ? -.25 : .25), a2 = take() || shade(ground.L > .5 ? -.45 : .45);
+  Object.assign(S, {bg: ground.hex, ink: inkHex, a1, a2, palette: ''});
+  // shapes and style, weighted by the contours
+  const wpick = o => { const ks = Object.keys(o), t = ks.reduce((s, k) => s + Math.max(0, o[k]), 0) * r(); let a = 0; for (const k of ks) { a += Math.max(0, o[k]); if (a >= t) return k; } return ks[0]; };
+  const st = sh.straight, dg = sh.diagonal, rd = sh.round, tx = sh.texture;
+  S.style = wpick({grid: st * 2.5, shards: dg * 2.5 + st * .6 + .2, stack: st + .1, wave: rd * 2, orbit: rd * 1.8, scatter: tx * (1 - Math.max(st, dg, rd)) * 2 + .1});
+  S.spKind = wpick({bars: st + dg, stripes: st * .8, crosses: st * .4, discs: rd + .1, rings: rd * .8, arcs: rd * .6, blobs: rd * .7 + tx * .3, halftone: tx, none: .4});
+  S.spCount = 2 + Math.floor(r() * (S.spKind === 'halftone' || S.spKind === 'stripes' ? 10 : 7)); S.spSize = +(.25 + r() * .7).toFixed(2); S.spColor = pick(r, ['a1', 'a2', 'mixed']);
+  S.blankFill = wpick({module: st, hatch: dg, dots: tx, mixed: .6, accent: .3, shader: .3});
+  // a background shader of the same character, in the image's colours
+  const fam = wpick({round: rd + .1, straight: st, busy: dg + tx});
+  const ids = {round: ['organic', 'membrane', 'dye-field', 'oil-cloud', 'swell', 'congeal', 'drift-field'], straight: ['slabs', 'grid-drift', 'ten-print', 'column-scan', 'ramps'], busy: ['interference', 'op-art', 'noise', 'particle-drift', 'filaments', 'erosion']}[fam].filter(i => SH[i]);
+  if (ids.length) { S.bgSrc = pick(r, ids); S.bgVals = Object.assign({}, S.bgVals, {[S.bgSrc]: dice(S.bgSrc, r)}); }
+  S.bgArea = pick(r, ['off', 'off', 'band', 'full']); S.bgTone = 'palette'; S.bgSteps = pick(r, [0, 3, 4]); S.bgFx = r() < .35 ? randomFx(r).slice(0, 1) : [];
+  S.fillCells = r() < .5 ? 'mid' : 'bg'; S.fillShapes = r() < .4 ? pick(r, ['bg', 'mid']) : 'none';
+  if (st + dg > .4 && r() < .4) { S.imgLayout = 'cut'; S.imgPieces = 3 + Math.floor(r() * 8); S.imgShift = +(r() * .5).toFixed(2); }
+  // the typeface: from the lettering when the image has some, else from the shapes' character
+  const T = R.type; S.font = T ? T.font : wpick({anton: st + .2, archivo: dg + st * .5 + .2, serif: rd * .8, grotesk: rd * .5 + .3, mono: tx * .4});
+  // with the words over the image, the image steps back so they stay readable
+  if (S.showText && S.midPic === 'image') { S.imgAlpha = pick(r, [.35, .5, .65]); S.imgBlend = pick(r, ['multiply', 'luminosity', 'source-over', 'multiply']); } else S.imgAlpha = 1;
+  S.seed = Math.floor(r() * 1e9); LAY = null; dirty = true; commit(); syncUI();
+  const top = Math.max(st, dg, rd); const shapeWord = top < .15 ? (tx > .5 ? 'textured' : 'mixed') : top === rd ? 'round' : top === st ? 'straight' : 'diagonal';
+  toast('From your image: ' + cols.length + ' colours, ' + shapeWord + ' shapes, ' + (T ? 'lettering found (' + FONTNAMES[T.font] + ')' : 'no lettering found (' + FONTNAMES[S.font] + ')') + '.');
+}
+
 /* ---------- drawing ---------- */
 const layers = {};
 function layer(n, w, h) { let c = layers[n]; if (!c) { c = layers[n] = document.createElement('canvas'); } if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h); return [c, x]; }
@@ -875,9 +1012,10 @@ function makeCtrl(c) {
     if (S.frame === 'composed' && S.comp) row.appendChild(el('p', {class: 'note'}, COMP_NAMES[S.comp.t] + ', ' + S.comp.cols + ' columns, type scale ' + S.comp.ratio + (S.comp.flip ? ', mirrored' : '') + '. Or press V.')); }
   else if (c.t === 'srcpick') row = srcPicker(c.slot);
   else if (c.t === 'fxchain') row = fxChain(c.slot);
-  else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
+  else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', IMG.has ? null : {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
     const x = el('button', null, 'Remove'); x.disabled = !IMG.has; x.onclick = () => { IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; keepSoon(); LAY = null; dirty = true; syncUI(); }; w.append(b, x);
-    row.append(w, el('p', {class: 'note'}, IMG.has ? IMG.name + '. Kept in this browser and in saved sessions.' : 'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.')); }
+    row.append(w, el('p', {class: 'note'}, IMG.has ? IMG.name + '. Kept in this browser and in saved sessions.' : 'JPG, PNG, WebP or GIF (first frame). You can also drop it on the poster.'));
+    if (IMG.has) { const pf = el('button', {class: 'main'}, 'Poster from my image'); pf.onclick = posterFromImage; row.append(pf, el('p', {class: 'note'}, 'Reads the colours, the shapes and any lettering in your image, and builds a new version of the poster from them. Each press gives another one; Undo goes back.')); } }
   else if (c.t === 'settings') { row.className = 'row col'; const w = el('div', {class: 'two'}); const a = el('button', {class: 'main'}, 'Save session'), b = el('button', null, 'Open session'); a.onclick = saveSession; b.onclick = () => $('setFile').click();
     const z = el('button', null, 'Reset everything'); z.onclick = () => { if (z.dataset.armed) { S = Object.assign({}, DEF); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; commit(); fit(); syncUI(); z.textContent = 'Reset everything'; delete z.dataset.armed; } else { z.dataset.armed = 1; z.textContent = 'Tap again to reset'; setTimeout(() => { z.textContent = 'Reset everything'; delete z.dataset.armed; }, 3000); } };
     w.append(a, b); row.append(w, z, el('p', {class: 'note'}, 'A session file holds everything: the settings, your image, an uploaded font and what you drew in Marbling, Relief and Diffusion. Open it on any device to carry on. This browser also keeps all of it between visits.')); }
@@ -1098,7 +1236,7 @@ document.addEventListener('keydown', e => { const tag = (e.target.tagName || '')
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v2')) S.animate = false; } catch (e) {}
 
 // For tests and the console: read-only views of the state and the shader engine.
-window.__posteria = {lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
+window.__posteria = {read: () => { const R = readImage(); return {shape: R.shape, type: R.type, colours: R.colours.length}; }, lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
 /* ---------- boot ---------- */
 async function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }

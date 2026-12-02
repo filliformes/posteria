@@ -78,7 +78,8 @@ arrow keys on it); a double click goes back to the usual width.
   separation (Cahn-Hilliard). Each layer and the whole stack can be switched off; the stack can
   also work the title, at the scale of its own letters.
 - **Finish:** grain in six kinds (film, colour noise, riso, paper, photocopy, dust and hairs)
-  with size, roughness and whether it moves, made over the whole sheet so it never repeats;
+  with size, roughness and whether it moves, made over the whole sheet so it never repeats (up
+  to 200 %: past 100 % it is laid a second time, for a heavily printed look);
   misregistration (a copy of the centre letters in Accent 2, slightly off, as in a print whose
   colours did not line up).
 

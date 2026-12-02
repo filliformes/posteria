@@ -907,7 +907,8 @@ function grainSheet(type, rough, col, gw, gh, v) {
       let px = r() * gw, py = r() * gh, a = r() * TAU; x.moveTo(px, py); for (let s2 = 0, L = 8 + r() * 20; s2 < L; s2++) { a += (r() - .5) * .7; px += Math.cos(a) * 5; py += Math.sin(a) * 5; x.lineTo(px, py); } x.stroke(); } }
   grainCache.set(key, c); return c;
 }
-function grainMode() { const t = S.grainType || 'film'; return t === 'film' || t === 'colour' ? ['overlay', clamp(S.grain * .8, 0, 1)] : t === 'paper' ? ['multiply', clamp(S.grain, 0, 1)] : ['source-over', clamp(S.grain, 0, 1)]; }
+// the mode and opacity of the grain's first pass (g = S.grain, at most 1 here); past 1 a second pass takes what is left
+function grainMode(g = S.grain) { const t = S.grainType || 'film'; return t === 'film' || t === 'colour' ? ['overlay', clamp(g * .8, 0, 1)] : t === 'paper' ? ['multiply', clamp(g, 0, 1)] : ['source-over', clamp(g, 0, 1)]; }
 function drawGrain(ctx, W, H, mn) {
   if (!(S.grain > 0)) return; const type = S.grainType || 'film', rough = Math.round((S.grainRough ?? .5) * 4) / 4;
   const s = Math.max(.25, mn / 1400) * (S.grainSize || 1), gw = Math.max(16, Math.min(2600, Math.round(W / s))), gh = Math.max(16, Math.min(2600, Math.round(H / s)));
@@ -915,7 +916,9 @@ function drawGrain(ctx, W, H, mn) {
   const col = type === 'riso' ? S.ink : type === 'copy' ? '#141414' : '';
   const sheet = grainSheet(type, rough, col, gw, gh, v);
   ctx.save(); ctx.imageSmoothingEnabled = type === 'film' || type === 'colour' || type === 'paper';
-  const gm = grainMode(); ctx.globalCompositeOperation = ROPT && ROPT.only ? 'source-over' : gm[0]; ctx.globalAlpha = ROPT && ROPT.only ? 1 : gm[1]; ctx.drawImage(sheet, 0, 0, W, H); ctx.restore();
+  const gm = grainMode(Math.min(1, S.grain)); ctx.globalCompositeOperation = ROPT && ROPT.only ? 'source-over' : gm[0]; ctx.globalAlpha = ROPT && ROPT.only ? 1 : gm[1]; ctx.drawImage(sheet, 0, 0, W, H);
+  if (S.grain > 1 && !(ROPT && ROPT.only)) { ctx.globalAlpha = grainMode(S.grain - 1)[1]; ctx.drawImage(grainSheet(type, rough, col, gw, gh, (v + 1) % 3), 0, 0, W, H); } // the second pass, another draw
+  ctx.restore();
 }
 function quadPath(ctx, q) { ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath(); }
 function drawBlank(ctx, c, q, mn, shImg, W, H) {
@@ -1770,7 +1773,7 @@ const SECTIONS = [
   {k:'drift', l:'Shape drift', t:'rng', min:0, max:1.5, step:.01},
   {k:'still', l:'Still frame', t:'rng', min:0, max:1, step:.01, show:()=>!S.animate, note:'The moment of the loop shown and exported as an image.'}]],
  ['Finish', false, [
-  {k:'grain', l:'Grain', t:'rng', min:0, max:1, step:.01},
+  {k:'grain', l:'Grain', t:'rng', min:0, max:2, step:.01, note:'Past 1 (100 %), the grain is laid a second time: for a heavily printed look.'},
   {k:'grainType', l:'Kind', t:'sel', o:GRAINS, show:()=>S.grain>0},
   {k:'grainSize', l:'Grain size', t:'rng', min:.3, max:4, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.grain>0},
   {k:'grainRough', l:'Roughness', t:'rng', min:0, max:1, step:.01, show:()=>S.grain>0},
@@ -2065,7 +2068,7 @@ function diceSection(title) {
   // any other section: each of its controls drawn at random, sliders towards the middle of their range
   const sec = SECTIONS.find(x => x[0] === title); if (!sec) return;
   for (const c of sec[2]) { if (!(c.k in DEF) || WORDS.includes(c.k)) continue;
-    if (c.t === 'rng') { const x = c.min + (c.max - c.min) * (.1 + (r() + r()) / 2 * .8); S[c.k] = c.step >= 1 ? Math.round(x) : +x.toFixed(3); }
+    if (c.t === 'rng') { const hi = c.k === 'grain' ? 1 : c.max, x = c.min + (hi - c.min) * (.1 + (r() + r()) / 2 * .8); /* a second pass of grain only by hand */ S[c.k] = c.step >= 1 ? Math.round(x) : +x.toFixed(3); }
     else if (c.t === 'sel') { const v = pick(r, c.o)[0]; S[c.k] = typeof DEF[c.k] === 'number' ? +v : v; }
     else if (c.t === 'chk') S[c.k] = r() < .5;
     else if (c.t === 'font') S[c.k] = c.same && r() < .3 ? 'same' : pick(r, Object.keys(FONTMETA)); }

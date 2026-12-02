@@ -247,3 +247,4 @@ I18N.rule(/^Saved as JPG to stay under ([\d.]+) MB\.$/, m => 'Enregistré en JPG
 I18N.rule(/^Still over ([\d.]+) MB: try 1 × or less grain\.$/, m => 'Encore au-dessus de ' + m[1] + ' Mo : essayez 1 × ou moins de grain.');
 I18N.rule(/^(\w+) is not taken there: saved as PNG\.$/, m => m[1] + " n'est pas accepté : enregistré en PNG.");
 I18N.rule(/^Kept at (\d+) × (\d+) px, the size the site asks for\.$/, m => 'Gardé à ' + m[1] + ' × ' + m[2] + ' px, la taille demandée par le site.');
+I18N.add({'Past 1 (100 %), the grain is laid a second time: for a heavily printed look.': 'Au-delà de 1 (100 %), le grain est posé une seconde fois : pour un aspect très imprimé.'});

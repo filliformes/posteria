@@ -74,7 +74,9 @@ const DEF = {
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
  animate:true, loop:6, cycles:1, still:.3, wobble:.15, motion:.35, drift:.4,
  grain:0, grainType:'film', grainSize:1, grainRough:.5, grainMove:true, misreg:0,
- exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1, svgText:'edit'};
+ exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1, svgText:'edit',
+ logoId:'', logoMark:false, logoSpot:'auto', logoSize:1, logoCol:'ink', logoCenter:'off', logoTex:'off', logoTexSize:1, logoTexAlpha:.12, logoTexCol:'ink', logoTexAngle:0,
+ outline:'none', outW:1, outDist:.5, outCorner:'square', outSides:'all', outDiv:'none', outCol:'ink'};
 let S = Object.assign({}, DEF);
 try { const s = JSON.parse(localStorage.getItem('posteria.v2') || 'null'); if (s) S = Object.assign({}, DEF, {addr: ''}, s); } catch (e) {}
 if (!FONTNAMES[S.font] && S.font !== 'upload') S.font = 'anton';
@@ -107,6 +109,7 @@ const geomCache = (() => { const m = new Map(); let pts = 0; const n = g => g.cs
 // curves become straight steps of about FLAT units (glyphs are set at 100): smooth even on a letter a sheet high
 const FLAT = .35;
 function geom(fontKey, str) {
+  if (str === LOGO_CH) { const l = logoOf(), t = l && logoTrace(l); if (t) return t; }
   const font = fontOf(fontKey), key = (fonts[fontKey] ? fontKey : '~') + '|' + S.tracking + '|' + str;
   if (geomCache.has(key)) return geomCache.get(key); const size = 100; const cs = []; let x = 0;
   const gl = font.stringToGlyphs(str).filter(g => g.index !== 0);
@@ -149,7 +152,9 @@ const capH = (font, size) => ((font.tables.os2 && font.tables.os2.sCapHeight) ||
 
 /* ---------- text splitting ---------- */
 function prep(t) { return (S.upper ? t.toUpperCase() : t).trim(); }
-function chunks(r) {
+// the logo, when it is at the centre, is one more word of its own (LOGO_CH), never cut or paired
+function chunks(r) { if (!S.text.includes(LOGO_CH)) return chunksText(r); return [LOGO_CH, ...over({text: S.text.split(LOGO_CH).join(' ')}, () => chunksText(r))]; }
+function chunksText(r) {
   const t = prep(S.text).replace(/\//g, ' '); const words = t.split(/\s+/).filter(Boolean);
   if (S.split === 'words') return words;
   if (S.split === 'letters') return words.join('').split('');
@@ -162,7 +167,8 @@ function chunks(r) {
   }
   return o;
 }
-function lines() {
+function lines() { if (!S.text.includes(LOGO_CH)) return linesText(); return [LOGO_CH, ...over({text: S.text.split(LOGO_CH).join(' ')}, linesText)]; }
+function linesText() {
   const t = prep(S.text);
   if (/[\/\n]/.test(t)) return t.split(/[\/\n]/).map(s => s.trim()).filter(Boolean);
   const words = t.split(/\s+/).filter(Boolean); const per = S.perLine || Math.max(1, Math.round(words.length / Math.max(1, Math.round(Math.sqrt(words.length * 1.6)))));
@@ -440,6 +446,10 @@ function qrCap(x, y, v, n, cap, capS, ff, W) {
     bx = al === 'c' ? x + v / 2 - w / 2 : al === 'r' ? x + v - w : x; }
   return {x: bx, y: base, s: capS, box: [bx, base - ch, bx + w, base + capS * .22]};
 }
+// The main text's area gives way to f (a box): cut on the side that keeps the most of it.
+function giveWay(Z, f, g) { const a = z => z.x1 > z.x0 && z.y1 > z.y0 ? (z.x1 - z.x0) * (z.y1 - z.y0) : 0;
+  const cuts = [{...Z, y1: Math.min(Z.y1, f[1] - g)}, {...Z, y0: Math.max(Z.y0, f[3] + g)}, {...Z, x1: Math.min(Z.x1, f[0] - g)}, {...Z, x0: Math.max(Z.x0, f[2] + g)}];
+  const kept = cuts.reduce((b, z) => a(z) > a(b) ? z : b); if (a(kept) > 0) Object.assign(Z, kept); }
 function qrPlace(F, W, H, mnR, extra) {
   const url = (S.qrUrl || '').trim(); if (!url || !window.PQR) return null; const M = qrMatrix(url); if (!M) return null;
   const mn = mnR || Math.min(W, H), m = F.m; let vs = mn * .12 * S.qrSize; const cap = prep(S.qrCaption || ''), capS = F.fs * .9 * (S.qrCapSize || 1);
@@ -467,9 +477,7 @@ function qrPlace(F, W, H, mnR, extra) {
     }
     if (best && (best.zo === 0 || tries === 3 || S.frame === 'off' || S.frame === 'overlay')) { // (no frame: the area covers the sheet, shrinking cannot help)
       if (best.zo > 0) { // the main text's area gives way: from below or from above, whichever keeps more of it
-        const f = foot(best.x, best.y, vs), g = F.fs, a = z => z.x1 > z.x0 && z.y1 > z.y0 ? (z.x1 - z.x0) * (z.y1 - z.y0) : 0;
-        const cuts = [{...Z, y1: Math.min(Z.y1, f[1] - g)}, {...Z, y0: Math.max(Z.y0, f[3] + g)}, {...Z, x1: Math.min(Z.x1, f[0] - g)}, {...Z, x0: Math.max(Z.x0, f[2] + g)}];
-        const kept = cuts.reduce((b, z) => a(z) > a(b) ? z : b); if (a(kept) > 0) Object.assign(Z, kept);
+        giveWay(Z, foot(best.x, best.y, vs), F.fs);
       }
       return make(best.x, best.y, vs);
     }
@@ -516,9 +524,16 @@ let LAY = null;
 // Bandcamp: the page's column (about 1000 px, centred) covers the middle of the background; its sides carry the picture
 const BC_COL = 1040;
 // S without what a format cannot show (restored after): words for the background, small things for the header
-function bare(fn, extra) { const keep = {}, set = {spoOn: false, qrUrl: '', cropMarks: false, ...(extra || {})}; for (const k in set) { keep[k] = S[k]; S[k] = set[k]; } try { return fn(); } finally { Object.assign(S, keep); } }
+// S with some values changed while fn runs (restored after)
+function over(set, fn) { const keep = {}; for (const k in set) { keep[k] = S[k]; S[k] = set[k]; } try { return fn(); } finally { Object.assign(S, keep); } }
+function bare(fn, extra) { return over({spoOn: false, qrUrl: '', cropMarks: false, ...(extra || {})}, fn); }
 const BG_BARE = {frame: 'off', lpTitle: false};
 function layout(W, H) {
+  const set = {}; if (outOn()) set.margin = outGeom(W, H).margin;
+  const l = logoOf(); if (l && S.logoCenter !== 'off' && logoTrace(l)) { set.text = S.logoCenter === 'only' ? LOGO_CH : LOGO_CH + ' ' + S.text; set.showText = true; }
+  return Object.keys(set).length ? over(set, () => layoutFmt(W, H)) : layoutFmt(W, H);
+}
+function layoutFmt(W, H) {
   if (S.format === 'bc-head') return bare(() => layoutCore(W, H));
   if (S.format !== 'bc-bg') return layoutCore(W, H);
   // the background: one composition on each side, its own seed for each, the middle left to the ground
@@ -531,9 +546,11 @@ function layoutCore(W, H) {
   // the sponsors' line first: the rest of the poster is laid out above it
   // moved up or down by more than its own band, the line gives that band back to the rest
   const SP = sponsorsGeom(W, H, mn), spE = E('sponsors'), spMoved = SP && Math.abs((+spE.dy || 0) * H) >= SP.reserve, Hf = SP && !spMoved ? H - SP.reserve : H; const F = frameGeom(W, Hf, mn); F.res = H - Hf;
+  const LG = logoPlace(F, W, Hf, mn, SP ? [SP.box] : []); // before the offsets: beside the title it moves the title
   for (const it of F.items) { const e = E(it.k), dx = +e.dx || 0, dy = +e.dy || 0; if (dx || dy) { it.x += dx * W; it.y += dy * H; } }
   if (SP) moveSponsors(SP, (+spE.dx || 0) * W, (+spE.dy || 0) * H);
-  const QR = qrPlace(F, W, Hf, mn, SP ? [SP.box] : []); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0;
+  if (LG) { const e = E('logo'), t = LG.attached ? E('title') : EL_DEF; LG.x += ((+e.dx || 0) + (+t.dx || 0)) * W; LG.y += ((+e.dy || 0) + (+t.dy || 0)) * H; }
+  const QR = qrPlace(F, W, Hf, mn, [...(SP ? [SP.box] : []), ...(LG ? [[LG.x, LG.y, LG.x + LG.w, LG.y + LG.h]] : [])]); const Z = F.zone; const zw = Z.x1 - Z.x0, zh = Z.y1 - Z.y0;
   const gap = S.gap * mn * .012; const cells = []; const colr = () => S.colorMode === 'ink' ? 'ink' : S.colorMode === 'two' ? (r() < .25 ? 'a1' : 'ink') : pick(r, ['ink', 'ink', 'a1', 'a2']);
   const zq = [[Z.x0, Z.y0], [Z.x1, Z.y0], [Z.x1, Z.y1], [Z.x0, Z.y1]];
   const style = S.style;
@@ -586,7 +603,7 @@ function layoutCore(W, H) {
   // generative shapes
   const shapes = []; const sr = rng(S.seed * 7 + 3); const A = S.spArea === 'zone' ? Z : {x0: 0, y0: 0, x1: W, y1: H};
   for (let i = 0; i < S.spCount; i++) shapes.push({x: lerp(A.x0, A.x1, sr()), y: lerp(A.y0, A.y1, sr()), s: mn * (.05 + sr() * sr() * .5) * S.spSize * 2, rot: sr() * TAU, p: sr() * TAU, k: sr(), col: S.spColor === 'mixed' ? pick(sr, ['a1', 'a2', 'ink']) : S.spColor});
-  LAY = {W, H, F, Z, cells, shapes, area: A, img, qr: QR, sp: SP};
+  LAY = {W, H, F, Z, cells, shapes, area: A, img, qr: QR, sp: SP, logo: LG};
 }
 
 /* ---------- motion ---------- */
@@ -964,9 +981,9 @@ function drawShapes(ctx, mn, W, H) {
 }
 // opt (the layered exports): only, one layer of LAYERS drawn alone on a clear sheet, its blend mode and opacity
 // left to the file; P, the pictures already made; vec, the target records vectors (SVG): letters drawn as paths.
-const LAYERS = [['ground', 'Ground'], ['bg', 'Background picture'], ['shapesB', 'Shapes'], ['mid', 'Middle picture'], ['blanks', 'Blank cells'], ['misreg', 'Misregistration'],
+const LAYERS = [['ground', 'Ground'], ['bg', 'Background picture'], ['logoTex', 'Logo texture'], ['shapesB', 'Shapes'], ['mid', 'Middle picture'], ['blanks', 'Blank cells'], ['misreg', 'Misregistration'],
   ['letters', 'Centre text'], ['lines', 'Cell outlines'], ['shapesO', 'Shapes over the text'], ['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'],
-  ['sponsors', 'Sponsors'], ['crop', 'Crop marks'], ['grain', 'Grain'], ['qr', 'QR code']];
+  ['sponsors', 'Sponsors'], ['logo', 'Logo'], ['outline', 'Outlines'], ['crop', 'Crop marks'], ['grain', 'Grain'], ['qr', 'QR code']];
 let ROPT = null;
 function render(ctx, k, W, H, opt) {
   if (S.format === 'bc-bg' && LAY && LAY.sides && !(opt && opt.side)) return renderSides(ctx, k, W, H, opt);
@@ -994,6 +1011,7 @@ function renderParts(ctx, k, W, H, opt) {
   if (want('bg') && P.bg && S.bgArea !== 'off') composite(ctx, k, S.bgBlend, S.bgAlpha, 'bg', x => {
     if (S.bgArea === 'band') { const Z = LAY.Z; x.beginPath(); if (W >= H) { const bw = W * S.bandSize; x.rect(W / 2 - bw / 2, 0, bw, H); } else { const bh = H * S.bandSize; const cy = (Z.y0 + Z.y1) / 2; x.rect(0, cy - bh / 2, W, bh); } x.clip(); }
     drawPic(x, P.bg); });
+  if (want('logoTex') && S.logoTex !== 'off' && logoOf() && logoTrace(logoOf())) composite(ctx, k, 'normal', S.logoTexAlpha, 'logoTex', x => drawLogoTex(x, W, H));
   let shp = null;
   const vecShapes = opt && opt.vec && !pic(S.fillShapes);
   if (S.spKind !== 'none' && S.spCount && want(S.spLayer === 'behind' ? 'shapesB' : 'shapesO') && vecShapes) shp = 'vec';
@@ -1029,6 +1047,9 @@ function renderParts(ctx, k, W, H, opt) {
   if (S.spLayer === 'over') putShapes();
   drawFrame(ctx, LAY.F, W, H, k, only); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   if (want('sponsors')) drawSponsors(ctx, LAY.sp);
+  if (want('logo') && LAY.logo) drawLogoMark(ctx, W, H, k);
+  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  if (want('outline')) drawOutline(ctx, W, H);
   if (S.cropMarks && want('crop') && !/^bc-/.test(S.format)) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
     for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) { ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); } ctx.stroke(); }
   if (want('grain') && !(opt && opt.noGrain)) drawGrain(ctx, W, H, mn);
@@ -1193,7 +1214,7 @@ function composite(ctx, k, mode, alpha, key, draw) {
 /* ---------- elements: the frame text's groups, the sponsors and the QR code ---------- */
 // Each can be unlocked, then dragged on the poster (an offset, a share of the sheet); the text groups also
 // have their own blend mode, opacity and depth: an extrusion or a long shadow, a perspective turn and tilt, a bevel.
-const ELS = [['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'], ['sponsors', 'Sponsors'], ['qr', 'QR code']];
+const ELS = [['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'], ['sponsors', 'Sponsors'], ['logo', 'Logo'], ['qr', 'QR code']];
 const ELNAME = Object.fromEntries(ELS); const TEXT_ELS = ['title', 'facts', 'blockA', 'blockB', 'blockC'];
 const EL_DEF = {dx: 0, dy: 0, open: false, blend: 'normal', alpha: 1, depth: 'none', dAmt: .35, dAng: 45, dCol: 'shade', tiltX: 0, tiltY: 0, bevel: 0, light: 225};
 const E = k => Object.assign({}, EL_DEF, (S.el || {})[k]);
@@ -1254,11 +1275,11 @@ function bevelOn(fc, fx, e, sizePx) {
     fx.save(); fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalAlpha = alpha; fx.globalCompositeOperation = 'source-atop'; fx.drawImage(ec, 0, 0); fx.restore(); };
   edge(-L[0], -L[1], '#ffffff', .6); edge(L[0], L[1], '#000000', .5);
 }
-function drawElement(ctx, F, items, e, W, H, k, key) {
-  const col = infoCol(), ff = F.ff;
-  if (ctx.editText && e.depth === 'none' && !e.tiltX && !e.tiltY && !e.bevel && !lpTitle(key)) { composite(ctx, k, e.blend, e.alpha, 'el:' + key, x => items.forEach(it => x.textItem(it, ff, col))); return; }
-  if (plainEl(e, key)) { ctx.fillStyle = col; ctx.beginPath(); items.forEach(it => itemPath(ctx, ff, it)); ctx.fill(); return; }
-  let b = items.map(it => itemBox(it, ff)).reduce(union); const size = items.reduce((s, it) => s + it.size, 0) / items.length;
+function drawElement(ctx, F, items, e, W, H, k, key, shape) {
+  const col = shape ? shape.col : infoCol(), ff = F.ff;
+  if (!shape && ctx.editText && e.depth === 'none' && !e.tiltX && !e.tiltY && !e.bevel && !lpTitle(key)) { composite(ctx, k, e.blend, e.alpha, 'el:' + key, x => items.forEach(it => x.textItem(it, ff, col))); return; }
+  if (plainEl(e, key)) { if (shape) { shape.fill(ctx, null); return; } ctx.fillStyle = col; ctx.beginPath(); items.forEach(it => itemPath(ctx, ff, it)); ctx.fill(); return; }
+  let b = shape ? shape.box.slice() : items.map(it => itemBox(it, ff)).reduce(union); const size = shape ? shape.size : items.reduce((s, it) => s + it.size, 0) / items.length;
   let proj = null;
   if (e.tiltX || e.tiltY) { proj = tiltProj(b, e); const pts = [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map(p => proj(p[0], p[1])); b = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
   const pad = size * (lpTitle(key) ? 1.2 : .5); b = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
@@ -1266,7 +1287,7 @@ function drawElement(ctx, F, items, e, W, H, k, key) {
   if (L) b = union(b, [b[0] + dir[0] * L, b[1] + dir[1] * L, b[2] + dir[0] * L, b[3] + dir[1] * L]);
   const X0 = Math.max(0, Math.floor(b[0] * k)), Y0 = Math.max(0, Math.floor(b[1] * k)), X1 = Math.min(Math.round(W * k), Math.ceil(b[2] * k)), Y1 = Math.min(Math.round(H * k), Math.ceil(b[3] * k));
   if (!(X1 - X0 >= 1 && Y1 - Y0 >= 1)) return;
-  const [fc, fx] = layer('elFace', X1 - X0, Y1 - Y0); fx.setTransform(k, 0, 0, k, -X0, -Y0); fx.fillStyle = col; fx.beginPath(); items.forEach(it => itemPath(fx, ff, it, proj)); fx.fill();
+  const [fc, fx] = layer('elFace', X1 - X0, Y1 - Y0); fx.setTransform(k, 0, 0, k, -X0, -Y0); fx.fillStyle = col; if (shape) shape.fill(fx, proj); else { fx.beginPath(); items.forEach(it => itemPath(fx, ff, it, proj)); fx.fill(); }
   if (lpTitle(key)) { // Living letters on the title, worked at the scale of its own letters (about 120 px a size), so a layer
     // does to it what it does to the big letters of the centre
     const bw = (X1 - X0) / k, bh = (Y1 - Y0) / k, chain = S.lpFx.filter(f => LPT[f.id] && !f.off);
@@ -1283,6 +1304,120 @@ function drawFrame(ctx, F, W, H, k, only) {
   if (S.frame === 'off') return; const groups = {};
   for (const it of F.items) (groups[it.k] = groups[it.k] || []).push(it);
   for (const key in groups) if (!only || only === key) drawElement(ctx, F, groups[key], E(key), W, H, k, key);
+}
+
+/* ---------- logo ---------- */
+// One logo of the poster's own (not a sponsor's), in up to three roles: a mark (a small element in a free corner or
+// beside the title), at the centre (a glyph among the big letters, cut, filled and worked as they are), and a
+// texture (a watermark or a pattern behind). In one colour it is drawn from its traced outlines, so it stays sharp
+// at any size and is a vector in the SVG; in its own colours it is its picture.
+const LOGO_CH = '';
+const logoOf = () => (S.logoId && LOGOS[S.logoId]) || null;
+const colOf = k => k === 'bg' ? S.bg : C(k);
+// Its shape (transparency, or darkness for an opaque picture) traced with marching squares at up to 1024 px,
+// simplified, holes kept (winding by nesting); the result is shaped like a glyph of geom(): {cs, aspect, str}.
+function logoTrace(l) {
+  if (l.trace !== undefined) return l.trace;
+  const s = Math.min(1, 1024 / Math.max(l.c.width, l.c.height)), w = Math.max(2, Math.round(l.c.width * s)), h = Math.max(2, Math.round(l.c.height * s));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'); cx.drawImage(l.c, 0, 0, w, h);
+  const p = cx.getImageData(0, 0, w, h).data, GW = w + 2, GH = h + 2, v = new Float32Array(GW * GH), T = .5;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, a = p[i + 3] / 255;
+    v[(y + 1) * GW + x + 1] = l.opaque ? clamp((1 - (p[i] * .299 + p[i + 1] * .587 + p[i + 2] * .114) / 255 - .06) / .84, 0, 1) * a : a; }
+  const V = GW * GH, nb = new Int32Array(V * 4).fill(-1), px = new Float32Array(V * 2), py = new Float32Array(V * 2);
+  const link = (e1, e2) => { const s1 = nb[e1 * 2] < 0 ? 0 : 1, s2 = nb[e2 * 2] < 0 ? 0 : 1; nb[e1 * 2 + s1] = e2; nb[e2 * 2 + s2] = e1; };
+  const SEG = {1: [[3, 2]], 2: [[2, 1]], 3: [[3, 1]], 4: [[0, 1]], 6: [[0, 2]], 7: [[3, 0]], 8: [[3, 0]], 9: [[0, 2]], 11: [[0, 1]], 12: [[3, 1]], 13: [[1, 2]], 14: [[2, 3]]};
+  for (let y = 0; y < GH - 1; y++) for (let x = 0; x < GW - 1; x++) {
+    const a = v[y * GW + x], b = v[y * GW + x + 1], c = v[(y + 1) * GW + x + 1], d = v[(y + 1) * GW + x];
+    const idx = (a >= T ? 8 : 0) | (b >= T ? 4 : 0) | (c >= T ? 2 : 0) | (d >= T ? 1 : 0); if (!idx || idx === 15) continue;
+    const E4 = [y * GW + x, V + y * GW + x + 1, (y + 1) * GW + x, V + y * GW + x]; // top, right, bottom, left
+    const at = (e, id) => { if (e === 0) { px[id] = x + (T - a) / (b - a); py[id] = y; } else if (e === 1) { px[id] = x + 1; py[id] = y + (T - b) / (c - b); } else if (e === 2) { px[id] = x + (T - d) / (c - d); py[id] = y + 1; } else { px[id] = x; py[id] = y + (T - a) / (d - a); } };
+    let segs = SEG[idx]; if (idx === 5 || idx === 10) { const mid = (a + b + c + d) / 4 >= T; segs = (idx === 5) === mid ? [[3, 0], [1, 2]] : [[0, 1], [2, 3]]; }
+    for (const [e1, e2] of segs) { at(e1, E4[e1]); at(e2, E4[e2]); link(E4[e1], E4[e2]); } }
+  // loops, simplified (Ramer-Douglas-Peucker, a third of a pixel)
+  const seen = new Uint8Array(V * 2), loops = [];
+  const rdp = (pts, eps) => { if (pts.length < 4) return pts; const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1; const st = [[0, pts.length - 1]];
+    while (st.length) { const [i0, i1] = st.pop(); const [ax, ay] = pts[i0], [bx, by] = pts[i1], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1; let md = 0, mi = -1;
+      for (let i = i0 + 1; i < i1; i++) { const dd = Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / L; if (dd > md) { md = dd; mi = i; } }
+      if (md > eps) { keep[mi] = 1; st.push([i0, mi], [mi, i1]); } }
+    return pts.filter((_, i) => keep[i]); };
+  for (let e0 = 0; e0 < V * 2; e0++) { if (seen[e0] || nb[e0 * 2] < 0) continue; const pts = []; let prev = -1, e = e0;
+    while (e >= 0 && !seen[e]) { seen[e] = 1; pts.push([px[e] - 1, py[e] - 1]); const n1 = nb[e * 2], n2 = nb[e * 2 + 1], n = n1 !== prev ? n1 : n2; prev = e; e = n; }
+    if (pts.length < 3) continue; const half = Math.floor(pts.length / 2), q = [...rdp(pts.slice(0, half + 1), .3), ...rdp(pts.slice(half), .3).slice(1)];
+    let ar = 0; for (let i = 0; i < q.length; i++) { const A = q[i], B = q[(i + 1) % q.length]; ar += A[0] * B[1] - B[0] * A[1]; }
+    if (Math.abs(ar) / 2 >= 3) loops.push({q, ar}); }
+  if (!loops.length) return l.trace = null;
+  const inside = (pt, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [xi, yi] = q[i], [xj, yj] = q[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; };
+  for (const L of loops) { let depth = 0; for (const M of loops) if (M !== L && Math.abs(M.ar) > Math.abs(L.ar) && inside(L.q[0], M.q)) depth++; if ((depth % 2 === 0) !== (L.ar > 0)) L.q.reverse(); }
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const L of loops) for (const [x, y] of L.q) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const bw = Math.max(1, x1 - x0), bh = Math.max(1, y1 - y0), cs = loops.map(L => L.q.map(([x, y]) => [(x - x0) / bw, (y - y0) / bh]));
+  const path = new Path2D(); for (const c of cs) { path.moveTo(c[0][0], c[0][1]); for (let i = 1; i < c.length; i++) path.lineTo(c[i][0], c[i][1]); path.closePath(); }
+  return l.trace = {cs, aspect: bw / bh, str: LOGO_CH, box: [x0 / w, y0 / h, x1 / w, y1 / h], path};
+}
+// the logo in r = [x, y, w, h] (its drawn shape, trimmed): one colour from its outlines, or its own colours
+function logoDraw(x, l, t, r, col, proj) {
+  if (col === 'original') { const b = t.box, cw = l.c.width, ch = l.c.height; x.drawImage(l.c, b[0] * cw, b[1] * ch, (b[2] - b[0]) * cw, (b[3] - b[1]) * ch, r[0], r[1], r[2], r[3]); return; }
+  x.fillStyle = col;
+  if (!proj && !x.isRecorder) { x.save(); x.translate(r[0], r[1]); x.scale(r[2], r[3]); x.fill(t.path); x.restore(); return; }
+  fillGeom(x, t, proj ? (u, v) => proj(r[0] + u * r[2], r[1] + v * r[3]) : (u, v) => [r[0] + u * r[2], r[1] + v * r[3]]); x.fill();
+}
+// The mark: in a free corner (searched like the QR code's place), or beside the title (which makes room for it).
+function logoPlace(F, W, H, mn, extra) {
+  const l = logoOf(); if (!l || !S.logoMark) return null; const t = logoTrace(l); if (!t) return null;
+  const asp = t.aspect, base = mn * .09 * (S.logoSize || 1); let w = base * Math.sqrt(asp), h = base / Math.sqrt(asp); if (w > W * .6) { h *= W * .6 / w; w = W * .6; }
+  const ti = S.frame !== 'off' ? F.items.filter(i => i.k === 'title') : [], br = ti[0];
+  if ((S.logoSpot === 'before' || S.logoSpot === 'after') && br && !br.rot) {
+    const cap = capH(F.ff, br.size), h2 = cap * 1.35, w2 = h2 * asp, g = br.size * .25, bx = itemBox(br, F.ff), sh = w2 + g, before = S.logoSpot === 'before';
+    const dx = br.al === 'l' ? (before ? sh : 0) : br.al === 'c' ? (before ? sh / 2 : -sh / 2) : (before ? 0 : -sh); for (const it of ti) it.x += dx;
+    return {x: before ? bx[0] + dx - sh : bx[2] + dx + g, y: br.y - cap / 2 - h2 / 2, w: w2, h: h2, attached: true};
+  }
+  const m = F.m, Z = F.zone, obst = [...(S.frame === 'off' ? [] : F.items.map(i => itemBox(i, F.ff))), ...(extra || [])], pad = Math.min(w, h) * .15;
+  const corners = {tr: [W - m, m], tl: [m, m], br: [W - m, H - m], bl: [m, H - m]}, want = corners[S.logoSpot] ? [S.logoSpot] : Object.keys(corners);
+  let best = null; const st = Math.max(4, Math.min(w, h) / 4);
+  for (let y = m; y <= H - m - h + .1; y += st) for (let x = m; x <= W - m - w + .1; x += st) {
+    const f = [x - pad, y - pad, x + w + pad, y + h + pad]; if (obst.some(o => overlap(o, f) > 0)) continue; const zo = overlap([Z.x0, Z.y0, Z.x1, Z.y1], f) / (w * h);
+    want.forEach((k, n) => { const [ax, ay] = corners[k], dx = (ax > W / 2 ? ax - x - w : x - ax) / W, dy = (ay > H / 2 ? ay - y - h : y - ay) / H, sc = zo * 3 + Math.hypot(dx, dy) * 3 + n * .15; if (!best || sc < best.sc) best = {sc, x, y, zo}; }); }
+  if (!best) { const [ax, ay] = corners[want[0]]; best = {x: ax > W / 2 ? ax - w : ax, y: ay > H / 2 ? ay - h : ay, zo: 1}; }
+  if (best.zo > 0) giveWay(Z, [best.x - pad, best.y - pad, best.x + w + pad, best.y + h + pad], F.fs);
+  return {x: best.x, y: best.y, w, h};
+}
+function drawLogoMark(ctx, W, H, k) {
+  const L = LAY.logo, l = logoOf(), t = l && logoTrace(l); if (!L || !t) return; const col = S.logoCol === 'original' ? 'original' : colOf(S.logoCol);
+  drawElement(ctx, LAY.F, null, E('logo'), W, H, k, 'logo', {box: [L.x, L.y, L.x + L.w, L.y + L.h], size: L.h, col: col === 'original' ? S.ink : col, fill: (x, proj) => logoDraw(x, l, t, [L.x, L.y, L.w, L.h], col, proj)});
+}
+// The texture: one large watermark across the middle, or a pattern of small ones in offset rows; turned by its angle.
+function drawLogoTex(x, W, H) {
+  const l = logoOf(), t = logoTrace(l), mn = Math.min(W, H), asp = t.aspect, col = S.logoTexCol === 'original' ? 'original' : colOf(S.logoTexCol), a = (S.logoTexAngle || 0) * Math.PI / 180;
+  x.save(); x.translate(W / 2, H / 2); x.rotate(a);
+  if (S.logoTex === 'watermark') { const b = mn * .8 * (S.logoTexSize || 1), w = b * Math.sqrt(asp), h = b / Math.sqrt(asp); logoDraw(x, l, t, [-w / 2, -h / 2, w, h], col); }
+  else { const cell = mn * .16 * (S.logoTexSize || 1), b = cell * .55, w = b * Math.sqrt(asp), h = b / Math.sqrt(asp), R = Math.hypot(W, H) / 2 + cell;
+    for (let row = 0, y = -R; y <= R; y += cell, row++) for (let xx = -R + (row % 2 ? cell / 2 : 0); xx <= R; xx += cell) logoDraw(x, l, t, [xx - w / 2, y - h / 2, w, h], col); }
+  x.restore();
+}
+
+/* ---------- outlines: a border drawn on the poster, and dividers ---------- */
+// The line sits at a share of the margin from the edge; the content always keeps inside it (the margin grows when
+// the line comes in further).
+const outOn = () => !!S.outline && S.outline !== 'none';
+function outGeom(W, H) { const mn = Math.min(W, H), lw = Math.max(.5, mn * .002 * (S.outW || 1)), d = mn * S.margin * (S.outDist ?? .5), thick = S.outline === 'double' ? lw * 3 : S.outline === 'thickthin' ? lw * 4.2 : lw;
+  return {mn, lw, d, thick, margin: Math.max(S.margin, (d + thick + mn * .022) / mn)}; }
+function drawOutline(ctx, W, H) {
+  const on = outOn(), div = S.outDiv && S.outDiv !== 'none' && LAY; if (!on && !div) return;
+  const {mn, lw, d} = outGeom(W, H), sides = {all: 'trbl', tb: 'tb', lr: 'lr', t: 't', b: 'b'}[S.outSides] || 'trbl';
+  ctx.save(); ctx.strokeStyle = colOf(S.outCol || 'ink'); ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.setLineDash([]);
+  const line = (ins, w) => { const o = ins + w / 2, x0 = o, y0 = o, x1 = W - o, y1 = H - o; ctx.lineWidth = w; ctx.beginPath();
+    if (sides === 'trbl') { const r = Math.max(0, (S.outCorner === 'round' ? mn * .035 : S.outCorner === 'cut' ? mn * .03 : 0) - (ins - d));
+      if (S.outCorner === 'round' && r > 0) { ctx.moveTo(x0 + r, y0); ctx.lineTo(x1 - r, y0); ctx.arc(x1 - r, y0 + r, r, -Math.PI / 2, 0); ctx.lineTo(x1, y1 - r); ctx.arc(x1 - r, y1 - r, r, 0, Math.PI / 2); ctx.lineTo(x0 + r, y1); ctx.arc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI); ctx.lineTo(x0, y0 + r); ctx.arc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5); }
+      else if (S.outCorner === 'cut' && r > 0) { ctx.moveTo(x0 + r, y0); ctx.lineTo(x1 - r, y0); ctx.lineTo(x1, y0 + r); ctx.lineTo(x1, y1 - r); ctx.lineTo(x1 - r, y1); ctx.lineTo(x0 + r, y1); ctx.lineTo(x0, y1 - r); ctx.lineTo(x0, y0 + r); }
+      else { ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); }
+      ctx.closePath(); }
+    else { const e = ins; if (sides.includes('t')) { ctx.moveTo(e, y0); ctx.lineTo(W - e, y0); } if (sides.includes('b')) { ctx.moveTo(e, y1); ctx.lineTo(W - e, y1); }
+      if (sides.includes('l')) { ctx.moveTo(x0, e); ctx.lineTo(x0, H - e); } if (sides.includes('r')) { ctx.moveTo(x1, e); ctx.lineTo(x1, H - e); } }
+    ctx.stroke(); };
+  if (on) { if (S.outline === 'single') line(d, lw); else if (S.outline === 'double') { line(d, lw); line(d + lw * 2, lw); } else { line(d, lw * 2.4); line(d + lw * 3.4, lw * .8); } }
+  if (div) { const Z = LAY.Z, g = LAY.F.fs * .8, lr = on && sides.includes('l'), xa = lr ? d : LAY.F.m, xb = on && sides.includes('r') ? W - d : W - LAY.F.m; ctx.lineWidth = lw; ctx.beginPath();
+    if (S.outDiv === 'top' || S.outDiv === 'both') { ctx.moveTo(xa, Z.y0 - g); ctx.lineTo(xb, Z.y0 - g); }
+    if (S.outDiv === 'foot' || S.outDiv === 'both') { ctx.moveTo(xa, Z.y1 + g); ctx.lineTo(xb, Z.y1 + g); } ctx.stroke(); }
+  ctx.restore();
 }
 
 /* ---------- sponsors ---------- */
@@ -1581,6 +1716,7 @@ function elBoxes(raw) {
   if (S.frame !== 'off') for (const it of LAY.F.items) { const b = itemBox(it, LAY.F.ff); g[it.k] = g[it.k] ? union(g[it.k], b) : b; }
   for (const k of TEXT_ELS) if (g[k]) { const p = raw ? 0 : LAY.F.fs * .3; out.push({k, b: [g[k][0] - p, g[k][1] - p, g[k][2] + p, g[k][3] + p]}); }
   if (LAY.sp) { const p = raw ? 0 : LAY.F.fs * .3, b = LAY.sp.box; out.push({k: 'sponsors', b: [b[0] - p, b[1] - p, b[2] + p, b[3] + p]}); }
+  if (LAY.logo) { const L = LAY.logo, p = raw ? 0 : Math.min(L.w, L.h) * .12; out.push({k: 'logo', b: [L.x - p, L.y - p, L.x + L.w + p, L.y + L.h + p]}); }
   if (LAY.qr) { const Q = LAY.qr, q = raw ? 0 : Q.v / Q.n * 4, b = [Q.x - q, Q.y - q, Q.x + Q.v + q, Q.y + Q.v + q]; out.push({k: 'qr', b: Q.c ? union(b, Q.c.box) : b}); }
   return out;
 }
@@ -1757,6 +1893,26 @@ const SECTIONS = [
   {k:'qrCapPos', l:'Caption place', t:'sel', o:[['auto','Under, on the side of the code'],['bc','Under, centred'],['bl','Under, left'],['br','Under, right'],['tc','Over, centred'],['tl','Over, left'],['tr','Over, right'],['left','Left of the code'],['right','Right of the code']], show:()=>!!(S.qrUrl||'').trim()&&!!(S.qrCaption||'').trim()},
   {k:'qrCapSize', l:'Caption size', t:'rng', min:.5, max:3, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!(S.qrUrl||'').trim()&&!!(S.qrCaption||'').trim()},
   {k:'qrSpot', l:'Spot', t:'sel', o:[['auto','Best place'],['br','Lower right'],['bl','Lower left'],['tr','Upper right'],['tl','Upper left'],['custom','Where I put it']], show:()=>!!(S.qrUrl||'').trim(), note:'To place it yourself, unlock it under Elements and drag it on the poster.'}]],
+ ['Logo', false, [
+  {k:'_logo', t:'logo'},
+  {k:'logoMark', l:'Mark on the poster', t:'chk', show:()=>!!logoOf(), note:'Small, in a free corner or beside the title. To move it by hand, unlock it under Elements.'},
+  {k:'logoSpot', l:'Spot', t:'sel', o:[['auto','Best corner'],['tr','Upper right'],['tl','Upper left'],['br','Lower right'],['bl','Lower left'],['before','Before the title'],['after','After the title']], show:()=>!!logoOf()&&S.logoMark},
+  {k:'logoSize', l:'Size', t:'rng', min:.3, max:3, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!logoOf()&&S.logoMark&&!['before','after'].includes(S.logoSpot)},
+  {k:'logoCol', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2'],['bg','Ground'],['original','Its own colours']], show:()=>!!logoOf()&&S.logoMark},
+  {k:'logoCenter', l:'At the centre', t:'sel', o:[['off','No'],['only','Instead of the text'],['with','With the text']], show:()=>!!logoOf(), note:'Then it is one of the big shapes: cut into the cells, filled (Picture fills), worked by the Living letters, coloured like the letters.'},
+  {k:'logoTex', l:'Texture', t:'sel', o:[['off','None'],['watermark','Watermark'],['pattern','Pattern']], show:()=>!!logoOf()},
+  {k:'logoTexSize', l:'Texture size', t:'rng', min:.3, max:3, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!logoOf()&&S.logoTex!=='off'},
+  {k:'logoTexAlpha', l:'Texture opacity', t:'rng', min:.02, max:1, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>!!logoOf()&&S.logoTex!=='off'},
+  {k:'logoTexAngle', l:'Texture angle', t:'rng', min:-90, max:90, step:1, fmt:v=>Math.round(v)+'°', show:()=>!!logoOf()&&S.logoTex!=='off'},
+  {k:'logoTexCol', l:'Texture colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2'],['bg','Ground'],['original','Its own colours']], show:()=>!!logoOf()&&S.logoTex!=='off'}]],
+ ['Outlines', false, [
+  {k:'outline', l:'Border', t:'sel', o:[['none','None'],['single','Single'],['double','Double'],['thickthin','Thick and thin']]},
+  {k:'outW', l:'Thickness', t:'rng', min:.3, max:5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.outline!=='none'||S.outDiv!=='none'},
+  {k:'outDist', l:'From the edge', t:'rng', min:0, max:1.5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.outline!=='none', note:'A share of the margin. The words and pictures always stay inside the line.'},
+  {k:'outSides', l:'Sides', t:'sel', o:[['all','All four'],['tb','Top and bottom'],['lr','Left and right'],['t','Top'],['b','Bottom']], show:()=>S.outline!=='none'},
+  {k:'outCorner', l:'Corners', t:'sel', o:[['square','Square'],['round','Round'],['cut','Cut']], show:()=>S.outline!=='none'&&S.outSides==='all'},
+  {k:'outDiv', l:'Dividers', t:'sel', o:[['none','None'],['top','Under the title'],['foot','Over the foot'],['both','Both']], note:'Lines between the frame text and the middle.'},
+  {k:'outCol', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2']], show:()=>S.outline!=='none'||S.outDiv!=='none'}]],
  ['Sponsors', false, [
   {k:'spoOn', l:'Sponsors line', t:'chk'},
   {k:'_spo', t:'sponsors', show:()=>S.spoOn},
@@ -1789,8 +1945,8 @@ function el(tag, attrs, html) { const e = document.createElement(tag); if (attrs
 const rowsBy = {};
 const folds = {}; // open state of each fold, by its title, kept across rebuilds
 // The panel in five groups, each section with a line saying what it holds; the bar under the title jumps to a group.
-const GROUPS = [['Words', ['Text', 'Frame text', 'Type', 'Elements']], ['Look', ['Colour', 'Layout', 'Shapes', 'Living letters', 'Finish']],
-  ['Pictures', ['Middle', 'Background', 'Picture fills']], ['Extras', ['QR code', 'Sponsors', 'Motion']], ['Output', ['Format', 'Export', 'Settings']]];
+const GROUPS = [['Words', ['Text', 'Frame text', 'Type', 'Elements']], ['Look', ['Colour', 'Layout', 'Outlines', 'Shapes', 'Living letters', 'Finish']],
+  ['Pictures', ['Middle', 'Background', 'Picture fills']], ['Extras', ['Logo', 'QR code', 'Sponsors', 'Motion']], ['Output', ['Format', 'Export', 'Settings']]];
 const HINTS = {'Text': 'The big words in the middle', 'Frame text': 'Title, date, place and blocks', 'Type': 'Typefaces and how the letters sit', 'Elements': 'Move blocks, blend and depth',
   'Colour': 'Palettes and the four colours', 'Layout': 'How the centre text is cut', 'Shapes': 'Discs, bars, stripes and more', 'Living letters': 'Melt, grain, pixels, growth',
   'Finish': 'Grain and misregistration', 'Middle': 'Your image or a shader in the centre', 'Background': 'A shader behind everything', 'Picture fills': 'Pictures inside letters, cells and shapes',
@@ -1852,6 +2008,7 @@ function makeCtrl(c) {
   else if (c.t === 'living') row = livingUI();
   else if (c.t === 'elements') row = elementsUI();
   else if (c.t === 'sponsors') row = sponsorsUI();
+  else if (c.t === 'logo') row = logoUI();
   else if (c.t === 'fxchain') row = fxChain(c.slot);
   else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', IMG.has ? null : {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
     const x = el('button', null, 'Remove'); x.disabled = !IMG.has; x.onclick = () => { IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; keepSoon(); LAY = null; dirty = true; syncUI(); }; w.append(b, x);
@@ -1910,7 +2067,7 @@ function livingUI() {
 const LOCK = open => '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="1.5" fill="currentColor"/><path d="M7 9V6.5a3 3 0 0 1 ' + (open ? '6 0V5' : '6 0V9') + '" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 // what the poster holds now (from the settings, so the list is right before the first drawing)
 function elPresent() { const has = t => !!(t || '').trim(), fr = S.frame !== 'off';
-  const on = {title: fr && (has(S.brand) || has(S.sub)), facts: fr && (has(S.date) || has(S.time) || has(S.place) || has(S.addr)), blockA: fr && has(S.blockA), blockB: fr && has(S.blockB), blockC: fr && has(S.blockC), sponsors: S.spoOn && spoList().length > 0, qr: has(S.qrUrl)};
+  const on = {title: fr && (has(S.brand) || has(S.sub)), facts: fr && (has(S.date) || has(S.time) || has(S.place) || has(S.addr)), blockA: fr && has(S.blockA), blockB: fr && has(S.blockB), blockC: fr && has(S.blockC), sponsors: S.spoOn && spoList().length > 0, logo: !!(S.logoMark && logoOf()), qr: has(S.qrUrl)};
   return ELS.map(([k]) => k).filter(k => on[k]); }
 function elementsUI() {
   const box = el('div', {class: 'sec', style: 'padding:0'}); const ks = elPresent();
@@ -1930,7 +2087,7 @@ function elementsUI() {
   const ua = el('button', null, all ? 'Lock all' : 'Unlock all'); ua.onclick = () => { ks.forEach(k => setEl(k, {open: !all})); dirty = true; commit(); syncUI(); };
   const pb = el('button', null, 'Put all back'); pb.onclick = () => { ks.forEach(k => { if (k !== 'qr') setEl(k, {dx: 0, dy: 0}); }); if (S.qrSpot === 'custom') S.qrSpot = 'auto'; LAY = null; dirty = true; commit(); syncUI(); };
   acts.append(ua, pb); box.appendChild(acts);
-  if (!TEXT_ELS.includes(SEL)) return box;
+  if (!TEXT_ELS.includes(SEL) && SEL !== 'logo') return box;
   const e = E(SEL), k = SEL; box.appendChild(el('p', {class: 'subhead'}, ELNAME[k]));
   const ctl = (p, l, t, o) => { const id = 'e_' + p; const row = el('div', {class: t === 'rng' ? 'row' : 'row wide'}); row.appendChild(el('label', {for: id}, l));
     if (t === 'sel') { const sl = el('select', {id}); o.opts.forEach(([v, tx]) => sl.appendChild(el('option', {value: v}, tx))); sl.value = e[p]; sl.onchange = () => { setEl(k, {[p]: sl.value}); dirty = true; commit(); syncUI(); }; row.appendChild(sl); }
@@ -1949,6 +2106,20 @@ function elementsUI() {
   if (e.bevel > 0) ctl('light', 'Light from', 'rng', {min: 0, max: 359, step: 1, fmt: deg});
   const rs = el('button', null, 'Reset its look'); rs.onclick = () => { const cur = E(k); S.el = Object.assign({}, S.el, {[k]: {dx: cur.dx, dy: cur.dy, open: cur.open}}); dirty = true; commit(); syncUI(); };
   box.appendChild(rs); return box;
+}
+// The poster's logo: its picture, replace, remove.
+function logoUI() {
+  const box = el('div', {class: 'sec', style: 'padding:0'}), l = logoOf();
+  if (!l) { const b = el('button', {class: 'main'}, 'Load a logo…'); b.onclick = () => { spoTarget = -2; $('logoFile').click(); };
+    box.append(b, el('p', {class: 'note'}, 'Your own mark (not a sponsor\'s). SVG, or PNG with a transparent background, works best. It can be a small mark, the centre of the poster, a texture, or all three.')); return box; }
+  const card = el('div', {class: 'spo'}), th = el('button', {class: 'logo', title: 'Replace the logo', 'aria-label': 'Replace the logo'});
+  const c = document.createElement('canvas'), s = Math.min(1, 96 / Math.max(l.w, l.h)); c.width = Math.max(1, Math.round(l.w * s)); c.height = Math.max(1, Math.round(l.h * s)); c.getContext('2d').drawImage(l.c, 0, 0, c.width, c.height); th.appendChild(c);
+  th.onclick = () => { spoTarget = -2; $('logoFile').click(); };
+  const nm = el('span', {class: 'lname', translate: 'no'}, l.name || 'logo'), rm = el('button', {class: 'mini', title: 'Remove', 'aria-label': 'Remove'}, '✕');
+  rm.onclick = () => { S.logoId = ''; LAY = null; dirty = true; commit(); keepSoon(); syncUI(); };
+  const acts = el('div', {class: 'spoacts'}); acts.append(rm); card.append(th, nm, acts); box.appendChild(card);
+  if (!logoTrace(l)) box.appendChild(el('p', {class: 'note warn'}, 'No shape could be read in it (fully transparent or blank).'));
+  return box;
 }
 // Sponsors: a row each (its logo, its line of text, order, remove), at most ten.
 let spoTarget = -1;
@@ -2043,7 +2214,7 @@ function fxChain(slot) {
 const NO_DICE = ['Format', 'Export', 'Settings'];
 const DICE_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="13" r="1.5" fill="currentColor"/><circle cx="10" cy="10" r="1.5" fill="currentColor"/></svg>';
 const BACK_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5.2 8.5A5.5 5.5 0 1 1 5 12.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.4 4.2v4.6H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const WORDS = ['text', 'brand', 'sub', 'date', 'time', 'place', 'addr', 'blockA', 'blockB', 'blockC', 'qrUrl', 'qrCaption', 'sponsors', 'sessionName', 'cw', 'ch', 'showText', 'spoOn'];
+const WORDS = ['text', 'brand', 'sub', 'date', 'time', 'place', 'addr', 'blockA', 'blockB', 'blockC', 'qrUrl', 'qrCaption', 'sponsors', 'logoId', 'sessionName', 'cw', 'ch', 'showText', 'spoOn'];
 const SECTION_EXTRA = {Middle: ['midSrc', 'midVals', 'midFx'], Background: ['bgSrc', 'bgVals', 'bgFx'], Colour: ['palette', 'bg', 'ink', 'a1', 'a2'], Elements: ['el'], 'Living letters': ['lpFx', 'lpTitle'],
   'Frame text': ['comp'], Export: ['imgType', 'exportScale', 'vidRepeat', 'svgText']};
 function sectionKeys(title) {
@@ -2185,7 +2356,7 @@ async function kput(k, v) { const db = await kdb(); return new Promise((res, rej
 let keepT = 0;
 function keepSoon() { clearTimeout(keepT); keepT = setTimeout(async () => { try {
   await kput('image', IMG.has && IMG.blob ? {blob: IMG.blob, name: IMG.name} : null); await kput('font', FONTUP); await kput('draw', DRAW);
-  const lg = {}; for (const s of S.sponsors || []) if (s && LOGOS[s.id]) lg[s.id] = {blob: LOGOS[s.id].blob, name: LOGOS[s.id].name}; await kput('logos', lg);
+  const lg = {}; for (const s of [...(S.sponsors || []), {id: S.logoId}]) if (s && LOGOS[s.id]) lg[s.id] = {blob: LOGOS[s.id].blob, name: LOGOS[s.id].name}; await kput('logos', lg);
 } catch (e) { console.warn('Posteria: this browser would not keep the image or drawings', e); } }, 700); }
 async function useImageBlob(blob, name) { const bmp = await createImageBitmap(blob); IMG.bmp = bmp; IMG.blob = blob; IMG.has = true; IMG.name = name; IMG.n = (IMG.n || 0) + 1; IMG.key = ''; }
 function useFont(buf, name) { fonts.upload = opentype.parse(buf.slice(0)); FONTUP = {name, buf}; geomCache.clear(); }
@@ -2206,7 +2377,7 @@ async function saveSession() {
   const o = {posteria: 1, saved: new Date().toISOString(), state: S, draw: DRAW, image: null, font: null};
   if (IMG.has && IMG.blob) o.image = {name: IMG.name, type: IMG.blob.type || 'image/png', data: toB64(await IMG.blob.arrayBuffer())};
   if (FONTUP) o.font = {name: FONTUP.name, data: toB64(FONTUP.buf)};
-  o.logos = []; for (const s of S.sponsors || []) if (s && LOGOS[s.id]) { const l = LOGOS[s.id]; o.logos.push({id: s.id, name: l.name, type: l.blob.type || 'image/png', data: toB64(await l.blob.arrayBuffer())}); }
+  o.logos = []; for (const s of [...(S.sponsors || []), {id: S.logoId}]) if (s && LOGOS[s.id]) { const l = LOGOS[s.id]; o.logos.push({id: s.id, name: l.name, type: l.blob.type || 'image/png', data: toB64(await l.blob.arrayBuffer())}); }
   const d = new Date(); const day = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
   // the file is named after the session when it has a name (letters, digits, dashes), else after the day
   const nm = (S.sessionName || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).toLowerCase();
@@ -2234,8 +2405,9 @@ async function loadImageFile(f) { if (!f || !/^image\//.test(f.type)) { toast('T
   catch (err) { toast('Could not read that image.'); } }
 $('logoFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const id = 'l' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); LOGOS[id] = await logoFrom(f, f.name);
-    const a = (S.sponsors || []).slice(); if (spoTarget >= 0 && a[spoTarget]) a[spoTarget] = Object.assign({}, a[spoTarget], {id}); else if (a.length < 10) a.push({id, cap: ''});
-    S.sponsors = a; S.spoOn = true; LAY = null; dirty = true; commit(); keepSoon(); syncUI(); }
+    if (spoTarget === -2) { S.logoId = id; if (!S.logoMark && S.logoCenter === 'off' && S.logoTex === 'off') S.logoMark = true; } // the poster's own logo: shown as a mark at first
+    else { const a = (S.sponsors || []).slice(); if (spoTarget >= 0 && a[spoTarget]) a[spoTarget] = Object.assign({}, a[spoTarget], {id}); else if (a.length < 10) a.push({id, cap: ''}); S.sponsors = a; S.spoOn = true; }
+    LAY = null; dirty = true; commit(); keepSoon(); syncUI(); }
   catch (err) { toast('Could not read that logo.'); } };
 $('imgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; loadImageFile(f); };
 $('bImgStage').onclick = () => $('imgFile').click();
@@ -2280,11 +2452,12 @@ const CSS_BLEND = {multiply: 'multiply', screen: 'screen', overlay: 'overlay', s
 function layerList(P) {
   const has = {ground: true, bg: !!(P.bg && S.bgArea !== 'off'), shapesB: S.spKind !== 'none' && S.spCount > 0 && S.spLayer === 'behind', shapesO: S.spKind !== 'none' && S.spCount > 0 && S.spLayer === 'over',
     mid: !!P.mid, blanks: LAY.cells.some(c => c.fill && c.fill !== 'empty'), misreg: S.misreg > 0 && S.showText, letters: S.showText && LAY.cells.some(c => c.g), lines: S.cellLines && LAY.cells.some(c => c.q),
-    sponsors: !!LAY.sp, crop: !!S.cropMarks, grain: S.grain > 0, qr: !!LAY.qr};
+    sponsors: !!LAY.sp, crop: !!S.cropMarks, grain: S.grain > 0, qr: !!LAY.qr, logo: !!LAY.logo, logoTex: S.logoTex !== 'off' && !!logoOf(), outline: outOn() || (S.outDiv || 'none') !== 'none'};
+  if (S.logoCenter !== 'off' && logoOf()) has.letters = LAY.cells.some(c => c.g);
   if (S.frame !== 'off') for (const it of LAY.F.items) has[it.k] = true;
   const g = grainMode(), gm = g[0] === 'overlay' ? 'overlay' : g[0] === 'multiply' ? 'multiply' : 'normal';
   const look = {bg: [S.bgBlend, S.bgAlpha], shapesB: [S.spBlend, S.spAlpha], shapesO: [S.spBlend, S.spAlpha], mid: [S.imgBlend, S.imgAlpha], misreg: ['multiply', .85], grain: [gm, g[1]]};
-  for (const k of TEXT_ELS) { const e = E(k); look[k] = [e.blend, e.alpha]; }
+  for (const k of [...TEXT_ELS, 'logo']) { const e = E(k); look[k] = [e.blend, e.alpha]; } look.logoTex = ['normal', S.logoTexAlpha];
   return LAYERS.filter(([k]) => has[k]).map(([k, name]) => { const [b, a] = look[k] || ['normal', 1]; return {key: k, name, blend: OLD_BLEND[b] || b || 'normal', alpha: a ?? 1}; });
 }
 // what a canvas holds, cropped (null when it holds nothing)

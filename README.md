@@ -56,7 +56,7 @@ arrow keys on it); a double click goes back to the usual width.
   solid, outline or shadowed letters, word colours. Tracking shows only where a cell holds more
   than one letter; in Scatter, distortion stretches each word and padding makes the words
   smaller.
-- **Elements:** the title, the facts, each block, the sponsors' line and the QR code, each with
+- **Elements:** the title, the facts, each block, the sponsors' line, the logo and the QR code, each with
   a lock. Unlocked, an element is outlined on the preview and dragged with the pointer; it snaps
   to the margins, the centre lines, the main text's area and the other elements, with magenta
   guides (hold Alt to move it freely); a double click puts it back. Each text group also has its
@@ -72,6 +72,10 @@ arrow keys on it); a double click goes back to the usual width.
 - **Layout:** shards, grid, slanted rows, wave, rings, scatter; blank cells and how they are
   filled (ink, accent, hatching, dots, outline, geometric, shader, mixed), disorder, gutter, cell
   outlines, word order, margin.
+- **Outlines:** a border drawn on the poster (single, double, or thick and thin), its thickness,
+  its distance from the edge (a share of the margin; the words and pictures always stay inside
+  it), which sides, square, round or cut corners; dividers under the title band and over the
+  foot; in ink or an accent.
 - **Shapes:** discs, rings, bars, arcs, crosses, blobs, stripes, a halftone field; count, size,
   colour, blend mode, opacity, behind or over the text.
 - **Living letters:** the centre text's letters reworked by a stack of algorithmic layers, after
@@ -110,6 +114,17 @@ arrow keys on it); a double click goes back to the usual width.
 
 ## Extras
 
+- **Logo:** the poster's own mark (not a sponsor's), loaded once as SVG or PNG (or a JPG, read
+  from its darkness), in up to three roles at once:
+  - *a mark*: small, in the best free corner or one you choose, or before or after the title (the
+    title makes room for it); a movable element like the others, with blend mode, opacity, depth,
+    tilt and bevel; in ink, an accent, the ground or its own colours;
+  - *at the centre*: instead of the centre text or with it, as one of the big shapes: cut into
+    the cells, filled with a picture, worked by the Living letters, coloured like the letters;
+  - *a texture*: one large watermark, or a pattern of small ones in offset rows, with its size,
+    opacity, angle and colour.
+  In one colour the logo is drawn from its traced outlines (sharp at any size, vectors in the
+  SVG); in its own colours it is its picture. It is kept in the browser and in saved sessions.
 - **QR code:** type a link and a code appears where it covers no words, dark modules on the
   lighter of ink and ground with its full quiet zone. Code size; an optional caption with its own
   size and place (under, centred or flush left or right; over; beside the code); a spot (best

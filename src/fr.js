@@ -248,3 +248,16 @@ I18N.rule(/^Still over ([\d.]+) MB: try 1 × or less grain\.$/, m => 'Encore au-
 I18N.rule(/^(\w+) is not taken there: saved as PNG\.$/, m => m[1] + " n'est pas accepté : enregistré en PNG.");
 I18N.rule(/^Kept at (\d+) × (\d+) px, the size the site asks for\.$/, m => 'Gardé à ' + m[1] + ' × ' + m[2] + ' px, la taille demandée par le site.');
 I18N.add({'Past 1 (100 %), the grain is laid a second time: for a heavily printed look.': 'Au-delà de 1 (100 %), le grain est posé une seconde fois : pour un aspect très imprimé.'});
+I18N.add({'Logo': 'Logo', 'Load a logo…': 'Charger un logo…', 'Replace the logo': 'Remplacer le logo',
+  "Your own mark (not a sponsor's). SVG, or PNG with a transparent background, works best. It can be a small mark, the centre of the poster, a texture, or all three.": "Votre propre marque (pas celle d'un commanditaire). Le SVG, ou un PNG à fond transparent, fonctionne le mieux. Elle peut être une petite marque, le centre de l'affiche, une texture, ou les trois.",
+  'No shape could be read in it (fully transparent or blank).': "Aucune forme n'a pu y être lue (entièrement transparent ou vide).",
+  'Mark on the poster': "Marque sur l'affiche", 'Small, in a free corner or beside the title. To move it by hand, unlock it under Elements.': 'Petite, dans un coin libre ou à côté du titre. Pour la déplacer à la main, déverrouillez-la dans Éléments.',
+  'Best corner': 'Meilleur coin', 'Before the title': 'Avant le titre', 'After the title': 'Après le titre', 'Its own colours': 'Ses propres couleurs',
+  'At the centre': 'Au centre', 'Instead of the text': 'À la place du texte', 'With the text': 'Avec le texte',
+  'Then it is one of the big shapes: cut into the cells, filled (Picture fills), worked by the Living letters, coloured like the letters.': "C'est alors l'une des grandes formes : découpée dans les cellules, remplie (Remplissages d'image), travaillée par les Lettres vivantes, colorée comme les lettres.",
+  'Texture': 'Texture', 'Watermark': 'Filigrane', 'Pattern': 'Motif', 'Texture size': 'Taille de la texture', 'Texture opacity': 'Opacité de la texture', 'Texture angle': 'Angle de la texture', 'Texture colour': 'Couleur de la texture', 'Logo texture': 'Texture du logo',
+  'Outlines': 'Contours', 'Border': 'Bordure', 'Single': 'Simple', 'Double': 'Double', 'Thick and thin': 'Épais et fin', 'Thickness': 'Épaisseur', 'From the edge': 'Depuis le bord',
+  'A share of the margin. The words and pictures always stay inside the line.': "Une part de la marge. Les mots et les images restent toujours à l'intérieur de la ligne.",
+  'Sides': 'Côtés', 'All four': 'Les quatre', 'Top and bottom': 'Haut et bas', 'Left and right': 'Gauche et droite', 'Top': 'Haut', 'Bottom': 'Bas',
+  'Corners': 'Coins', 'Square': 'Carrés', 'Round': 'Arrondis', 'Cut': 'Coupés', 'Dividers': 'Séparateurs', 'Under the title': 'Sous le titre', 'Over the foot': 'Au-dessus du pied', 'Both': 'Les deux',
+  'Lines between the frame text and the middle.': 'Des lignes entre le texte de cadre et le centre.'});

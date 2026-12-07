@@ -115,13 +115,13 @@ I18N.add({
   'Reads the colours, the shapes and any lettering in your image, and builds a new version of the poster from them. Each press gives another one; Undo goes back.':
     "Lit les couleurs, les formes et le lettrage éventuel de votre image, et en tire une nouvelle version de l'affiche. Chaque clic en donne une autre ; Annuler revient en arrière."
 });
-I18N.rule(/^From your image: (\d+) colours, (round|straight|diagonal|textured|mixed) shapes, (lettering found|no lettering found) \((.+)\)\.$/, m =>
-  "D'après votre image" + S + ': ' + m[1] + ' couleurs, formes ' + {round: 'rondes', straight: 'droites', diagonal: 'diagonales', textured: 'texturées', mixed: 'mélangées'}[m[2]] + ', '
+I18N.rule(/^From your image: (\d+) colours?, (round|straight|diagonal|textured|mixed) shapes, (lettering found|no lettering found) \((.+)\)\.$/, m =>
+  "D'après votre image" + S + ': ' + m[1] + (m[1] === '1' ? ' couleur, formes ' : ' couleurs, formes ') + {round: 'rondes', straight: 'droites', diagonal: 'diagonales', textured: 'texturées', mixed: 'mélangées'}[m[2]] + ', '
   + (m[3] === 'lettering found' ? 'lettrage trouvé' : 'aucun lettrage trouvé') + ' (' + m[4] + ').');
 I18N.rule(/^Image loaded: (.+)$/, m => 'Image chargée' + S + ': ' + m[1]);
 I18N.rule(/^Font loaded: (.+)$/, m => 'Police chargée' + S + ': ' + m[1]);
 I18N.rule(/^Could not read that font\.\s*(.*)$/, m => 'Impossible de lire cette police.' + (m[1] ? ' ' + m[1] : ''));
-I18N.rule(/^Saved (.+)$/, m => 'Enregistré' + S + ': ' + m[1]);
+I18N.rule(/^Saved (?!as JPG)(.+)$/, m => 'Enregistré' + S + ': ' + m[1]);
 I18N.rule(/^Could not save: (.+)$/, m => "Impossible d'enregistrer" + S + ': ' + m[1]);
 I18N.rule(/^A shader could not run here \((.+)\)\.$/, m => "Un shader n'a pas pu s'exécuter ici (" + m[1] + ').');
 I18N.rule(/^Something failed while drawing: (.+)$/, m => 'Un problème est survenu pendant le dessin' + S + ': ' + m[1]);
@@ -139,7 +139,7 @@ I18N.rule(/^Records the loop \(or several\) in real time as (MP4|WebM)\. Type, s
   'Enregistre la boucle (ou plusieurs) en temps réel, en ' + m[1] + '. Le texte, les formes et le grain bouclent sans raccord ; la plupart des shaders suivent leur propre horloge et ne bouclent pas. Les grands formats d\'impression sont ramenés à 1920 px sur le grand côté.'
   + (m[2] ? ' Instagram demande du MP4' + S + ': Safari et les versions récentes de Chrome en enregistrent.' : ''));
 // the format's badge under the poster: "Instagram Post 4:5, 1080 × 1350 px"
-I18N.rule(/^(Instagram|Facebook|X|YouTube|LinkedIn|Music|Print|Other) (.+), (\d+) × (\d+) px$/, (m, tr) => tr(m[1]) + ' ' + tr(m[2]) + ', ' + m[3] + ' × ' + m[4] + ' px');
+I18N.rule(/^(Instagram|Facebook|X|YouTube|LinkedIn|Music|Bandcamp|Print|Other) (.+), (\d+) × (\d+) px$/, (m, tr) => tr(m[1]) + ' ' + tr(m[2]) + ', ' + m[3] + ' × ' + m[4] + ' px');
 I18N.rule(/^(\d+) × (\d+) px$/, m => m[0]);
 // a format in the menu: "Post 4:5  1080×1350"
 I18N.rule(/^(.+?)  (\d+×\d+)$/, (m, tr) => tr(m[1]) + '  ' + m[2]);
@@ -176,7 +176,7 @@ I18N.add({
 I18N.add({'Palette from my image': "Palette d'après mon image",
   'Samples the colours of the loaded image: a ground, an ink that stays readable on it, two accents. Each press arranges them differently; Undo goes back.':
     "Échantillonne les couleurs de l'image importée : un fond, une encre qui y reste lisible, deux accents. Chaque clic les arrange autrement ; Annuler revient en arrière."});
-I18N.rule(/^Palette from your image: (\d+) colours\. Press again for another arrangement\.$/, m => "Palette d'après votre image" + S + ': ' + m[1] + ' couleurs. Cliquez encore pour un autre arrangement.');
+I18N.rule(/^Palette from your image: (\d+) colours?\. Press again for another arrangement\.$/, m => "Palette d'après votre image" + S + ': ' + m[1] + (m[1] === '1' ? ' couleur' : ' couleurs') + '. Cliquez encore pour un autre arrangement.');
 I18N.add({'All the effects are on: click to turn them all off': 'Tous les effets sont actifs : cliquer pour tous les couper',
   'All the effects are off: click to turn them all on': 'Tous les effets sont coupés : cliquer pour tous les activer',
   'Off: click to turn it on': 'Coupé : cliquer pour l\'activer', 'On: click to turn it off': 'Actif : cliquer pour le couper'});
@@ -239,7 +239,7 @@ I18N.add({"The session's image could not be read: the rest is opened.": "L'image
   'Part of the panel could not be built: Init brings the basic poster back.': "Une partie du panneau n'a pas pu être construite : Init ramène l'affiche de base.",
   'Framing': 'Cadrage', 'Continuous': 'Continu'});
 I18N.rule(/^This browser wrote (\w+) instead\.$/, m => 'Ce navigateur a écrit du ' + m[1] + ' à la place.');
-I18N.add({'SVG text': 'Texte SVG', 'Editable': 'Modifiable', 'Outlines': 'Vectorisé',
+I18N.add({'SVG text': 'Texte SVG', 'Editable': 'Modifiable', 'Outlined': 'Vectorisé',
   'PSD: each part on its own layer (Photoshop), at the size above. SVG: shapes and outlines as vectors, pictures and grain inside it (Illustrator). Editable: the title, facts, blocks and captions stay text, set in the frame typeface (install it to edit in Illustrator; the file carries it for browsers). Words with depth, a tilt, a bevel or living letters, and the centre text, stay drawn. Outlines: every letter drawn as a shape, the same everywhere.':
     "PSD : chaque partie sur son propre calque (Photoshop), à la taille ci-dessus. SVG : formes et contours en vectoriel, images et grain inclus (Illustrator). Modifiable : le titre, les infos, les blocs et les légendes restent du texte, dans la police du texte de cadre (installez-la pour modifier dans Illustrator ; le fichier la contient pour les navigateurs). Les mots avec profondeur, inclinaison, biseau ou lettres vivantes, et le texte central, restent dessinés. Vectorisé : chaque lettre dessinée comme une forme, identique partout."});
 I18N.add({'Custom header': 'En-tête personnalisé', 'Album art': "Pochette d'album", 'Background (sides)': 'Arrière-plan (côtés)'});
@@ -261,3 +261,5 @@ I18N.add({'Logo': 'Logo', 'Load a logo…': 'Charger un logo…', 'Replace the l
   'Sides': 'Côtés', 'All four': 'Les quatre', 'Top and bottom': 'Haut et bas', 'Left and right': 'Gauche et droite', 'Top': 'Haut', 'Bottom': 'Bas',
   'Corners': 'Coins', 'Square': 'Carrés', 'Round': 'Arrondis', 'Cut': 'Coupés', 'Dividers': 'Séparateurs', 'Under the title': 'Sous le titre', 'Over the foot': 'Au-dessus du pied', 'Both': 'Les deux',
   'Lines between the frame text and the middle.': 'Des lignes entre le texte de cadre et le centre.'});
+I18N.add({'No': 'Non', 'Side by side': 'Côte à côte'});
+I18N.rule(/^Not in this typeface, so left out: (.+)\. Another typeface may have them\.$/, m => 'Absent de cette police, donc omis' + S + ': ' + m[1] + '. Une autre police les a peut-être.');

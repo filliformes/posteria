@@ -82,7 +82,7 @@ usual width.
 - **Outlines:** a border drawn on the poster (single, double, or thick and thin), its thickness,
   its distance from the edge (a share of the margin; the words and pictures always stay inside
   it), which sides, square, round or cut corners; dividers under the title band and over the
-  foot; in ink or an accent.
+  foot (with the top-and-bottom and composed frame texts); in ink or an accent.
 - **Shapes:** discs, rings, bars, arcs, crosses, blobs, stripes, a halftone field; count, size,
   colour, blend mode, opacity, behind or over the text.
 - **Living letters:** the centre text's letters reworked by a stack of algorithmic layers, after
@@ -122,11 +122,11 @@ usual width.
 
 ## Extras
 
-- **Logo:** the poster's own mark (not a sponsor's), loaded once as SVG or PNG (or a JPG, read
-  from its darkness), in up to three roles at once:
+- **Logo:** the poster's own mark (not a sponsor's), loaded once as SVG or PNG (or a JPG: its shape is
+  what differs from the colour of its border, light or dark), in up to three roles at once:
   - *a mark*: small, in the best free corner or one you choose, or before or after the title (the
-    title makes room for it); a movable element like the others, with blend mode, opacity, depth,
-    tilt and bevel; in ink, an accent, the ground or its own colours;
+    title makes room for it, or the logo goes to a corner when there is none); a movable element
+    like the others, with blend mode, opacity, depth, bevel, and turn and tilt in one colour; in ink, an accent, the ground or its own colours;
   - *at the centre*: instead of the centre text or with it, as one of the big shapes: cut into
     the cells, filled with a picture, worked by the Living letters, coloured like the letters;
   - *a texture*: one large watermark, or a pattern of small ones in offset rows, with its size,
@@ -165,7 +165,8 @@ usual width.
   colour so the page carries on past the image.
 - **PSD with layers** (Photoshop): each part on its own layer, bottom to top (ground, background
   picture, logo texture, shapes, middle picture, blank cells, misregistration, centre text, cell
-  outlines, title, facts, each block, sponsors, logo, outlines, crop marks, grain, QR code),
+  outlines, title, facts, each block, sponsors, logo, outlines, crop marks, grain and its second
+  pass, QR code),
   cropped to what it holds, with
   its blend mode and opacity where Photoshop has the same mode (wrap, weave, luma key and consume
   come as normal), and the whole poster as the file's preview.

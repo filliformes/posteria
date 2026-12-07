@@ -121,7 +121,7 @@ I18N.rule(/^From your image: (\d+) colours?, (round|straight|diagonal|textured|m
 I18N.rule(/^Image loaded: (.+)$/, m => 'Image chargée' + S + ': ' + m[1]);
 I18N.rule(/^Font loaded: (.+)$/, m => 'Police chargée' + S + ': ' + m[1]);
 I18N.rule(/^Could not read that font\.\s*(.*)$/, m => 'Impossible de lire cette police.' + (m[1] ? ' ' + m[1] : ''));
-I18N.rule(/^Saved (.+)$/, m => 'Enregistré' + S + ': ' + m[1]);
+I18N.rule(/^Saved (?!as JPG)(.+)$/, m => 'Enregistré' + S + ': ' + m[1]);
 I18N.rule(/^Could not save: (.+)$/, m => "Impossible d'enregistrer" + S + ': ' + m[1]);
 I18N.rule(/^A shader could not run here \((.+)\)\.$/, m => "Un shader n'a pas pu s'exécuter ici (" + m[1] + ').');
 I18N.rule(/^Something failed while drawing: (.+)$/, m => 'Un problème est survenu pendant le dessin' + S + ': ' + m[1]);

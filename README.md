@@ -29,7 +29,9 @@ The top bar:
 
 Under them, a bar jumps to each of the panel's five groups. Every section shows, next to its
 name, what it holds, and two buttons, as in Palinopsia: a dice that randomizes that section and a
-curved arrow that puts it back to its defaults (the words typed are never touched). On and off are
+curved arrow that puts it back to its defaults (the words typed are never touched). The Colour
+dice mostly makes a palette that did not exist (a hue and a harmony, an ink that always reads on
+the ground), now and then one of the saved ones. On and off are
 switches; short choices are buttons side by side; short
 fields sit two to a line. The panel's width can be dragged by its left edge (or set with the
 arrow keys on it); a double click goes back to the usual width.

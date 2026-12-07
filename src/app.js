@@ -2058,7 +2058,7 @@ function defaultsSection(title) {
 function diceSection(title) {
   const r = Math.random;
   if (title === 'Background' || title === 'Middle') { diceSlot(title === 'Background' ? 'bg' : 'mid'); return; }
-  if (title === 'Colour') { applyPalette(pick(r, Object.keys(PALETTES))); if (r() < .5) [S.a1, S.a2] = [S.a2, S.a1]; LAY = null; dirty = true; commit(); syncUI(); return; }
+  if (title === 'Colour') { if (r() < .85) { [S.bg, S.ink, S.a1, S.a2] = newPalette(r); S.palette = ''; } else applyPalette(pick(r, Object.keys(PALETTES))); /* mostly new, now and then a saved one */ if (r() < .5) [S.a1, S.a2] = [S.a2, S.a1]; LAY = null; dirty = true; commit(); syncUI(); return; }
   if (title === 'Living letters') { const ids = LP_TYPES.map(t => t[0]).sort(() => r() - .5).slice(0, 1 + Math.floor(r() * 2));
     S.lpFx = ids.map(id => { const v = {}; for (const [k, d] of Object.entries(LPT[id][2])) { const x = lerp(d[1], d[2], .2 + r() * .6); v[k] = d[4] ? Math.round(x) : +x.toFixed(3); } return {id, v}; }); dirty = true; commit(); syncUI(); return; }
   if (title === 'Elements') { const el2 = Object.assign({}, S.el);
@@ -2103,6 +2103,23 @@ function syncUI() { const root = $('sections'), q = 'button, input, select, text
   buildUI(); if (i >= 0) { const b = root.querySelectorAll(q)[i]; if (b) b.focus({preventScroll: true}); }
   const bp = $('bPlay'); if (bp) bp.textContent = S.animate ? 'Pause' : 'Play'; dirty = true; }
 function applyPalette(n) { const p = PALETTES[n]; S.palette = n; [S.bg, S.ink, S.a1, S.a2] = p; }
+// A palette never seen: from one hue and a harmony (complementary, split, triad, analogous, square, one hue and its
+// opposite), in OKLCH so lightness means what it looks like. The ground pale, deep or vivid; the ink on a hue of the
+// harmony, pushed until it reads on the ground (contrast 4.5 at least); two accents that show on it and apart.
+function newPalette(r) {
+  const lch = (L, C, h) => okl.hex([L, C * Math.cos(h * Math.PI / 180), C * Math.sin(h * Math.PI / 180)]);
+  const h0 = r() * 360, harm = pick(r, [[0, 180], [0, 150, 210], [0, 120, 240], [0, 30, -30], [0, 90, 180, 270], [0, 0, 180]]);
+  const hue = i => (h0 + harm[i % harm.length] + (r() - .5) * 18 + 720) % 360;
+  const mode = pick(r, ['pale', 'pale', 'pale', 'deep', 'deep', 'vivid']);
+  const bg = mode === 'pale' ? lch(.9 + r() * .07, .012 + r() * .07, hue(0)) : mode === 'deep' ? lch(.16 + r() * .14, .02 + r() * .09, hue(0)) : lch(.62 + r() * .24, .13 + r() * .1, hue(0));
+  const light = lum(bg) > .18; let iL = light ? .14 + r() * .22 : .9 + r() * .08; const iC = r() < .35 ? .008 : .04 + r() * .13, ih = hue(1);
+  let ink = lch(iL, iC, ih); for (let i = 0; i < 30 && contrastOf(ink, bg) < 4.5; i++) { iL = clamp(iL + (light ? -.03 : .03), 0, 1); ink = lch(iL, iC, ih); }
+  if (contrastOf(ink, bg) < 4.5) ink = light ? '#0d0d0d' : '#f6f4ee';
+  let a1, a2; for (let t = 0; t < 40; t++) {
+    a1 = lch(.5 + r() * .35, .12 + r() * .13, hue(2)); a2 = lch(.45 + r() * .4, .1 + r() * .15, hue(r() < .5 ? 3 : 1));
+    if (contrastOf(a1, bg) >= 1.5 && contrastOf(a2, bg) >= 1.5 && (contrastOf(a1, a2) >= 1.25 || Math.abs(okl.from(...hex3(a1).map(v => v * 255))[1] - okl.from(...hex3(a2).map(v => v * 255))[1]) > .08)) break; }
+  return [bg, ink, a1, a2];
+}
 
 /* ---------- state, history ---------- */
 const hist = [], fut = []; let last = JSON.stringify(S);

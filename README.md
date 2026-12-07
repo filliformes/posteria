@@ -57,7 +57,7 @@ usual width.
 - **Variation:** a new composition from the trade's rules: a column grid (4, 6 or 12), a modular
   type scale, one dominant alignment, groups kept together, balance on the diagonal, type
   fitted to its box. Seven templates (masthead, title at the foot, sidebar, vertical title,
-  diagonal, centred, split), each played differently by its seed.
+  diagonal, centred, side by side), each played differently by its seed.
 - **Type:** 31 typefaces grouped by family (sans, serif, display, pixel and mono, script,
   experimental), or one of your own (TTF, OTF or WOFF); distortion, cell padding, tracking,
   solid, outline or shadowed letters, word colours. Tracking shows only where a cell holds more
@@ -177,7 +177,7 @@ usual width.
   as text you can retype, in the frame typeface. The file carries the typeface, so a browser shows
   it as is; to edit it in Illustrator, install the same typeface on your computer. Words with depth,
   a tilt, a bevel or living letters stay drawn, and so does the centre text (it is reshaped into its
-  cells). **Outlines** draws every letter as a shape: nothing to install, the same everywhere.
+  cells). **Outlined** draws every letter as a shape: nothing to install, the same everywhere.
 - **Zoom:** the bar under the poster, Ctrl + the wheel, or Ctrl + / − / 0 / 1: from the whole
   poster to 400%, 100% being one poster pixel per screen point. Zoomed in, a navigator shows the
   whole poster with the part on screen framed: drag in it to move around (or scroll, or drag with

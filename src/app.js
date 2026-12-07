@@ -108,8 +108,10 @@ const geomCache = (() => { const m = new Map(); let pts = 0; const n = g => g.cs
     clear() { m.clear(); pts = 0; }, get size() { return m.size; }}; })();
 // curves become straight steps of about FLAT units (glyphs are set at 100): smooth even on a letter a sheet high
 const FLAT = .35;
+const MISSING = new Set(); let missingTold = '';
 function geom(fontKey, str) {
   if (str === LOGO_CH) { const l = logoOf(), t = l && logoTrace(l); if (t) return t; }
+  if (fonts[fontKey]) for (const ch of str) if (ch.trim() && !fonts[fontKey].charToGlyphIndex(ch)) MISSING.add(ch); // letters this typeface does not have
   const font = fontOf(fontKey), key = (fonts[fontKey] ? fontKey : '~') + '|' + S.tracking + '|' + str;
   if (geomCache.has(key)) return geomCache.get(key); const size = 100; const cs = []; let x = 0;
   const gl = font.stringToGlyphs(str).filter(g => g.index !== 0);
@@ -265,7 +267,7 @@ function headGeom(W, H, mnR) {
   const mn = mnR || Math.min(W, H), m = Math.max(mn * S.margin, 8), ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont), tr = S.frameTracking || 0;
   const brand = tagged(prep(S.brand), 'title'), items = [], zone = {x0: m, y0: m, x1: W - m, y1: H - m}; let fs = (H - 2 * m) * .12;
   if (brand) { const cr = capH(ff, 1), w1 = Math.max(1e-6, textWT(ff, brand, 1, tr)), TS = S.titleSize || 1;
-    const B = Math.min((W - 2 * m) / w1, (H - 2 * m) * .4 * TS / cr), base = m + cr * B;
+    const B = Math.min((W - 2 * m) / w1, (H - 2 * m) * .4 * TS / cr, ((H - 2 * m) * .75 - 6) / (cr + .42)), base = m + cr * B;
     items.push({t: '' + brand, k: 'title', x: m, y: base, size: B, al: 'l', rot: 0, tr}); fs = B / 2.1;
     zone.y0 = Math.min(H - m - (H - 2 * m) * .25, base + B * .24 + Math.max(B * .18, 6)); }
   return {zone, m, fs, ff, items};
@@ -281,7 +283,7 @@ function headGeom(W, H, mnR) {
 //   - type is fitted to its box (lines broken by words, sizes reduced), never overflowing it.
 // Seven templates; the seed picks among the ways each one can be played.
 const COMP_DEF = {t: 0, seed: 1, ratio: 1.333, cols: 6, flip: false, center: false, dateBig: false};
-const COMP_NAMES = ['Masthead', 'Title at the foot', 'Sidebar', 'Vertical title', 'Diagonal', 'Centred', 'Split'];
+const COMP_NAMES = ['Masthead', 'Title at the foot', 'Sidebar', 'Vertical title', 'Diagonal', 'Centred', 'Side by side'];
 function compPool(W, H) { const a = W / H; return a > 2.5 ? [6, 0, 4] : a > 1.3 ? [0, 1, 2, 4, 5, 6] : [0, 1, 2, 3, 4, 5]; }
 function variation() {
   const r = Math.random; const [W, H] = dims(); const pool = compPool(W, H); let t;
@@ -302,7 +304,7 @@ function compGeom(W, H, mnR) {
   const brand = prep(S.brand), sub = prep(S.sub), facts = [S.date, S.time, S.place, S.addr || ''].map((t, i) => { const x = tagged(prep(t), 'facts'); if (x && i === 3) x.sec = true; if (x && i === 0) x.date = true; return x; }).filter(Boolean);
   const N = c.cols, ratio = c.ratio, A = c.flip ? 'r' : 'l', O = A === 'l' ? 'r' : 'l';
   const tw = (t, s) => t ? textW(ff, t, s) : 0, ch = s => capH(ff, s);
-  let s0 = mn * .02 * S.frameSize, items, zone;
+  let s0 = mn * .02 * S.frameSize, items, zone; const s00 = s0;
   for (let it = 0; it < 24; it++) {
     items = []; const lead = s => s * 1.22 * S.leading, gut = Math.max(s0 * 1.2, mn * .015);
     const colW = (W - 2 * m - gut * (N - 1)) / N, cx = i => m + i * (colW + gut), cr = i => cx(i) + colW;
@@ -376,8 +378,10 @@ function compGeom(W, H, mnR) {
       else { put(brand, W - m - ch(Ts), m, Ts, 'l', 1); if (sub) put(sub, W - m - ch(Ts) - gT - ch(sS), m, sS, 'l', 1); }
       const zx0 = A === 'l' ? m + band + gut : m, zx1 = A === 'l' ? W - m : W - m - band - gut;
       const half = (zx1 - zx0) / 2; up(fitLines(factsL, half - gut), O === 'r' ? zx1 - half : zx0, O === 'r' ? zx1 : zx0 + half, H - m, O);
-      const k = blocks.length; if (k) { const bw = (half - gut * k) / k; blocks.forEach((b, i) => { const bx = (A === 'l' ? zx0 : zx1 - half) + i * (bw + gut); up(fitLines(blockL(b), bw), bx, bx + bw, H - m, 'l'); }); }
-      zone = {x0: zx0, y0: m, x1: zx1, y1: H - m - bh - gut * 1.4};
+      const k = blocks.length, bx0 = A === 'l' ? zx0 : zx1 - half, bw = (half - gut * k) / k; let hb = 0;
+      if (k && bw >= s0 * 7 && blocks.every(b => b.every(t => tw(t, s0) <= bw * 1.6))) blocks.forEach((b, i) => { const bx = bx0 + i * (bw + gut); up(fitLines(blockL(b), bw), bx, bx + bw, H - m, 'l'); });
+      else if (k) hb = blockStack(bx0, bx0 + Math.max(half - gut, s0), H - m, 'l'); // too narrow side by side: one above the other
+      zone = {x0: zx0, y0: m, x1: zx1, y1: H - m - Math.max(bh, hb) - gut * 1.4};
     } else if (t === 4) { // diagonal: the title high on one side, the facts low on the other
       const [tx0, tx1] = span(0, Math.max(0, Math.ceil(N * .67) - 1)); const T = title(tx1 - tx0, s0 * ratio ** 7, 3, H * .26);
       let y = m + down(T, tx0, tx1, m, A) + tDesc(T); if (subL.length) y += lead(s0) * .3 + down(fitLines(subL, tx1 - tx0), tx0, tx1, y + lead(s0) * .3, A);
@@ -402,7 +406,8 @@ function compGeom(W, H, mnR) {
     for (let a = 0; a < boxes.length && !clash; a++) for (let b = a + 1; b < boxes.length; b++) if (overlap(boxes[a], boxes[b]) > 1) { clash = true; break; }
     const big = Math.min(1, 2 / S.frameSize); // a larger frame text leaves the main text less room
     if (!clash && zone.y1 - zone.y0 > H * Math.max(.12, .3 * big) && zone.x1 - zone.x0 > W * Math.max(.2, .35 * big)) break;
-    if (it < 23) s0 *= .88;
+    if (it >= 23 || (!clash && s0 * .88 < s00 * .45)) break; // readable rather than a larger main text
+    s0 *= .88;
   }
   keepZone(zone, W, H);
   return {zone, m, fs: s0, ff, items};
@@ -527,18 +532,20 @@ const BC_COL = 1040;
 // S with some values changed while fn runs (restored after)
 function over(set, fn) { const keep = {}; for (const k in set) { keep[k] = S[k]; S[k] = set[k]; } try { return fn(); } finally { Object.assign(S, keep); } }
 function bare(fn, extra) { return over({spoOn: false, qrUrl: '', cropMarks: false, ...(extra || {})}, fn); }
-const BG_BARE = {frame: 'off', lpTitle: false};
+const BG_BARE = {frame: 'off', lpTitle: false, logoMark: false};
 function layout(W, H) {
   const set = {}; if (outOn()) set.margin = outGeom(W, H).margin;
-  const l = logoOf(); if (l && S.logoCenter !== 'off' && logoTrace(l)) { set.text = S.logoCenter === 'only' ? LOGO_CH : LOGO_CH + ' ' + S.text; set.showText = true; }
-  return Object.keys(set).length ? over(set, () => layoutFmt(W, H)) : layoutFmt(W, H);
+  const l = logoOf(); if (l && S.logoCenter !== 'off' && logoTrace(l)) { set.text = S.logoCenter === 'only' || !S.showText ? LOGO_CH : LOGO_CH + ' ' + S.text; set.showText = true; }
+  const out = Object.keys(set).length ? over(set, () => layoutFmt(W, H)) : layoutFmt(W, H);
+  const ms = [...MISSING].join(''); MISSING.clear(); if (ms && ms !== missingTold) { missingTold = ms; toast('Not in this typeface, so left out: ' + ms.slice(0, 24) + '. Another typeface may have them.'); }
+  return out;
 }
 function layoutFmt(W, H) {
   if (S.format === 'bc-head') return bare(() => layoutCore(W, H));
   if (S.format !== 'bc-bg') return layoutCore(W, H);
   // the background: one composition on each side, its own seed for each, the middle left to the ground
   const sw = Math.round((W - BC_COL) / 2), seed = S.seed;
-  const sides = bare(() => [0, 1].map(i => { S.seed = seed + i * 7919; layoutCore(sw, H); return LAY; }), BG_BARE);
+  const sides = [0, 1].map(i => bare(() => { layoutCore(sw, H); return LAY; }, {...BG_BARE, seed: seed + i * 7919}));
   bare(() => layoutCore(W, H), BG_BARE); LAY.sides = sides; LAY.sw = sw; return LAY;
 }
 function layoutCore(W, H) {
@@ -836,7 +843,7 @@ function imagePalette(cols, r) {
   imgPalLast = ground.hex;
   let ink = [...cols].sort((a, b) => contrastOf(b.hex, ground.hex) - contrastOf(a.hex, ground.hex))[0], inkHex = ink.hex;
   if (contrastOf(inkHex, ground.hex) < 4.5) { const L = ground.L > .6 ? .16 : .96; inkHex = okl.hex([L, ink.lab[1] * .4, ink.lab[2] * .4]); if (contrastOf(inkHex, ground.hex) < 4.5) inkHex = ground.L > .6 ? '#000000' : '#ffffff'; }
-  const rest = cols.filter(c => c !== ground && c.hex !== inkHex && contrastOf(c.hex, ground.hex) > 1.6).sort((a, b) => b.chroma * Math.sqrt(b.w) - a.chroma * Math.sqrt(a.w));
+  const rest = cols.filter(c => c !== ground && c.hex !== inkHex && contrastOf(c.hex, inkHex) > 1.25 && contrastOf(c.hex, ground.hex) > 1.6).sort((a, b) => b.chroma * Math.sqrt(b.w) - a.chroma * Math.sqrt(a.w));
   const take = () => { if (!rest.length) return null; const i = Math.min(rest.length - 1, Math.floor(r() * Math.min(3, rest.length))); return rest.splice(i, 1)[0].hex; };
   const shade = d => okl.hex([clamp(ground.L + d, .05, .97), ground.lab[1] * 1.2, ground.lab[2] * 1.2]);
   const a1 = take() || shade(ground.L > .5 ? -.25 : .25), a2 = take() || shade(ground.L > .5 ? -.45 : .45);
@@ -845,7 +852,7 @@ function imagePalette(cols, r) {
 // The Colour section's button: only the palette, a new arrangement of the image's colours at each press.
 function paletteFromImage() {
   if (!IMG.has) return; const cols = readImage().colours; if (!cols.length) { toast('No colours could be read from this image.'); return; }
-  imagePalette(cols, Math.random); commit(); syncUI(); toast('Palette from your image: ' + cols.length + ' colours. Press again for another arrangement.');
+  imagePalette(cols, Math.random); commit(); syncUI(); toast('Palette from your image: ' + cols.length + (cols.length === 1 ? ' colour.' : ' colours.') + ' Press again for another arrangement.');
 }
 function posterFromImage() {
   if (!IMG.has) return; const R = readImage(), r = Math.random, cols = R.colours, sh = R.shape;
@@ -871,7 +878,7 @@ function posterFromImage() {
   if (S.showText && S.midPic === 'image') { S.imgAlpha = pick(r, [.35, .5, .65]); S.imgBlend = pick(r, ['multiply', 'luminosity', 'normal', 'multiply']); } else S.imgAlpha = 1;
   S.seed = Math.floor(r() * 1e9); LAY = null; dirty = true; commit(); syncUI();
   const top = Math.max(st, dg, rd); const shapeWord = top < .15 ? (tx > .5 ? 'textured' : 'mixed') : top === rd ? 'round' : top === st ? 'straight' : 'diagonal';
-  toast('From your image: ' + cols.length + ' colours, ' + shapeWord + ' shapes, ' + (T ? 'lettering found (' + FONTNAMES[T.font] + ')' : 'no lettering found (' + FONTNAMES[S.font] + ')') + '.');
+  toast('From your image: ' + cols.length + (cols.length === 1 ? ' colour, ' : ' colours, ') + shapeWord + ' shapes, ' + (T ? 'lettering found (' + FONTNAMES[T.font] + ')' : 'no lettering found (' + FONTNAMES[S.font] + ')') + '.');
 }
 
 /* ---------- drawing ---------- */
@@ -997,8 +1004,12 @@ function renderSides(ctx, k, W, H, opt) {
   ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   if (want('ground')) { ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H); }
   main.sides.forEach((L, i) => { const x0 = i ? W - sw : 0, [c, x] = layer('bcSide' + i, Math.round(sw * k), Math.round(H * k));
-    const Ps = {bg: P.bg && {...P.bg, x: P.bg.x - x0}, mid: P.mid};
-    LAY = L; try { bare(() => { S.seed = seed + i * 7919; render(x, k, sw, H, {...(opt || {}), P: Ps, side: true, noGrain: true, noLetters: true}); }, BG_BARE); } finally { LAY = main; }
+    // the middle picture: the part of the sheet's picture under this side's area, so it keeps its proportions
+    let mid = null; const A = L.img && L.img.A;
+    if (P.mid && A) { const M = P.mid, sx = (x0 + A.x0 - M.x) / M.w * M.c.width, sy = (A.y0 - M.y) / M.h * M.c.height, sW = (A.x1 - A.x0) / M.w * M.c.width, sH = (A.y1 - A.y0) / M.h * M.c.height;
+      const [mc, mx] = layer('bcMid' + i, Math.max(1, Math.round(sW)), Math.max(1, Math.round(sH))); mx.drawImage(M.c, sx, sy, sW, sH, 0, 0, mc.width, mc.height); mid = {c: mc, x: A.x0, y: A.y0, w: A.x1 - A.x0, h: A.y1 - A.y0}; }
+    const Ps = {bg: P.bg && {...P.bg, x: P.bg.x - x0}, mid};
+    LAY = L; try { bare(() => render(x, k, sw, H, {...(opt || {}), P: Ps, side: true, noGrain: true, noLetters: true}), {...BG_BARE, seed: seed + i * 7919}); } finally { LAY = main; }
     ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(c, x0, 0, sw, H); });
   ROPT = opt || null; try { if (want('grain')) drawGrain(ctx, W, H, mn); } finally { ROPT = null; }
 }
@@ -1367,12 +1378,17 @@ function logoPlace(F, W, H, mn, extra) {
   const ti = S.frame !== 'off' ? F.items.filter(i => i.k === 'title') : [], br = ti[0];
   if ((S.logoSpot === 'before' || S.logoSpot === 'after') && br && !br.rot) {
     const cap = capH(F.ff, br.size), h2 = cap * 1.35, w2 = h2 * asp, g = br.size * .25, bx = itemBox(br, F.ff), sh = w2 + g, before = S.logoSpot === 'before';
-    const dx = br.al === 'l' ? (before ? sh : 0) : br.al === 'c' ? (before ? sh / 2 : -sh / 2) : (before ? 0 : -sh); for (const it of ti) it.x += dx;
-    return {x: before ? bx[0] + dx - sh : bx[2] + dx + g, y: br.y - cap / 2 - h2 / 2, w: w2, h: h2, attached: true};
+    let dx = br.al === 'l' ? (before ? sh : 0) : br.al === 'c' ? (before ? sh / 2 : -sh / 2) : (before ? 0 : -sh);
+    const tb = ti.map(i => itemBox(i, F.ff)).reduce(union), lx = before ? bx[0] + dx - sh : bx[2] + dx + g, lo = Math.min(tb[0] + dx, lx), hi = Math.max(tb[2] + dx, lx + w2);
+    if (lo < F.m) dx += F.m - lo; else if (hi > W - F.m) dx -= hi - (W - F.m); // pushed back inside the margins
+    const L = {x: (before ? bx[0] - sh : bx[2] + g) + dx, y: br.y - cap / 2 - h2 / 2, w: w2, h: h2, attached: true};
+    const moved = ti.map(i => { const b = itemBox(i, F.ff); return [b[0] + dx, b[1], b[2] + dx, b[3]]; }), others = F.items.filter(i => i.k !== 'title').map(i => itemBox(i, F.ff)), lb = [L.x, L.y, L.x + L.w, L.y + L.h];
+    if (hi - lo <= W - 2 * F.m + 1 && ![...moved, lb].some(b => others.some(o => overlap(o, b) > 1))) { for (const it of ti) it.x += dx; return L; }
+    // no room beside it: the best free corner instead
   }
   const m = F.m, Z = F.zone, obst = [...(S.frame === 'off' ? [] : F.items.map(i => itemBox(i, F.ff))), ...(extra || [])], pad = Math.min(w, h) * .15;
   const corners = {tr: [W - m, m], tl: [m, m], br: [W - m, H - m], bl: [m, H - m]}, want = corners[S.logoSpot] ? [S.logoSpot] : Object.keys(corners);
-  let best = null; const st = Math.max(4, Math.min(w, h) / 4);
+  let best = null; const st = Math.max(4, Math.min(w, h) / 4, mn / 50);
   for (let y = m; y <= H - m - h + .1; y += st) for (let x = m; x <= W - m - w + .1; x += st) {
     const f = [x - pad, y - pad, x + w + pad, y + h + pad]; if (obst.some(o => overlap(o, f) > 0)) continue; const zo = overlap([Z.x0, Z.y0, Z.x1, Z.y1], f) / (w * h);
     want.forEach((k, n) => { const [ax, ay] = corners[k], dx = (ax > W / 2 ? ax - x - w : x - ax) / W, dy = (ay > H / 2 ? ay - y - h : y - ay) / H, sc = zo * 3 + Math.hypot(dx, dy) * 3 + n * .15; if (!best || sc < best.sc) best = {sc, x, y, zo}; }); }
@@ -1635,7 +1651,7 @@ void main(){ float v = texture(t, uv).r, w = fwidth(v) * .7 + 1e-4, a = smoothst
 // The letters' layer, worked by the living layers that are on.
 function livingLetters(tc, tx, W, H) {
   const chain = (S.lpFx || []).filter(f => LPT[f.id] && !f.off); if (!chain.length) return;
-  const out = LPX.run(tc, chain, JSON.stringify([S.text, S.seed, S.style, S.font, S.split, S.perLine, S.upper, S.blanks, S.jitter, S.gap, S.order, S.stretch, S.pad, S.margin, S.tracking, S.letter, S.frame, W, H]), {W, H, ink: S.ink, moving: S.animate && (S.motion > 0 || S.wobble > 0), finish: exporting});
+  const out = LPX.run(tc, chain, JSON.stringify([S.text, S.logoCenter, S.logoId, LAY && [LAY.Z.x0 | 0, LAY.Z.y0 | 0, LAY.Z.x1 | 0, LAY.Z.y1 | 0], S.seed, S.style, S.font, S.split, S.perLine, S.upper, S.blanks, S.jitter, S.gap, S.order, S.stretch, S.pad, S.margin, S.tracking, S.letter, S.frame, W, H]), {W, H, ink: S.ink, moving: S.animate && (S.motion > 0 || S.wobble > 0), finish: exporting});
   if (!out) return; tx.save(); tx.setTransform(1, 0, 0, 1, 0, 0); tx.globalCompositeOperation = 'copy'; tx.drawImage(out, 0, 0, tc.width, tc.height); tx.restore();
 }
 
@@ -2289,6 +2305,7 @@ function newPalette(r) {
   let a1, a2; for (let t = 0; t < 40; t++) {
     a1 = lch(.5 + r() * .35, .12 + r() * .13, hue(2)); a2 = lch(.45 + r() * .4, .1 + r() * .15, hue(r() < .5 ? 3 : 1));
     if (contrastOf(a1, bg) >= 1.5 && contrastOf(a2, bg) >= 1.5 && (contrastOf(a1, a2) >= 1.25 || Math.abs(okl.from(...hex3(a1).map(v => v * 255))[1] - okl.from(...hex3(a2).map(v => v * 255))[1]) > .08)) break; }
+  for (const k of [0, 1]) { let a = k ? a2 : a1; for (let L = light ? .55 : .7, i = 0; i < 20 && contrastOf(a, bg) < 1.5; i++, L += light ? -.04 : .04) a = lch(clamp(L, 0, 1), .18, hue(k + 2)); if (k) a2 = a; else a1 = a; } // the rare draw that never showed
   return [bg, ink, a1, a2];
 }
 
@@ -2430,7 +2447,7 @@ function exportUI() {
   const r1 = seg('c_imgType', 'Image', [['png','PNG'],['jpeg','JPG'],['webp','WebP']], 'imgType'), r2 = seg('c_exportScale', 'Scale', [[.5,'½ ×'],[1,'1 ×'],[2,'2 ×']], 'exportScale');
   const bi = el('button', {class: 'main'}, 'Export image'); bi.onclick = exportImage;
   const lay = el('div', {class: 'two'}), bp = el('button', null, 'PSD with layers'), bs = el('button', null, 'SVG with vectors'); bp.onclick = exportPSD; bs.onclick = exportSVG; lay.append(bp, bs);
-  const r4 = seg('c_svgText', 'SVG text', [['edit','Editable'],['outline','Outlines']], 'svgText'); r4.querySelector('.seg').removeAttribute('translate');
+  const r4 = seg('c_svgText', 'SVG text', [['edit','Editable'],['outline','Outlined']], 'svgText'); r4.querySelector('.seg').removeAttribute('translate');
   const ln = el('p', {class: 'note'}, 'PSD: each part on its own layer (Photoshop), at the size above. SVG: shapes and outlines as vectors, pictures and grain inside it (Illustrator). Editable: the title, facts, blocks and captions stay text, set in the frame typeface (install it to edit in Illustrator; the file carries it for browsers). Words with depth, a tilt, a bevel or living letters, and the centre text, stay drawn. Outlines: every letter drawn as a shape, the same everywhere.');
   const r3 = el('div', {class: 'row wide'}); r3.appendChild(el('label', {for: 'c_vidRepeat'}, 'Video length')); const vr = el('select', {id: 'c_vidRepeat'}); [1, 2, 3, 5, 10].forEach(n => vr.appendChild(el('option', {value: n}, n === 1 ? '1 loop' : n + ' loops'))); vr.value = S.vidRepeat; vr.onchange = () => { S.vidRepeat = +vr.value; commit(); }; r3.appendChild(vr);
   const bv = el('button', null, 'Record video'); bv.id = 'bVid'; bv.onclick = exportVideo;

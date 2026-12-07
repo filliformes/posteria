@@ -1950,7 +1950,7 @@ const GROUPS = [['Words', ['Text', 'Frame text', 'Type', 'Elements']], ['Look', 
 const HINTS = {'Text': 'The big words in the middle', 'Frame text': 'Title, date, place and blocks', 'Type': 'Typefaces and how the letters sit', 'Elements': 'Move blocks, blend and depth',
   'Colour': 'Palettes and the four colours', 'Layout': 'How the centre text is cut', 'Shapes': 'Discs, bars, stripes and more', 'Living letters': 'Melt, grain, pixels, growth',
   'Finish': 'Grain and misregistration', 'Middle': 'Your image or a shader in the centre', 'Background': 'A shader behind everything', 'Picture fills': 'Pictures inside letters, cells and shapes',
-  'QR code': 'A link as a code', 'Sponsors': 'Logos along the foot', 'Motion': 'Animation and its loop', 'Format': 'Size for print or social media', 'Export': 'Image or video', 'Settings': 'Save and open sessions'};
+  'QR code': 'A link as a code', 'Sponsors': 'Logos along the foot', 'Motion': 'Animation and its loop', 'Format': 'Size for print or social media', 'Export': 'Image, layers or video', 'Logo': 'Your mark: small, at the centre or as a texture', 'Outlines': 'A border and dividers drawn on the poster', 'Settings': 'Save and open sessions'};
 function buildUI() {
   const root = $('sections'); root.querySelectorAll('details[data-k]').forEach(d => folds[d.dataset.k] = d.open); const keepTop = document.querySelector('.panel').scrollTop; root.textContent = '';
   const byTitle = Object.fromEntries(SECTIONS.map(s => [s[0], s])), done = new Set(), jump = $('jump'); if (jump) jump.textContent = '';

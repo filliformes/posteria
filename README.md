@@ -2,8 +2,9 @@
 
 A generative poster maker in the browser. Words cut into cells, rows, waves or rings; a title,
 a date, a place and blocks of text laid out by the rules of the trade; Palinopsia's shader
-sources and effects behind it, in the middle or inside the letters; your own image; sizes for
-social media and print; PNG, JPG, WebP and MP4 or WebM export. In English or in French.
+sources and effects behind it, in the middle or inside the letters; your own image and your own
+logo; borders and dividers; sizes for social media, Bandcamp and print; PNG, JPG, WebP, MP4 or
+WebM, and layered PSD and SVG export. In English or in French.
 
 Online at **https://filliformes.github.io/posteria/** (GitHub Pages serves the `docs/` folder
 of `main` as is). It also runs from any static web server pointed at `docs/`. Nothing is
@@ -27,19 +28,25 @@ The top bar:
 | Pause / Play | Space | the animation |
 | EN / FR | | the language of the interface (English by default, remembered) |
 
-Under them, a bar jumps to each of the panel's five groups. Every section shows, next to its
-name, what it holds, and two buttons, as in Palinopsia: a dice that randomizes that section and a
-curved arrow that puts it back to its defaults (the words typed are never touched). The Colour
-dice mostly makes a palette that did not exist (a hue and a harmony, an ink that always reads on
-the ground), now and then one of the saved ones. On and off are
-switches; short choices are buttons side by side; short
-fields sit two to a line. The panel's width can be dragged by its left edge (or set with the
-arrow keys on it); a double click goes back to the usual width.
+The keys work everywhere but in a text field; Ctrl+Z also works right after moving a slider.
+Play and pause are not undo steps.
+
+Under the top bar, a bar jumps to each of the panel's five groups: **Words** (Text, Frame text,
+Type, Elements), **Look** (Colour, Layout, Outlines, Shapes, Living letters, Finish),
+**Pictures** (Middle, Background, Picture fills), **Extras** (Logo, QR code, Sponsors, Motion)
+and **Output** (Format, Export, Settings). Every section shows, next to its name, what it holds,
+and two buttons, as in Palinopsia: a dice that randomizes that section and a curved arrow that
+puts it back to its defaults. Neither touches the words typed, the links, the sponsors or the
+logo. The Colour dice mostly makes a palette that did not exist (a hue and a harmony, an ink that
+always reads on the ground), now and then one of the saved ones. On and off are switches; short
+choices are buttons side by side; short fields sit two to a line. The panel's width can be
+dragged by its left edge (or set with the arrow keys on it); a double click goes back to the
+usual width.
 
 ## Words
 
 - **Text:** the big words in the middle, how they split (letters, words, two words, mixed),
-  capitals, and a switch to hide them.
+  capitals, and a switch to hide them. The logo can join them or take their place (see Logo).
 - **Frame text:** title and subtitle, date and time, place and address, three blocks. Layouts:
   composed (Variation), top and bottom, over the text, side rails, none. Typeface, size (up to 4×;
   large type stacks the blocks in one column and takes room from the main text), a
@@ -59,8 +66,8 @@ arrow keys on it); a double click goes back to the usual width.
 - **Elements:** the title, the facts, each block, the sponsors' line, the logo and the QR code, each with
   a lock. Unlocked, an element is outlined on the preview and dragged with the pointer; it snaps
   to the margins, the centre lines, the main text's area and the other elements, with magenta
-  guides (hold Alt to move it freely); a double click puts it back. Each text group also has its
-  own blend mode, opacity and depth: an extrusion, a long shadow (flat or fading), a perspective
+  guides (hold Alt to move it freely); a double click puts it back. Each text group and the logo
+  also have their own blend mode, opacity and depth: an extrusion, a long shadow (flat or fading), a perspective
   turn and tilt, and a bevel lit from a chosen side.
 
 ## Look
@@ -110,7 +117,8 @@ arrow keys on it); a double click goes back to the usual width.
   key, consume, lighter colour), plus luminosity, for the image, the background, the shapes and
   every text group. The ones a 2D canvas computes the same way are drawn by the canvas; the others
   run through Palinopsia's blend shader in WebGL2 (large exports in tiles).
-- **Picture fills:** letters, blank cells and shapes can show the background or the middle.
+- **Picture fills:** letters (and a logo at the centre), blank cells and shapes can show the
+  background or the middle.
 
 ## Extras
 
@@ -144,7 +152,8 @@ arrow keys on it); a double click goes back to the usual width.
   3000 × 3000, background 2560 × 1440), print (2:3 poster, A4, A3, Letter, Tabloid at
   300 dpi) or a custom size.
 - **Export:** PNG, JPG or WebP at ½, 1 or 2 times the size (at most 8000 px a side; about 16
-  megapixels on Safari); video in MP4 or WebM, one or more loops, recorded in real time. Bandcamp
+  megapixels on Safari, which also writes PNG when asked for WebP: the file is named by what was
+  written); video in MP4 or WebM, one or more loops, recorded in real time. Bandcamp
   formats keep to what the site takes: PNG or JPG (WebP becomes PNG), the header always at
   975 × 180, and a file over the limit (2 MB for the header and background, 10 MB for the album
   art) saved as JPG at the quality that fits.
@@ -155,13 +164,15 @@ arrow keys on it); a double click goes back to the usual width.
   Align to Center, untick Repeat Horizontally, and give Background Color the poster's ground
   colour so the page carries on past the image.
 - **PSD with layers** (Photoshop): each part on its own layer, bottom to top (ground, background
-  picture, shapes, middle picture, blank cells, misregistration, centre text, cell outlines,
-  title, facts, each block, sponsors, crop marks, grain, QR code), cropped to what it holds, with
+  picture, logo texture, shapes, middle picture, blank cells, misregistration, centre text, cell
+  outlines, title, facts, each block, sponsors, logo, outlines, crop marks, grain, QR code),
+  cropped to what it holds, with
   its blend mode and opacity where Photoshop has the same mode (wrap, weave, luma key and consume
   come as normal), and the whole poster as the file's preview.
 - **SVG with vectors** (Illustrator): the same layers as groups. The ground, the shapes, the cell
-  outlines, the centre letters (as paths), the frame text, the crop marks and the QR code are
-  vectors; the pictures, the grain and the depth effects are pictures inside the file.
+  outlines, the centre letters (as paths), the frame text, the logo in one colour (its traced
+  outlines), the outlines and dividers, the crop marks and the QR code are vectors; the pictures,
+  the grain, a logo in its own colours and the depth effects are pictures inside the file.
   **SVG text: Editable** (the default) keeps the title, subtitle, facts, blocks and sponsor captions
   as text you can retype, in the frame typeface. The file carries the typeface, so a browser shows
   it as is; to edit it in Illustrator, install the same typeface on your computer. Words with depth,
@@ -171,10 +182,11 @@ arrow keys on it); a double click goes back to the usual width.
   poster to 400%, 100% being one poster pixel per screen point. Zoomed in, a navigator shows the
   whole poster with the part on screen framed: drag in it to move around (or scroll, or drag with
   the middle button). It can be hidden.
-- **Sessions:** the browser keeps everything between visits (settings in local storage; the
-  image, the sponsors' logos, an uploaded font and the drawings in IndexedDB). **Save session**
-  writes one `.json` file with all of it, named after the optional session name; **Open session** resumes it on any device. Drawings are
-  the hand-made logs of Marbling, Relief and Diffusion, replayed by a new engine.
+- **Sessions** (under Settings): the browser keeps everything between visits (settings in local storage; the
+  image, the logo, the sponsors' logos, an uploaded font and the drawings in IndexedDB). **Save session**
+  writes one `.json` file with all of it, named after the optional session name; **Open session**
+  resumes it on any device. Drawings are the hand-made logs of Marbling, Relief and Diffusion,
+  replayed by a new engine.
 
 ## Build
 
@@ -189,10 +201,13 @@ npm run build
 The build copies Palinopsia's ISF sources and effects (with their shared GLSL and their curated
 random ranges) into `docs/shaders.js`, with the stronger effect defaults of `src/fx-strong.json`;
 bundles seven of its native engines from its TypeScript into `docs/natives.js` (with the stand-ins
-in `src/stubs/`); bundles the shader engine into `docs/isf.js`, the QR code generator into `docs/qr.js` and
-the PSD writer into `docs/psd.js` (read only when a PSD is exported); embeds the five built-in typefaces in `docs/fonts.js` and copies the others to
-`docs/fonts/` (read when chosen); and rewrites `THIRD_PARTY_NOTICES.md` from Palinopsia's
-register.
+in `src/stubs/`); bundles the shader engine into `docs/isf.js`, the QR code generator into
+`docs/qr.js` and
+the PSD writer into `docs/psd.js` (read only when a PSD is exported); embeds the five built-in
+typefaces in `docs/fonts.js` and copies the others to `docs/fonts/` (read when chosen); marks
+every local script in `docs/index.html` with a hash of its content, so a browser never keeps an
+old copy; and rewrites `THIRD_PARTY_NOTICES.md` and `licenses/npm-bundled.txt` from Palinopsia's
+register and the bundled packages.
 
 `tools/tune-fx.cjs` remakes `src/fx-strong.json`: it runs every effect on a photo in a headless
 browser and, where Palinopsia's defaults change it by less than 4%, keeps the draw within the
@@ -223,8 +238,8 @@ Where things are:
   Frick, Gap Sans, Gloock. Each with its authors and licence in `THIRD_PARTY_NOTICES.md` and
   `licenses/`.
 - opentype.js (MIT, Frederik De Bleser), qrcode-generator (MIT, Kazuhiko Arase), ag-psd (MIT,
-  Agamnentzar). QR Code is a
-  registered trademark of DENSO WAVE.
+  Agamnentzar) with pako (MIT and Zlib, Vitaly Puzrin and Andrei Tuputcyn) and base64-js (MIT,
+  Jameson Little). QR Code is a registered trademark of DENSO WAVE.
 
 ## License
 

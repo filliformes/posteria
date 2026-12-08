@@ -3,7 +3,7 @@
 A generative poster maker in the browser. Words cut into cells, rows, waves or rings; a title,
 a date, a place and blocks of text laid out by the rules of the trade; Palinopsia's shader
 sources and effects behind it, in the middle or inside the letters; your own image and your own
-logo; borders and dividers; sizes for social media, Bandcamp and print; PNG, JPG, WebP, MP4 or
+logo; 24 borders, from a hairline to a gilded frame, a film strip or a ticket; sizes for social media, Bandcamp and print; PNG, JPG, WebP, MP4 or
 WebM, and layered PSD and SVG export. In English or in French.
 
 Online at **https://filliformes.github.io/posteria/** (GitHub Pages serves the `docs/` folder
@@ -178,14 +178,13 @@ usual width.
   colour so the page carries on past the image.
 - **PSD with layers** (Photoshop): each part on its own layer, bottom to top (ground, background
   picture, logo texture, shapes, middle picture, blank cells, misregistration, centre text, cell
-  outlines, title, facts, each block, sponsors, logo, outlines, crop marks, grain and its second
-  pass, QR code),
-  cropped to what it holds, with
-  its blend mode and opacity where Photoshop has the same mode (wrap, weave, luma key and consume
+  outlines, title, facts, each block, sponsors, logo, border (the instant photo's paper sits
+  just above the background, under the words), crop marks, grain and its second pass, QR code),
+  cropped to what it holds, with its blend mode and opacity where Photoshop has the same mode (wrap, weave, luma key and consume
   come as normal), and the whole poster as the file's preview.
 - **SVG with vectors** (Illustrator): the same layers as groups. The ground, the shapes, the cell
   outlines, the centre letters (as paths), the frame text, the logo in one colour (its traced
-  outlines), the outlines and dividers, the crop marks and the QR code are vectors; the pictures,
+  outlines), every border (the neon's glow included, as layered strokes) and the dividers, the crop marks and the QR code are vectors; the pictures,
   the grain, a logo in its own colours and the depth effects are pictures inside the file.
   **SVG text: Editable** (the default) keeps the title, subtitle, facts, blocks, sponsor captions
   and the QR caption as text you can retype, in the frame typeface, without kerning so that each

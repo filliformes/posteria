@@ -48,31 +48,34 @@ usual width.
 - **Text:** the big words in the middle, how they split (letters, words, two words, mixed),
   capitals, and a switch to hide them. The logo can join them or take their place (see Logo).
 - **Frame text:** title and subtitle, date and time, place and address, three blocks. Layouts:
-  composed (Variation), top and bottom, over the text, side rails, none. Typeface, size (up to 4×;
-  large type stacks the blocks in one column and takes room from the main text), a
-  title size and a subtitle size of their own (above 100% the title may take more lines, never
-  past the margins),
-  leading, tracking, colour, crop marks. The address sits under the place, a step smaller, or
-  after it where the facts run on one line.
+  composed (Variation), top and bottom, over the text, side rails, none. Typeface, size (up to
+  4×; large type stacks the blocks in one column and takes room from the main text), a title
+  size and a subtitle size of their own (above 100% the title may take more lines, never past
+  the margins), leading, tracking, colour, crop marks. The address sits under the place, a step
+  smaller, or after it where the facts run on one line. However large the title, the rest of the
+  frame text keeps a readable size, and nothing runs off the sheet.
 - **Variation:** a new composition from the trade's rules: a column grid (4, 6 or 12), a modular
   type scale, one dominant alignment, groups kept together, balance on the diagonal, type
   fitted to its box. Seven templates (masthead, title at the foot, sidebar, vertical title,
-  diagonal, centred, side by side), each played differently by its seed.
+  diagonal, centred, side by side), each played differently by its seed. A new composition puts
+  the moved blocks and the logo back in their places.
 - **Type:** 31 typefaces grouped by family (sans, serif, display, pixel and mono, script,
   experimental), or one of your own (TTF, OTF or WOFF); distortion, cell padding, tracking,
   solid, outline or shadowed letters, word colours. Tracking shows only where a cell holds more
   than one letter; in Scatter, distortion stretches each word and padding makes the words
-  smaller.
-- **Elements:** the title, the facts, each block, the sponsors' line, the logo and the QR code, each with
-  a lock. Unlocked, an element is outlined on the preview and dragged with the pointer; it snaps
-  to the margins, the centre lines, the main text's area and the other elements, with magenta
-  guides (hold Alt to move it freely); a double click puts it back. Each text group and the logo
-  also have their own blend mode, opacity and depth: an extrusion, a long shadow (flat or fading), a perspective
-  turn and tilt, and a bevel lit from a chosen side.
+  smaller. Letters a typeface does not have (Cyrillic, Greek, emoji in most of them) are left
+  out, and a message names them.
+- **Elements:** the title, the facts, each block, the sponsors' line, the logo and the QR code,
+  each with a lock. Unlocked, an element is outlined on the preview and dragged with the
+  pointer; it snaps to the margins, the centre lines, the main text's area and the other
+  elements, with magenta guides (hold Alt to move it freely); a double click puts it back. Each
+  text group and the logo also have their own blend mode, opacity and depth: an extrusion, a
+  long shadow (flat or fading), a perspective turn and tilt, and a bevel lit from a chosen side.
 
 ## Look
 
-- **Colour:** fifteen palettes and the four colours (ground, ink, two accents). With an image
+- **Colour:** fifteen palettes and the four colours (ground, ink, two accents); the section's dice
+  makes palettes that did not exist, the ink always readable on the ground. With an image
   loaded, **Palette from my image** samples its colours; each press arranges them differently
   (the ground is one of the largest areas, the lightest, the most vivid, the darkest, any of them,
   or a pale or deep tint), the ink always readable on it.
@@ -174,8 +177,10 @@ usual width.
   outlines, the centre letters (as paths), the frame text, the logo in one colour (its traced
   outlines), the outlines and dividers, the crop marks and the QR code are vectors; the pictures,
   the grain, a logo in its own colours and the depth effects are pictures inside the file.
-  **SVG text: Editable** (the default) keeps the title, subtitle, facts, blocks and sponsor captions
-  as text you can retype, in the frame typeface. The file carries the typeface, so a browser shows
+  **SVG text: Editable** (the default) keeps the title, subtitle, facts, blocks, sponsor captions
+  and the QR caption as text you can retype, in the frame typeface, without kerning so that each
+  line ends where it does on the poster; letters the typeface lacks are left out, as on the
+  poster. The file carries the typeface, so a browser shows
   it as is; to edit it in Illustrator, install the same typeface on your computer. Words with depth,
   a tilt, a bevel or living letters stay drawn, and so does the centre text (it is reshaped into its
   cells). **Outlined** draws every letter as a shape: nothing to install, the same everywhere.
@@ -186,8 +191,9 @@ usual width.
 - **Sessions** (under Settings): the browser keeps everything between visits (settings in local storage; the
   image, the logo, the sponsors' logos, an uploaded font and the drawings in IndexedDB). **Save session**
   writes one `.json` file with all of it, named after the optional session name; **Open session**
-  resumes it on any device. Drawings are the hand-made logs of Marbling, Relief and Diffusion,
-  replayed by a new engine.
+  resumes it on any device (the animation keeps playing or stays paused as it was). Drawings are
+  the hand-made logs of Marbling, Relief and Diffusion, replayed by a new engine. A session or a
+  saved state from elsewhere is checked as it opens: values out of range come back within it.
 
 ## Build
 

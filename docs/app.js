@@ -70,7 +70,7 @@ const DEF = {
  comp:null, qrUrl:'', qrCaption:'', qrSize:1, qrCapSize:1, qrCapPos:'auto', qrSpot:'auto', qrX:.9, qrY:.92,
  frame:'bands', frameFont:'same', frameSize:1.4, titleSize:1, subSize:1, frameTracking:0, leading:1.05, infoColor:'ink', cropMarks:true,
  brand:'LOREM IPSUM', sub:'DOLOR SIT AMET PRESENTS', date:'14 MARCH 2031', time:'8 PM - 1 AM', place:'THE VELLUM HALL', addr:'42 QUILL STREET, NOWHERESVILLE',
- blockA:'CONSECTETUR ADIPISCING\nSED DO EIUSMOD\nTEMPOR INCIDIDUNT\n\nUT LABORE ET DOLORE', blockB:'MAGNA | ALIQUA | VENIAM', blockC:'FREE ENTRY\nOPEN TO EVERYONE\nQUIS NOSTRUD EXERCITATION',
+ blockA:'CONSECTETUR ADIPISCING\nSED DO EIUSMOD\nTEMPOR INCIDIDUNT\n\nUT LABORE ET DOLORE', blockB:'MAGNA | ALIQUA | VENIAM', blockC:'FREE ENTRY\nOPEN TO EVERYONE\nQUIS NOSTRUD EXERCITATION', blockD:'', blockE:'', blockF:'', blocksShown:3,
  imgLayout:'whole', imgPieces:9, imgShift:.3, imgArea:'zone', imgFit:'cover', imgZoom:1, imgPanX:0, imgPanY:0, imgBlend:'normal', imgAlpha:1,
  animate:true, loop:6, cycles:1, still:.3, wobble:.15, motion:.35, drift:.4,
  grain:0, grainType:'film', grainSize:1, grainRough:.5, grainMove:true, misreg:0,
@@ -200,7 +200,7 @@ function frameGeom(W, H, mnR) {
   // Blank lines inside a block are kept (a gap), blank lines at its ends are not.
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
   // every line knows its group (the title, the facts, each block), even when two blocks share a column
-  const blocks = ['blockA', 'blockB', 'blockC'].map(k => lines(S[k]).map(t => tagged(t, k))).filter(b => b.length);
+  const blocks = frameBlocks();
   const brand = tagged(prep(S.brand), 'title'), sub = tagged(prep(S.sub), 'title'), date = tagged(prep(S.date), 'facts'), time = tagged(prep(S.time), 'facts'), place = tagged(prep(S.place), 'facts');
   // the address belongs to the place: right under it, a step smaller, on the same alignment (or after it, on one line)
   const addr = tagged(prep(S.addr || ''), 'facts'); if (addr) addr.sec = true; const placeAll = place && addr ? place + ', ' + addr : place || addr;
@@ -300,7 +300,7 @@ function compGeom(W, H, mnR) {
   const textW = (f, t, z) => textWT(f, t, z, S.frameTracking || 0);
   const c = S.comp; const mn = mnR || Math.min(W, H), m = mn * S.margin; const ff = fontOf(S.frameFont === 'same' ? S.font : S.frameFont);
   const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
-  const blocks = ['blockA', 'blockB', 'blockC'].map(k => lines(S[k]).map(t => tagged(t, k))).filter(b => b.length);
+  const blocks = frameBlocks();
   const brand = prep(S.brand), sub = prep(S.sub), facts = [S.date, S.time, S.place, S.addr || ''].map((t, i) => { const x = tagged(prep(t), 'facts'); if (x && i === 3) x.sec = true; if (x && i === 0) x.date = true; return x; }).filter(Boolean);
   const N = c.cols, ratio = c.ratio, A = c.flip ? 'r' : 'l', O = A === 'l' ? 'r' : 'l';
   const tw = (t, s) => t ? textW(ff, t, s) : 0, ch = s => capH(ff, s);
@@ -991,7 +991,7 @@ function drawShapes(ctx, mn, W, H) {
 // opt (the layered exports): only, one layer of LAYERS drawn alone on a clear sheet, its blend mode and opacity
 // left to the file; P, the pictures already made; vec, the target records vectors (SVG): letters drawn as paths.
 const LAYERS = [['ground', 'Ground'], ['bg', 'Background picture'], ['logoTex', 'Logo texture'], ['shapesB', 'Shapes'], ['mid', 'Middle picture'], ['blanks', 'Blank cells'], ['misreg', 'Misregistration'],
-  ['letters', 'Centre text'], ['lines', 'Cell outlines'], ['shapesO', 'Shapes over the text'], ['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'],
+  ['letters', 'Centre text'], ['lines', 'Cell outlines'], ['shapesO', 'Shapes over the text'], ['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'], ['blockD', 'Block 4'], ['blockE', 'Block 5'], ['blockF', 'Block 6'],
   ['sponsors', 'Sponsors'], ['logo', 'Logo'], ['outline', 'Outlines'], ['crop', 'Crop marks'], ['grain', 'Grain'], ['grain2', 'Grain, second pass'], ['qr', 'QR code']];
 let ROPT = null;
 function render(ctx, k, W, H, opt) {
@@ -1233,8 +1233,12 @@ function composite(ctx, k, mode, alpha, key, draw) {
 /* ---------- elements: the frame text's groups, the sponsors and the QR code ---------- */
 // Each can be unlocked, then dragged on the poster (an offset, a share of the sheet); the text groups also
 // have their own blend mode, opacity and depth: an extrusion or a long shadow, a perspective turn and tilt, a bevel.
-const ELS = [['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'], ['sponsors', 'Sponsors'], ['logo', 'Logo'], ['qr', 'QR code']];
-const ELNAME = Object.fromEntries(ELS); const TEXT_ELS = ['title', 'facts', 'blockA', 'blockB', 'blockC'];
+const BLOCKS = ['blockA', 'blockB', 'blockC', 'blockD', 'blockE', 'blockF'];
+function frameBlocks() { const lines = b => { const l = (b || '').split('\n').map(prep); while (l.length && !l[0]) l.shift(); while (l.length && !l[l.length - 1]) l.pop(); return l; };
+  const bl = BLOCKS.map(k => lines(S[k]).map(t => tagged(t, k))).filter(b => b.length); if (bl.length <= 3) return bl;
+  return [0, 1, 2].map(i => bl.filter((_, j) => j % 3 === i).reduce((a, b) => a.length ? [...a, '', ...b] : b, [])); }
+const ELS = [['title', 'Title'], ['facts', 'Date, time, place'], ['blockA', 'Block 1'], ['blockB', 'Block 2'], ['blockC', 'Block 3'], ['blockD', 'Block 4'], ['blockE', 'Block 5'], ['blockF', 'Block 6'], ['sponsors', 'Sponsors'], ['logo', 'Logo'], ['qr', 'QR code']];
+const ELNAME = Object.fromEntries(ELS); const TEXT_ELS = ['title', 'facts', ...BLOCKS];
 const EL_DEF = {dx: 0, dy: 0, open: false, blend: 'normal', alpha: 1, depth: 'none', dAmt: .35, dAng: 45, dCol: 'shade', tiltX: 0, tiltY: 0, bevel: 0, light: 225};
 const E = k => Object.assign({}, EL_DEF, (S.el || {})[k]);
 function setEl(k, o) { S.el = Object.assign({}, S.el, {[k]: Object.assign({}, (S.el || {})[k], o)}); }
@@ -2063,7 +2067,7 @@ const SECTIONS = [
   {k:'infoColor', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2']], show:()=>S.frame!=='off'},
   {k:'brand', l:'Title', t:'txt', show:()=>S.frame!=='off'}, {k:'sub', l:'Subtitle', t:'txt', show:()=>S.frame!=='off'},
   {k:'_dt', t:'pair', a:{k:'date', l:'Date', t:'txt'}, b:{k:'time', l:'Time', t:'txt'}, show:()=>S.frame!=='off'}, {k:'_pa', t:'pair', a:{k:'place', l:'Place', t:'txt'}, b:{k:'addr', l:'Address', t:'txt'}, show:()=>S.frame!=='off'},
-  {k:'blockA', l:'Block 1', t:'area', show:()=>S.frame!=='off'}, {k:'blockB', l:'Block 2', t:'area', show:()=>S.frame!=='off'}, {k:'blockC', l:'Block 3', t:'area', show:()=>S.frame!=='off'}]],
+  {k:'_blocks', t:'blocks', show:()=>S.frame!=='off'}]],
  ['Elements', false, [{k:'_els', t:'elements'}]],
  ['QR code', false, [
   {k:'qrUrl', l:'Link', t:'txt', note:'Leave it empty for no code. Check it with your phone before printing.'},
@@ -2189,6 +2193,7 @@ function makeCtrl(c) {
   else if (c.t === 'living') row = livingUI();
   else if (c.t === 'elements') row = elementsUI();
   else if (c.t === 'sponsors') row = sponsorsUI();
+  else if (c.t === 'blocks') row = blocksUI();
   else if (c.t === 'logo') row = logoUI();
   else if (c.t === 'fxchain') row = fxChain(c.slot);
   else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', IMG.has ? null : {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
@@ -2248,7 +2253,7 @@ function livingUI() {
 const LOCK = open => '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="1.5" fill="currentColor"/><path d="M7 9V6.5a3 3 0 0 1 ' + (open ? '6 0V5' : '6 0V9') + '" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 // what the poster holds now (from the settings, so the list is right before the first drawing)
 function elPresent() { const has = t => !!(t || '').trim(), fr = S.frame !== 'off';
-  const on = {title: fr && (has(S.brand) || has(S.sub)), facts: fr && (has(S.date) || has(S.time) || has(S.place) || has(S.addr)), blockA: fr && has(S.blockA), blockB: fr && has(S.blockB), blockC: fr && has(S.blockC), sponsors: S.spoOn && spoList().length > 0, logo: !!(S.logoMark && logoOf()) && S.format !== 'bc-bg', qr: has(S.qrUrl)};
+  const on = {title: fr && (has(S.brand) || has(S.sub)), facts: fr && (has(S.date) || has(S.time) || has(S.place) || has(S.addr)), ...Object.fromEntries(BLOCKS.map(k => [k, fr && has(S[k])])), sponsors: S.spoOn && spoList().length > 0, logo: !!(S.logoMark && logoOf()) && S.format !== 'bc-bg', qr: has(S.qrUrl)};
   return ELS.map(([k]) => k).filter(k => on[k]); }
 function elementsUI() {
   const box = el('div', {class: 'sec', style: 'padding:0'}); const ks = elPresent();
@@ -2288,6 +2293,19 @@ function elementsUI() {
   if (e.bevel > 0) ctl('light', 'Light from', 'rng', {min: 0, max: 359, step: 1, fmt: deg});
   const rs = el('button', null, 'Reset its look'); rs.onclick = () => { const cur = E(k); S.el = Object.assign({}, S.el, {[k]: {dx: cur.dx, dy: cur.dy, open: cur.open}}); dirty = true; commit(); syncUI(); };
   box.appendChild(rs); return box;
+}
+// Frame text's blocks: up to six. Beyond three they stack under the first three, in the same columns.
+function blocksUI() {
+  const box = el('div', {class: 'sec', style: 'padding:0'}), n = clamp(Math.round(S.blocksShown || 3), 1, 6);
+  for (let i = 0; i < n; i++) { const k = BLOCKS[i], id = 'c_' + k, row = el('div', {class: 'row col'}), head = el('div', {class: 'blockhead'});
+    head.appendChild(el('label', {for: id}, 'Block ' + (i + 1)));
+    if (n > 1) { const rm = el('button', {class: 'mini', title: 'Remove this block', 'aria-label': 'Remove block ' + (i + 1)}, '✕');
+      rm.onclick = () => { const el2 = Object.assign({}, S.el); for (let j = i; j < 5; j++) { S[BLOCKS[j]] = S[BLOCKS[j + 1]]; if (el2[BLOCKS[j + 1]]) el2[BLOCKS[j]] = el2[BLOCKS[j + 1]]; else delete el2[BLOCKS[j]]; }
+        S[BLOCKS[5]] = ''; delete el2[BLOCKS[5]]; S.el = el2; S.blocksShown = n - 1; LAY = null; dirty = true; commit(); syncUI(); }; head.appendChild(rm); }
+    const t = el('textarea', {id, rows: 2}); t.value = S[k] || ''; t.oninput = () => set(k, t.value); t.onchange = commit; row.append(head, t); box.appendChild(row); }
+  if (n < 6) { const add = el('button', null, '+ Add a block'); add.onclick = () => { S.blocksShown = n + 1; commit(); syncUI(); const t = $('c_' + BLOCKS[n]); if (t) t.focus(); }; box.appendChild(add); }
+  box.appendChild(el('p', {class: 'note'}, n > 3 ? 'Blocks 4 to 6 sit under blocks 1 to 3, in the same columns.' : 'Each block is a few lines at the foot (or where the composition puts it). Up to six.'));
+  return box;
 }
 // The poster's logo: its picture, replace, remove.
 function logoUI() {
@@ -2396,7 +2414,7 @@ function fxChain(slot) {
 const NO_DICE = ['Format', 'Export', 'Settings'];
 const DICE_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="13" r="1.5" fill="currentColor"/><circle cx="10" cy="10" r="1.5" fill="currentColor"/></svg>';
 const BACK_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5.2 8.5A5.5 5.5 0 1 1 5 12.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.4 4.2v4.6H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const WORDS = ['text', 'brand', 'sub', 'date', 'time', 'place', 'addr', 'blockA', 'blockB', 'blockC', 'qrUrl', 'qrCaption', 'sponsors', 'logoId', 'sessionName', 'cw', 'ch', 'showText', 'spoOn'];
+const WORDS = ['text', 'brand', 'sub', 'date', 'time', 'place', 'addr', 'blockA', 'blockB', 'blockC', 'blockD', 'blockE', 'blockF', 'blocksShown', 'qrUrl', 'qrCaption', 'sponsors', 'logoId', 'sessionName', 'cw', 'ch', 'showText', 'spoOn'];
 const SECTION_EXTRA = {Middle: ['midSrc', 'midVals', 'midFx'], Background: ['bgSrc', 'bgVals', 'bgFx'], Colour: ['palette', 'bg', 'ink', 'a1', 'a2'], Elements: ['el'], 'Living letters': ['lpFx', 'lpTitle'],
   'Frame text': ['comp'], Export: ['imgType', 'exportScale', 'vidRepeat', 'svgText']};
 function sectionKeys(title) {
@@ -2502,6 +2520,7 @@ function sanitize() {
   if (!S.el || typeof S.el !== 'object' || Array.isArray(S.el)) S.el = {}; for (const k in S.el) if (!S.el[k] || typeof S.el[k] !== 'object') delete S.el[k];
   if (S.comp && !(Number.isInteger(S.comp.t) && [4, 6, 12].includes(S.comp.cols))) S.comp = {...COMP_DEF};
   S.perLine = Math.max(0, Math.round(+S.perLine || 0));
+  S.blocksShown = Math.max(clamp(Math.round(+S.blocksShown || 3), 1, 6), BLOCKS.reduce((m, k, i) => (S[k] || '').trim() ? i + 1 : m, 0));
   for (const [, , ctrls] of SECTIONS) for (const c of ctrls) { if (!(c.k in DEF)) continue;
     if (c.t === 'rng' && typeof c.min === 'number') S[c.k] = clamp(+S[c.k], c.min, c.max);
     else if (c.t === 'sel' && c.o && !c.o.some(o => String(o[0]) === String(S[c.k]))) S[c.k] = DEF[c.k];

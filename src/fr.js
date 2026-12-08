@@ -270,3 +270,7 @@ I18N.add({'Lines': 'Lignes', 'Frames': 'Cadres', 'Objects': 'Objets', 'Dashed': 
   'Lines, frames and objects. Thickness scales them; the words always stay inside.': "Lignes, cadres et objets. L'épaisseur les met à l'échelle ; les mots restent toujours à l'intérieur.",
   "Details: bulbs, neon, sprockets' numbers, stripes, stars, tape, the corner rosettes.": 'Les détails : ampoules, néon, numéros de la pellicule, rayures, étoiles, ruban, rosaces des coins.'});
 I18N.add({'Borders, frames and dividers': 'Bordures, cadres et séparateurs'});
+I18N.add({'Block 4': 'Bloc 4', 'Block 5': 'Bloc 5', 'Block 6': 'Bloc 6', '+ Add a block': '+ Ajouter un bloc', 'Remove this block': 'Retirer ce bloc',
+  'Blocks 4 to 6 sit under blocks 1 to 3, in the same columns.': 'Les blocs 4 à 6 se placent sous les blocs 1 à 3, dans les mêmes colonnes.',
+  'Each block is a few lines at the foot (or where the composition puts it). Up to six.': "Chaque bloc est quelques lignes au pied (ou là où la composition le place). Jusqu'à six."});
+I18N.rule(/^Remove block (\d)$/, m => 'Retirer le bloc ' + m[1]);

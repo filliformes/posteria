@@ -48,8 +48,10 @@ usual width.
 
 - **Text:** the big words in the middle, how they split (letters, words, two words, mixed),
   capitals, and a switch to hide them. The logo can join them or take their place (see Logo).
-- **Frame text:** title and subtitle, date and time, place and address, three blocks. Layouts:
-  composed (Variation), top and bottom, over the text, side rails, none. Typeface, size (up to
+- **Frame text:** title and subtitle, date and time, place and address, and blocks of lines
+  (three to start with; **+ Add a block** adds one, up to six, each with its ✕; blocks 4 to 6
+  stack under blocks 1 to 3, in the same columns). Layouts: composed (Variation), top and
+  bottom, over the text, side rails, none. Typeface, size (up to
   4×; large type stacks the blocks in one column and takes room from the main text), a title
   size and a subtitle size of their own (above 100% the title may take more lines, never past
   the margins), leading, tracking, colour, crop marks. The address sits under the place, a step

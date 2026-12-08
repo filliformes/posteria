@@ -3,8 +3,9 @@
 A generative poster maker in the browser. Words cut into cells, rows, waves or rings; a title,
 a date, a place and blocks of text laid out by the rules of the trade; Palinopsia's shader
 sources and effects behind it, in the middle or inside the letters; your own image and your own
-logo; 24 borders, from a hairline to a gilded frame, a film strip or a ticket; sizes for social media, Bandcamp and print; PNG, JPG, WebP, MP4 or
-WebM, and layered PSD and SVG export. In English or in French.
+logo; 24 borders, from a hairline to a gilded frame, a film strip or a ticket; sizes for social
+media, Bandcamp and print; PNG, JPG, WebP, MP4 or WebM, and layered PSD and SVG export. In
+English or in French.
 
 Online at **https://filliformes.github.io/posteria/** (GitHub Pages serves the `docs/` folder
 of `main` as is). It also runs from any static web server pointed at `docs/`. Nothing is

@@ -76,7 +76,7 @@ const DEF = {
  grain:0, grainType:'film', grainSize:1, grainRough:.5, grainMove:true, misreg:0,
  exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1, svgText:'edit',
  logoId:'', logoMark:false, logoSpot:'auto', logoSize:1, logoCol:'ink', logoCenter:'off', logoTex:'off', logoTexSize:1, logoTexAlpha:.12, logoTexCol:'ink', logoTexAngle:0,
- outline:'none', outW:1, outDist:.5, outCorner:'square', outSides:'all', outDiv:'none', outCol:'ink'};
+ outline:'none', outW:1, outDist:.5, outCorner:'square', outSides:'all', outDiv:'none', outCol:'ink', outCol2:'a1'};
 let S = Object.assign({}, DEF);
 try { const s = JSON.parse(localStorage.getItem('posteria.v2') || 'null'); if (s) S = Object.assign({}, DEF, {addr: ''}, s); } catch (e) {}
 if (!FONTNAMES[S.font] && S.font !== 'upload') S.font = 'anton';
@@ -1029,6 +1029,7 @@ function renderParts(ctx, k, W, H, opt) {
   if (want('bg') && P.bg && S.bgArea !== 'off') composite(ctx, k, S.bgBlend, S.bgAlpha, 'bg', x => {
     if (S.bgArea === 'band') { const Z = LAY.Z; x.beginPath(); if (W >= H) { const bw = W * S.bandSize; x.rect(W / 2 - bw / 2, 0, bw, H); } else { const bh = H * S.bandSize; const cy = (Z.y0 + Z.y1) / 2; x.rect(0, cy - bh / 2, W, bh); } x.clip(); }
     drawPic(x, P.bg); });
+  if (want('outline') && outUnder()) { drawOutline(ctx, W, H); ctx.setTransform(k, 0, 0, k, 0, 0); }
   if (want('logoTex') && S.logoTex !== 'off' && logoOf() && logoTrace(logoOf())) composite(ctx, k, 'normal', S.logoTexAlpha, 'logoTex', x => { if (opt && opt.sheet) { x.save(); x.translate(-opt.sheet.x0, 0); drawLogoTex(x, opt.sheet.W, opt.sheet.H); x.restore(); } else drawLogoTex(x, W, H); });
   let shp = null;
   const vecShapes = opt && opt.vec && !pic(S.fillShapes);
@@ -1067,7 +1068,7 @@ function renderParts(ctx, k, W, H, opt) {
   if (want('sponsors')) drawSponsors(ctx, LAY.sp);
   if (want('logo') && LAY.logo) drawLogoMark(ctx, W, H, k);
   ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  if (want('outline')) drawOutline(ctx, W, H);
+  if (want('outline') && !outUnder()) drawOutline(ctx, W, H);
   if (S.cropMarks && want('crop') && !/^bc-/.test(S.format)) { const o = mn * .028, l = mn * .022; ctx.strokeStyle = S.ink; ctx.lineWidth = mn * .0028; ctx.beginPath();
     for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) { ctx.moveTo(x, y + sy * l); ctx.lineTo(x, y); ctx.lineTo(x + sx * l, y); } ctx.stroke(); }
   if ((want('grain') || (only === 'grain2')) && !(opt && opt.noGrain)) drawGrain(ctx, W, H, mn);
@@ -1423,26 +1424,175 @@ function drawLogoTex(x, W, H) {
 }
 
 /* ---------- outlines: a border drawn on the poster, and dividers ---------- */
-// The line sits at a share of the margin from the edge; the content always keeps inside it (the margin grows when
-// the line comes in further).
+// Lines (single to neon), frames (gilded, art deco, Greek key, scalloped, rickrack, chequered, hazard stripes,
+// marquee lights) and objects (film strip, old film, instant photo, postage stamp, ticket, torn paper, taped
+// corners, comic sticker, viewfinder). All are drawn here as paths, so they stay sharp and are vectors in the SVG.
+// A border sits at a share of the margin from the edge (the objects at the very edge); the content always keeps
+// inside it: the margin grows by what the border takes.
+const OUT_GROUPS = [
+  ['Lines', [['single', 'Single'], ['double', 'Double'], ['thickthin', 'Thick and thin'], ['dashed', 'Dashed'], ['dotted', 'Dotted'], ['sketch', 'Drawn by hand'], ['neon', 'Neon tube']]],
+  ['Frames', [['gilded', 'Gilded, carved'], ['deco', 'Art deco'], ['greek', 'Greek key'], ['scallop', 'Scalloped'], ['zigzag', 'Rickrack'], ['checker', 'Chequered'], ['hazard', 'Hazard stripes'], ['marquee', 'Marquee lights']]],
+  ['Objects', [['film', 'Film strip'], ['oldfilm', 'Old film'], ['polaroid', 'Instant photo'], ['stamp', 'Postage stamp'], ['ticket', 'Ticket'], ['torn', 'Torn paper'], ['tape', 'Taped corners'], ['comic', 'Comic sticker'], ['viewfinder', 'Viewfinder']]]];
+const OUT_OPTS = [['none', 'None'], ...OUT_GROUPS.flatMap(g => g[1])];
+const OUT_LINES = ['single', 'double', 'thickthin', 'dashed', 'dotted']; // sides and corners apply to these
+const OUT_EDGE = ['film', 'oldfilm', 'polaroid', 'stamp', 'ticket', 'torn', 'tape', 'gilded']; // at the sheet's edge
+const OUT_TWO = ['neon', 'checker', 'hazard', 'marquee', 'film', 'oldfilm', 'stamp', 'comic', 'tape', 'viewfinder', 'gilded', 'deco']; // a second colour for details
 const outOn = () => !!S.outline && S.outline !== 'none';
-function outGeom(W, H) { const mn = Math.min(W, H), lw = Math.max(.5, mn * .002 * (S.outW || 1)), d = mn * S.margin * (S.outDist ?? .5), thick = S.outline === 'double' ? lw * 3 : S.outline === 'thickthin' ? lw * 4.2 : lw;
-  return {mn, lw, d, thick, margin: Math.max(S.margin, (d + thick + mn * .022) / mn)}; }
+const outUnder = () => S.outline === 'polaroid'; // paper: the words sit on it
+const MATERIAL = {gold: '#c9a043', silver: '#b5b9be', wood: '#7a4a26'};
+const colMat = k => MATERIAL[k] || colOf(k);
+const shade = (c, t) => t > 0 ? mixHex(c, '#ffffff', t) : mixHex(c, '#000000', -t);
+function outGeom(W, H) {
+  const mn = Math.min(W, H), o = S.outline, lw = Math.max(.5, mn * .002 * (S.outW || 1)), B = mn * .032 * (S.outW || 1);
+  const d = OUT_EDGE.includes(o) ? 0 : mn * S.margin * (S.outDist ?? .5);
+  const T = {single: lw, double: lw * 3, thickthin: lw * 4.2, dashed: lw, dotted: lw * 1.6, sketch: lw * 3, neon: lw * 7, gilded: B * 2.3, deco: B * .9, greek: B, scallop: B * .8,
+    zigzag: B * .7, checker: B, hazard: B, marquee: B * 1.1, film: B * 1.7, oldfilm: B * 1.2, polaroid: B * 1.2, stamp: B * .9, ticket: B * 1.1, torn: B * 1.3, tape: 0, comic: lw * 7, viewfinder: mn * .055}[o] || lw;
+  return {mn, lw, B, d, thick: T, margin: Math.max(S.margin, (d + T + mn * .022) / mn)};
+}
+// a rectangle's path; a ring (between two rectangles) filled even-odd
+const rectP = (x, x0, y0, x1, y1) => { x.moveTo(x0, y0); x.lineTo(x1, y0); x.lineTo(x1, y1); x.lineTo(x0, y1); x.closePath(); };
+const ring = (x, W, H, a, b, col) => { x.fillStyle = col; x.beginPath(); rectP(x, a, a, W - a, H - a); rectP(x, b, b, W - b, H - b); x.fill('evenodd'); };
+function roundP(x, x0, y0, x1, y1, r) { r = Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2); x.moveTo(x0 + r, y0); x.lineTo(x1 - r, y0); x.arc(x1 - r, y0 + r, r, -Math.PI / 2, 0); x.lineTo(x1, y1 - r); x.arc(x1 - r, y1 - r, r, 0, Math.PI / 2);
+  x.lineTo(x0 + r, y1); x.arc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI); x.lineTo(x0, y0 + r); x.arc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5); x.closePath(); }
+// Each side in turn, drawn in its own frame: x along the side (0..L), y inward from the line at `ins`.
+// full: top and bottom run the whole width, left and right only between them (no doubled corners).
+function sides4(x, W, H, ins, bw, full, fn) {
+  const S4 = [[ins, ins, 0, W - 2 * ins], [W - ins, ins, Math.PI / 2, H - 2 * ins], [W - ins, H - ins, Math.PI, W - 2 * ins], [ins, H - ins, -Math.PI / 2, H - 2 * ins]];
+  S4.forEach(([ox, oy, a, L], i) => { x.save(); x.translate(ox, oy); x.rotate(a); const inner = full && i % 2 === 1; if (inner) x.translate(bw, 0); fn(inner ? L - 2 * bw : L, i); x.restore(); });
+}
 function drawOutline(ctx, W, H) {
   const on = outOn(), div = S.outDiv && S.outDiv !== 'none' && LAY && ['bands', 'composed'].includes(S.frame); if (!on && !div) return; // dividers part the title band and the foot from the middle
-  const {mn, lw, d} = outGeom(W, H), sides = {all: 'trbl', tb: 'tb', lr: 'lr', t: 't', b: 'b'}[S.outSides] || 'trbl';
-  ctx.save(); ctx.strokeStyle = colOf(S.outCol || 'ink'); ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.setLineDash([]);
-  const line = (ins, w) => { const o = ins + w / 2, x0 = o, y0 = o, x1 = W - o, y1 = H - o; ctx.lineWidth = w; ctx.beginPath();
+  const {mn, lw, B, d} = outGeom(W, H), o = S.outline, col = colMat(S.outCol || 'ink'), col2 = colOf(S.outCol2 || 'a1'), sides = {all: 'trbl', tb: 'tb', lr: 'lr', t: 't', b: 'b'}[S.outSides] || 'trbl';
+  const R = rng((S.seed % 1000) * 7 + 13), ph = (PH / TAU) % 1;
+  ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.setLineDash([]);
+  const line = (ins, w) => { const o2 = ins + w / 2, x0 = o2, y0 = o2, x1 = W - o2, y1 = H - o2; ctx.lineWidth = w; ctx.beginPath();
     if (sides === 'trbl') { const r = Math.max(0, (S.outCorner === 'round' ? mn * .035 : S.outCorner === 'cut' ? mn * .03 : 0) - (ins - d));
-      if (S.outCorner === 'round' && r > 0) { ctx.moveTo(x0 + r, y0); ctx.lineTo(x1 - r, y0); ctx.arc(x1 - r, y0 + r, r, -Math.PI / 2, 0); ctx.lineTo(x1, y1 - r); ctx.arc(x1 - r, y1 - r, r, 0, Math.PI / 2); ctx.lineTo(x0 + r, y1); ctx.arc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI); ctx.lineTo(x0, y0 + r); ctx.arc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5); }
-      else if (S.outCorner === 'cut' && r > 0) { ctx.moveTo(x0 + r, y0); ctx.lineTo(x1 - r, y0); ctx.lineTo(x1, y0 + r); ctx.lineTo(x1, y1 - r); ctx.lineTo(x1 - r, y1); ctx.lineTo(x0 + r, y1); ctx.lineTo(x0, y1 - r); ctx.lineTo(x0, y0 + r); }
-      else { ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); }
-      ctx.closePath(); }
+      if (S.outCorner === 'round' && r > 0) roundP(ctx, x0, y0, x1, y1, r);
+      else if (S.outCorner === 'cut' && r > 0) { ctx.moveTo(x0 + r, y0); ctx.lineTo(x1 - r, y0); ctx.lineTo(x1, y0 + r); ctx.lineTo(x1, y1 - r); ctx.lineTo(x1 - r, y1); ctx.lineTo(x0 + r, y1); ctx.lineTo(x0, y1 - r); ctx.lineTo(x0, y0 + r); ctx.closePath(); }
+      else rectP(ctx, x0, y0, x1, y1); }
     else { const e = ins; if (sides.includes('t')) { ctx.moveTo(e, y0); ctx.lineTo(W - e, y0); } if (sides.includes('b')) { ctx.moveTo(e, y1); ctx.lineTo(W - e, y1); }
       if (sides.includes('l')) { ctx.moveTo(x0, e); ctx.lineTo(x0, H - e); } if (sides.includes('r')) { ctx.moveTo(x1, e); ctx.lineTo(x1, H - e); } }
     ctx.stroke(); };
-  if (on) { if (S.outline === 'single') line(d, lw); else if (S.outline === 'double') { line(d, lw); line(d + lw * 2, lw); } else { line(d, lw * 2.4); line(d + lw * 3.4, lw * .8); } }
-  if (div) { const Z = LAY.Z, g = LAY.F.fs * .8, lr = on && sides.includes('l'), xa = lr ? d : LAY.F.m, xb = on && sides.includes('r') ? W - d : W - LAY.F.m; ctx.lineWidth = lw; ctx.beginPath();
+  const text = (str, x, y, size, c) => { if (!LAY || !LAY.F) return; ctx.fillStyle = c; ctx.beginPath(); textPath(ctx, LAY.F.ff, str, x, y, size); ctx.fill(); };
+  const circle = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+  if (on) switch (o) {
+    case 'single': line(d, lw); break;
+    case 'double': line(d, lw); line(d + lw * 2, lw); break;
+    case 'thickthin': line(d, lw * 2.4); line(d + lw * 3.4, lw * .8); break;
+    case 'dashed': ctx.setLineDash([lw * 5, lw * 3]); line(d, lw); break;
+    case 'dotted': ctx.lineCap = 'round'; ctx.setLineDash([.01, lw * 2.8]); line(d, lw * 1.6); break;
+    case 'sketch': { // three loose passes of a pencil, a little past the corners
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = lw * .9; const st = mn * .03;
+      for (let p = 0; p < 3; p++) { const j = () => (R() - .5) * lw * 3, ov = () => R() * lw * 6, a = d + lw * 1.5 + p * lw * .4;
+        for (const [x0, y0, x1, y1] of [[a - ov(), a, W - a + ov(), a], [W - a, a - ov(), W - a, H - a + ov()], [W - a + ov(), H - a, a - ov(), H - a], [a, H - a + ov(), a, a - ov()]]) {
+          const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / st)); ctx.beginPath(); ctx.moveTo(x0 + j(), y0 + j());
+          for (let i = 1; i <= n; i++) ctx.lineTo(lerp(x0, x1, i / n) + j(), lerp(y0, y1, i / n) + j()); ctx.stroke(); } } break; }
+    case 'neon': { // a glowing tube: wide faint strokes under a bright core (vectors, no blur)
+      const a = d + lw * 3.5, r = mn * .04, fl = .88 + .12 * Math.abs(Math.sin(PH * 5.3)); ctx.lineJoin = 'round';
+      for (const [w, al] of [[9, .07], [6, .13], [3.6, .3], [2, .6]]) { ctx.globalAlpha = al * fl; ctx.strokeStyle = col2; ctx.lineWidth = lw * w; ctx.beginPath(); roundP(ctx, a, a, W - a, H - a, r); ctx.stroke(); }
+      ctx.globalAlpha = 1; ctx.strokeStyle = shade(col2, .7); ctx.lineWidth = lw * 1.1; ctx.beginPath(); roundP(ctx, a, a, W - a, H - a, r); ctx.stroke(); break; }
+    case 'gilded': { // a carved, gilt moulding: bands of light and shade, a row of beads, rosettes and scrolls in the corners
+      const T = B * 2.3, prof = [[0, .07, -.6], [.07, .2, .38], [.2, .32, .02], [.32, .5, -.28], [.5, .6, .5], [.6, .76, .05], [.76, .85, -.45], [.85, .94, .3], [.94, 1, -.62]];
+      for (const [a0, a1, s] of prof) ring(ctx, W, H, d + T * a0, d + T * a1, shade(col, s));
+      const bc = d + T * .41, br = T * .07; sides4(ctx, W, H, bc, 0, false, L => { const n = Math.max(2, Math.round(L / (T * .2))); for (let i = 1; i < n; i++) { circle(L * i / n, 0, br, shade(col, .55)); circle(L * i / n + br * .3, br * .3, br * .35, shade(col, -.35)); } });
+      const rose = (cx, cy, rr) => { circle(cx, cy, rr, shade(col, -.15)); for (let k = 0; k < 8; k++) { const a = k * TAU / 8; circle(cx + Math.cos(a) * rr * .62, cy + Math.sin(a) * rr * .62, rr * .27, shade(col, .45)); } circle(cx, cy, rr * .33, col2); circle(cx, cy, rr * .14, shade(col, .7)); };
+      const cc = d + T * .5; for (const [cx, cy, sx, sy] of [[cc, cc, 1, 1], [W - cc, cc, -1, 1], [W - cc, H - cc, -1, -1], [cc, H - cc, 1, -1]]) {
+        ctx.strokeStyle = shade(col, .5); ctx.lineWidth = T * .07; ctx.lineCap = 'round';
+        for (const [ax, ay] of [[1, 0], [0, 1]]) { const L = T * 2.2; ctx.beginPath(); ctx.moveTo(cx + sx * ax * T * .5, cy + sy * ay * T * .5);
+          ctx.bezierCurveTo(cx + sx * ax * L * .5, cy + sy * ay * L * .5 + sy * ax * T * .35 + sx * 0, cx + sx * ax * L * .8 + sx * ay * T * .35, cy + sy * ay * L * .8 + sy * ax * T * .35, cx + sx * ax * L, cy + sy * ay * L);
+          ctx.stroke(); ctx.beginPath(); ctx.arc(cx + sx * ax * L - sx * ay * 0 + (ay ? sx * T * .12 : 0), cy + sy * ay * L + (ax ? sy * T * .12 : 0), T * .14, 0, TAU); ctx.stroke(); }
+        rose(cx, cy, T * .46); }
+      // a shell at the middle of each side
+      sides4(ctx, W, H, d, T, false, L => { const cx = L / 2, cy = T * .52; ctx.fillStyle = shade(col, .35); for (let k = -3; k <= 3; k++) { const a = Math.PI / 2 + k * .32; ctx.beginPath(); ctx.moveTo(cx, cy + T * .3);
+        ctx.quadraticCurveTo(cx + Math.cos(a - .12) * T * .5, cy + T * .3 - Math.sin(a - .12) * T * .5, cx + Math.cos(a) * T * .62, cy + T * .3 - Math.sin(a) * T * .62); ctx.quadraticCurveTo(cx + Math.cos(a + .12) * T * .5, cy + T * .3 - Math.sin(a + .12) * T * .5, cx, cy + T * .3); ctx.fill(); }
+        circle(cx, cy + T * .3, T * .08, col2); });
+      break; }
+    case 'deco': { // art deco: lines that step in at the corners, sunbursts, a diamond on each side
+      const T = B * .9; line(d, lw * 2); line(d + T * .45, lw * .8); line(d + T * .75, lw * .8);
+      const c3 = d + T * .75; for (const [cx, cy, sx, sy] of [[c3, c3, 1, 1], [W - c3, c3, -1, 1], [W - c3, H - c3, -1, -1], [c3, H - c3, 1, -1]]) {
+        ctx.fillStyle = col; for (let k = 0; k < 3; k++) { const s = T * (.9 - k * .25); ctx.fillRect(Math.min(cx, cx + sx * s), Math.min(cy, cy + sy * s), s * .22, s * .22); }
+        ctx.strokeStyle = col2; ctx.lineWidth = lw * .8; ctx.beginPath(); for (let k = 0; k <= 8; k++) { const a = k / 8 * Math.PI / 2, L = T * (k % 2 ? 1.6 : 2.4); ctx.moveTo(cx + sx * Math.cos(a) * T * .3, cy + sy * Math.sin(a) * T * .3); ctx.lineTo(cx + sx * Math.cos(a) * L, cy + sy * Math.sin(a) * L); } ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, T * 1.1, sx > 0 ? (sy > 0 ? 0 : -Math.PI / 2) : (sy > 0 ? Math.PI / 2 : Math.PI), sx > 0 ? (sy > 0 ? Math.PI / 2 : 0) : (sy > 0 ? Math.PI : Math.PI * 1.5)); ctx.stroke(); }
+      sides4(ctx, W, H, d, T, false, L => { const cx = L / 2, cy = T * .6, s = T * .35; ctx.fillStyle = col2; ctx.beginPath(); ctx.moveTo(cx - s, cy); ctx.lineTo(cx, cy - s * .7); ctx.lineTo(cx + s, cy); ctx.lineTo(cx, cy + s * .7); ctx.closePath(); ctx.fill(); });
+      break; }
+    case 'greek': { // a running Greek key between two lines
+      const T = B, g = T * .16; line(d, lw * 1.4); line(d + T - lw * 1.4, lw * 1.4); ctx.lineWidth = g * .9; ctx.lineJoin = 'miter';
+      sides4(ctx, W, H, d + T * .14, T, true, L => { const u = T * .72, n = Math.max(1, Math.floor(L / u)), x0 = (L - n * u) / 2, h = T * .72, q = u / 4;
+        ctx.beginPath(); for (let i = 0; i < n; i++) { const x = x0 + i * u; ctx.moveTo(x, h); ctx.lineTo(x, 0); ctx.lineTo(x + 3 * q, 0); ctx.lineTo(x + 3 * q, h * .72); ctx.lineTo(x + q * 1.1, h * .72); ctx.lineTo(x + q * 1.1, h * .36); ctx.lineTo(x + q * 2, h * .36); ctx.moveTo(x, h); ctx.lineTo(x + u, h); } ctx.stroke(); });
+      break; }
+    case 'scallop': { // a band whose inner edge is a row of half-moons
+      const T = B * .8, r = T * .5; ring(ctx, W, H, d, d + r, col); ctx.fillStyle = col;
+      sides4(ctx, W, H, d + r, T, false, L => { const n = Math.max(2, Math.round(L / (2 * r))), s = L / n; ctx.beginPath(); for (let i = 0; i <= n; i++) { ctx.moveTo(i * s + r, 0); ctx.arc(i * s, 0, r, 0, Math.PI); } ctx.fill(); });
+      break; }
+    case 'zigzag': { // rickrack: a thick zigzag braid
+      const T = B * .7; ctx.lineWidth = T * .32; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      sides4(ctx, W, H, d, T, false, L => { const p = T * .9, n = Math.max(2, Math.round(L / p)), s = L / n; ctx.beginPath(); ctx.moveTo(0, T * .5); for (let i = 0; i < n; i++) { ctx.lineTo(i * s + s / 2, i % 2 ? T * .82 : T * .18); } ctx.lineTo(L, T * .5); ctx.stroke(); });
+      break; }
+    case 'checker': { // two rows of squares, like a race flag
+      const T = B, s = T / 2; ring(ctx, W, H, d, d + T, col); ctx.fillStyle = col2;
+      sides4(ctx, W, H, d, T, true, L => { const n = Math.max(1, Math.round(L / s)), w = L / n; for (let i = 0; i < n; i++) for (let r2 = 0; r2 < 2; r2++) if ((i + r2) % 2) ctx.fillRect(i * w, r2 * s, w, s); });
+      break; }
+    case 'hazard': { // diagonal stripes in a band
+      const T = B; ring(ctx, W, H, d, d + T, col); ctx.fillStyle = col2;
+      sides4(ctx, W, H, d, T, true, L => { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L, T); ctx.clip(); const s = T * .7; ctx.beginPath(); for (let x = -T; x < L + T; x += 2 * s) { ctx.moveTo(x, 0); ctx.lineTo(x + s, 0); ctx.lineTo(x + s - T, T); ctx.lineTo(x - T, T); ctx.closePath(); } ctx.fill(); ctx.restore(); });
+      break; }
+    case 'marquee': { // a band of bulbs; when the poster moves, the light chases round
+      const T = B * 1.1, r = T * .24, ctr = d + T / 2; ctx.fillStyle = col; ctx.beginPath(); roundP(ctx, d, d, W - d, H - d, T * .5); roundP(ctx, d + T, d + T, W - d - T, H - d - T, T * .2); ctx.fill('evenodd');
+      let k = 0; const step = Math.floor(ph * 36) % 3;
+      sides4(ctx, W, H, ctr, 0, false, L => { const n = Math.max(2, Math.round(L / (T * .95))); for (let i = 0; i < n; i++, k++) { const x = L * i / n, lit = (k + step) % 3 !== 0;
+        if (lit) { ctx.globalAlpha = .25; circle(x, 0, r * 1.9, shade(col2, .3)); ctx.globalAlpha = 1; } circle(x, 0, r, lit ? shade(col2, .55) : shade(col2, -.45)); } });
+      break; }
+    case 'film': { // a 35 mm strip along the long sides: sprocket holes and edge numbers; the strip runs when the poster moves
+      const F = B * 1.7, land = W > H * 1.05, L = land ? W : H, hs = F * .38, off = ph * hs * 4 % hs;
+      ctx.save(); if (land) { ctx.translate(0, H); ctx.rotate(-Math.PI / 2); } const Wl = land ? H : W; // drawn as if upright: strips on the left and right
+      for (const x0 of [0, Wl - F]) { ctx.fillStyle = col; ctx.fillRect(x0, 0, F, L); const hx = x0 === 0 ? F * .12 : x0 + F * .66;
+        ctx.fillStyle = S.bg; for (let y = -hs + off; y < L; y += hs) { ctx.beginPath(); roundP(ctx, hx, y + hs * .25, hx + F * .22, y + hs * .25 + hs * .5, F * .04); ctx.fill(); }
+        const tx = x0 === 0 ? F * .5 : x0 + F * .5, ts = F * .13; for (let y = F * 1.5 - off * 4 % (F * 6); y < L; y += F * 6) { ctx.save(); ctx.translate(tx, y); ctx.rotate(Math.PI / 2); text(Math.round(y / (F * 6) + 12) + '  POSTERIA 400', 0, ts * .35, ts, col2); ctx.restore(); } }
+      ctx.restore(); break; }
+    case 'oldfilm': { // an old projection: a rounded dark mask, scratches and dust that change with the frames
+      const F = B * 1.2; ctx.fillStyle = col; ctx.beginPath(); rectP(ctx, 0, 0, W, H); roundP(ctx, F, F, W - F, H - F, F * 1.6); ctx.fill('evenodd');
+      const fr = rng(Math.floor(ph * 48) * 131 + (S.seed % 1000)); ctx.strokeStyle = shade(col2, .5); ctx.lineCap = 'round';
+      for (let i = 0, n = 2 + Math.floor(fr() * 4); i < n; i++) { const x = F + fr() * (W - 2 * F), y0 = fr() * H * .4; ctx.globalAlpha = .25 + fr() * .3; ctx.lineWidth = lw * (.4 + fr()); ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x + (fr() - .5) * mn * .02, y0 + H * (.3 + fr() * .7)); ctx.stroke(); }
+      for (let i = 0; i < 14; i++) { ctx.globalAlpha = .3 + fr() * .4; circle(F + fr() * (W - 2 * F), F + fr() * (H - 2 * F), lw * (.4 + fr() * 1.6), fr() < .5 ? col : shade(col2, .6)); }
+      ctx.globalAlpha = 1; break; }
+    case 'polaroid': { // instant photo paper: an even border, a wide one at the foot (the words may sit on it)
+      const s = B * 1.2, wb = LAY && LAY.Z ? Math.min(H - s * 3.4, Math.max(H * .55, LAY.Z.y1 + LAY.F.fs * .8)) : H - s * 3.4, paper = contrastOf(S.bg, '#ffffff') < 1.12 ? '#e9e6df' : '#fbfaf6'; // the window ends above the foot's words ctx.fillStyle = paper; ctx.beginPath(); rectP(ctx, 0, 0, W, H); rectP(ctx, s, s, W - s, wb); ctx.fill('evenodd');
+      for (const [k, al] of [[0, .45], [1, .2], [2.2, .1], [3.6, .05]]) { ctx.strokeStyle = 'rgba(0,0,0,' + al + ')'; ctx.lineWidth = lw; ctx.beginPath(); rectP(ctx, s + k * lw, s + k * lw, W - s - k * lw, wb - k * lw); ctx.stroke(); } // the photo's window, its edge in shade
+      ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = lw * .8; ctx.beginPath(); rectP(ctx, lw * .4, lw * .4, W - lw * .4, H - lw * .4); ctx.stroke(); break; }
+    case 'stamp': { // perforated like a stamp: half-holes all round the edge, a fine line inside
+      const p = B * .3, step = p * 2.7; ctx.fillStyle = col; sides4(ctx, W, H, 0, 0, false, L => { const n = Math.max(2, Math.round(L / step)); ctx.beginPath(); for (let i = 0; i <= n; i++) { ctx.moveTo(L * i / n + p, 0); ctx.arc(L * i / n, 0, p, 0, TAU); } ctx.fill(); });
+      ctx.strokeStyle = col2; line(B * .85, lw); break; }
+    case 'ticket': { // a ticket: notched corners, a dashed edge, a tear line near the foot
+      const n = B * 2; ctx.fillStyle = col; for (const [cx, cy] of [[0, 0], [W, 0], [W, H], [0, H]]) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, n, 0, TAU); ctx.fill(); }
+      for (const cy of [H * .82]) for (const cx of [0, W]) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, n * .5, 0, TAU); ctx.fill(); }
+      ctx.setLineDash([lw * 4, lw * 3]); ctx.lineWidth = lw * 1.4; ctx.beginPath(); roundP(ctx, B * .6, B * .6, W - B * .6, H - B * .6, n * .55); ctx.stroke();
+      ctx.lineCap = 'round'; ctx.setLineDash([.01, lw * 3]); ctx.lineWidth = lw * 1.6; ctx.beginPath(); ctx.moveTo(n * .6, H * .82); ctx.lineTo(W - n * .6, H * .82); ctx.stroke(); break; }
+    case 'torn': { // torn paper: a ragged edge eaten in from the sheet's edge, with a pale fibre line
+      const T = B * 1.3, st = mn * .012;
+      const path = (inset, amp, rr) => { const pts = []; for (const [x0, y0, x1, y1] of [[0, 0, W, 0], [W, 0, W, H], [W, H, 0, H], [0, H, 0, 0]]) { const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / st)), nx = (y1 - y0) ? (y1 > y0 ? -1 : 1) : 0, ny = (x1 - x0) ? (x1 > x0 ? 1 : -1) : 0;
+        for (let i = 0; i < n; i++) { const t = i / n, k = inset + (rr() - .5) * amp; pts.push([lerp(x0, x1, t) + nx * k, lerp(y0, y1, t) + ny * k]); } } return pts; };
+      const r1 = rng((S.seed % 1000) + 501), a = path(T * .55, T * .7, r1); ctx.fillStyle = col; ctx.beginPath(); rectP(ctx, 0, 0, W, H); a.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill('evenodd');
+      const r2 = rng((S.seed % 1000) + 501), b = path(T * .55 + lw * 1.2, T * .7, r2); ctx.strokeStyle = shade(S.bg, .6); ctx.lineWidth = lw * 1.2; ctx.beginPath(); b.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke(); break; }
+    case 'tape': { // four strips of tape across the corners
+      const Lt = mn * .26, Wt = mn * .07, z = Wt * .12, e = mn * .045; ctx.fillStyle = col2; ctx.globalAlpha = .82;
+      for (const [cx, cy, a] of [[e, e, -Math.PI / 4], [W - e, e, Math.PI / 4], [W - e, H - e, -Math.PI / 4], [e, H - e, Math.PI / 4]]) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + (R() - .5) * .25); ctx.beginPath(); ctx.moveTo(-Lt / 2, -Wt / 2);
+        ctx.lineTo(Lt / 2, -Wt / 2); for (let k = 0; k <= 6; k++) ctx.lineTo(Lt / 2 + (k % 2 ? z : 0), -Wt / 2 + Wt * k / 6); ctx.lineTo(-Lt / 2, Wt / 2); for (let k = 6; k >= 0; k--) ctx.lineTo(-Lt / 2 - (k % 2 ? z : 0), -Wt / 2 + Wt * k / 6); ctx.closePath(); ctx.fill(); ctx.restore(); }
+      ctx.globalAlpha = 1; break; }
+    case 'comic': { // a sticker: a heavy outline with a hard offset shadow, and a starburst in a corner
+      const a = d + lw * 2.5, r = mn * .03, sh = lw * 3; ctx.lineJoin = 'round'; ctx.lineWidth = lw * 4;
+      ctx.strokeStyle = col2; ctx.beginPath(); roundP(ctx, a + sh, a + sh, W - a + sh, H - a + sh, r); ctx.stroke(); ctx.strokeStyle = col; ctx.beginPath(); roundP(ctx, a, a, W - a, H - a, r); ctx.stroke();
+      const cx = W - a - mn * .02, cy = a + mn * .02, R1 = mn * .07, R2 = mn * .045; ctx.beginPath(); for (let k = 0; k < 24; k++) { const an = k / 24 * TAU - Math.PI / 2, rr = k % 2 ? R2 : R1 * (.85 + R() * .3); ctx.lineTo(cx + Math.cos(an) * rr, cy + Math.sin(an) * rr); } ctx.closePath();
+      ctx.fillStyle = col2; ctx.fill(); ctx.lineWidth = lw * 1.6; ctx.stroke(); break; }
+    case 'viewfinder': { // a camera's viewfinder: corner brackets, a centre cross, REC, the battery, a running timecode
+      const a = d, Lc = mn * .07, w2 = lw * 2; ctx.lineWidth = w2; ctx.lineCap = 'square'; ctx.beginPath();
+      for (const [cx, cy, sx, sy] of [[a, a, 1, 1], [W - a, a, -1, 1], [W - a, H - a, -1, -1], [a, H - a, 1, -1]]) { const x = cx + sx * w2 / 2, y = cy + sy * w2 / 2; ctx.moveTo(x, y + sy * Lc); ctx.lineTo(x, y); ctx.lineTo(x + sx * Lc, y); }
+      const c = mn * .025; ctx.moveTo(W / 2 - c, H / 2); ctx.lineTo(W / 2 + c, H / 2); ctx.moveTo(W / 2, H / 2 - c); ctx.lineTo(W / 2, H / 2 + c); ctx.stroke();
+      const ts = mn * .028, tx = a + Lc * .5, ty = a + Lc * .5 + ts; if (Math.floor(ph * 8) % 2 === 0 || !S.animate) circle(tx + ts * .35, ty - ts * .35, ts * .32, col2); text('REC', tx + ts, ty, ts, col);
+      const bx = W - a - Lc * .5 - ts * 1.9, by = ty - ts * .8; ctx.lineWidth = lw; ctx.strokeRect(bx, by, ts * 1.6, ts * .8); ctx.fillStyle = col; ctx.fillRect(bx + ts * 1.6, by + ts * .25, ts * .12, ts * .3); for (let k = 0; k < 3; k++) ctx.fillRect(bx + ts * (.1 + k * .5), by + ts * .1, ts * .4, ts * .6);
+      const sec = Math.floor(ph * (S.loop || 8)), fr2 = Math.floor(ph * (S.loop || 8) * 24) % 24, tc = '00:00:' + String(sec).padStart(2, '0') + ':' + String(fr2).padStart(2, '0');
+      text(tc, W - a - Lc * .5 - (LAY && LAY.F ? textW(LAY.F.ff, tc, ts) : ts * 6), H - a - Lc * .5, ts, col); break; }
+  }
+  if (div) { const Z = LAY.Z, g = LAY.F.fs * .8, lr = on && OUT_LINES.includes(o) && sides.includes('l'), xa = lr ? d : LAY.F.m, xb = on && OUT_LINES.includes(o) && sides.includes('r') ? W - d : W - LAY.F.m; ctx.strokeStyle = col; ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.lineWidth = lw; ctx.beginPath();
     if (S.outDiv === 'top' || S.outDiv === 'both') { ctx.moveTo(xa, Z.y0 - g); ctx.lineTo(xb, Z.y0 - g); }
     if (S.outDiv === 'foot' || S.outDiv === 'both') { ctx.moveTo(xa, Z.y1 + g); ctx.lineTo(xb, Z.y1 + g); } ctx.stroke(); }
   ctx.restore();
@@ -1935,13 +2085,14 @@ const SECTIONS = [
   {k:'logoTexAngle', l:'Texture angle', t:'rng', min:-90, max:90, step:1, fmt:v=>Math.round(v)+'°', show:()=>!!logoOf()&&S.logoTex!=='off'},
   {k:'logoTexCol', l:'Texture colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2'],['bg','Ground'],['original','Its own colours']], show:()=>!!logoOf()&&S.logoTex!=='off'}]],
  ['Outlines', false, [
-  {k:'outline', l:'Border', t:'sel', o:[['none','None'],['single','Single'],['double','Double'],['thickthin','Thick and thin']]},
+  {k:'outline', l:'Border', t:'sel', menu:true, o:OUT_OPTS, groups:[['', [['none','None']]], ...OUT_GROUPS], note:'Lines, frames and objects. Thickness scales them; the words always stay inside.'},
   {k:'outW', l:'Thickness', t:'rng', min:.3, max:5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.outline!=='none'||S.outDiv!=='none'},
-  {k:'outDist', l:'From the edge', t:'rng', min:0, max:1.5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.outline!=='none', note:'A share of the margin. The words and pictures always stay inside the line.'},
-  {k:'outSides', l:'Sides', t:'sel', o:[['all','All four'],['tb','Top and bottom'],['lr','Left and right'],['t','Top'],['b','Bottom']], show:()=>S.outline!=='none'},
-  {k:'outCorner', l:'Corners', t:'sel', o:[['square','Square'],['round','Round'],['cut','Cut']], show:()=>S.outline!=='none'&&S.outSides==='all'},
+  {k:'outDist', l:'From the edge', t:'rng', min:0, max:1.5, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.outline!=='none'&&!OUT_EDGE.includes(S.outline), note:'A share of the margin. The words and pictures always stay inside the line.'},
+  {k:'outSides', l:'Sides', t:'sel', o:[['all','All four'],['tb','Top and bottom'],['lr','Left and right'],['t','Top'],['b','Bottom']], show:()=>OUT_LINES.includes(S.outline)},
+  {k:'outCorner', l:'Corners', t:'sel', o:[['square','Square'],['round','Round'],['cut','Cut']], show:()=>OUT_LINES.includes(S.outline)&&S.outSides==='all'},
   {k:'outDiv', l:'Dividers', t:'sel', o:[['none','None'],['top','Under the title'],['foot','Over the foot'],['both','Both']], show:()=>['bands','composed'].includes(S.frame), note:'Lines between the frame text and the middle.'},
-  {k:'outCol', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2']], show:()=>S.outline!=='none'||S.outDiv!=='none'}]],
+  {k:'outCol', l:'Colour', t:'sel', o:[['ink','Ink'],['a1','Accent 1'],['a2','Accent 2'],['bg','Ground'],['gold','Gold'],['silver','Silver'],['wood','Wood']], show:()=>S.outline!=='none'||S.outDiv!=='none'},
+  {k:'outCol2', l:'Second colour', t:'sel', o:[['a1','Accent 1'],['a2','Accent 2'],['ink','Ink'],['bg','Ground']], show:()=>OUT_TWO.includes(S.outline), note:'Details: bulbs, neon, sprockets\' numbers, stripes, stars, tape, the corner rosettes.'}]],
  ['Sponsors', false, [
   {k:'spoOn', l:'Sponsors line', t:'chk'},
   {k:'_spo', t:'sponsors', show:()=>S.spoOn},
@@ -1979,7 +2130,7 @@ const GROUPS = [['Words', ['Text', 'Frame text', 'Type', 'Elements']], ['Look', 
 const HINTS = {'Text': 'The big words in the middle', 'Frame text': 'Title, date, place and blocks', 'Type': 'Typefaces and how the letters sit', 'Elements': 'Move blocks, blend and depth',
   'Colour': 'Palettes and the four colours', 'Layout': 'How the centre text is cut', 'Shapes': 'Discs, bars, stripes and more', 'Living letters': 'Melt, grain, pixels, growth',
   'Finish': 'Grain and misregistration', 'Middle': 'Your image or a shader in the centre', 'Background': 'A shader behind everything', 'Picture fills': 'Pictures inside letters, cells and shapes',
-  'QR code': 'A link as a code', 'Sponsors': 'Logos along the foot', 'Motion': 'Animation and its loop', 'Format': 'Size for print or social media', 'Export': 'Image, layers or video', 'Logo': 'Your mark: small, at the centre or as a texture', 'Outlines': 'A border and dividers drawn on the poster', 'Settings': 'Save and open sessions'};
+  'QR code': 'A link as a code', 'Sponsors': 'Logos along the foot', 'Motion': 'Animation and its loop', 'Format': 'Size for print or social media', 'Export': 'Image, layers or video', 'Logo': 'Your mark: small, at the centre or as a texture', 'Outlines': 'Borders, frames and dividers', 'Settings': 'Save and open sessions'};
 function buildUI() {
   const root = $('sections'); root.querySelectorAll('details[data-k]').forEach(d => folds[d.dataset.k] = d.open); const keepTop = document.querySelector('.panel').scrollTop; root.textContent = '';
   const byTitle = Object.fromEntries(SECTIONS.map(s => [s[0], s])), done = new Set(), jump = $('jump'); if (jump) jump.textContent = '';
@@ -2014,6 +2165,7 @@ function makeCtrl(c) {
     else if (c.t === 'font') { if (c.same) s.appendChild(el('option', {value: 'same'}, 'Same as main text'));
       for (const fam of FONT_FAMS) { const og = el('optgroup', {label: fam}); for (const k in FONTMETA) if (FONTMETA[k][1] === fam) og.appendChild(el('option', {value: k, translate: 'no'}, FONTMETA[k][0])); s.appendChild(og); }
       const og = el('optgroup', {label: 'Your own'}); if (fonts.upload) og.appendChild(el('option', {value: 'upload', translate: 'no'}, fonts.upload.names.fullName ? fonts.upload.names.fullName.en : 'Uploaded')); og.appendChild(el('option', {value: '_up'}, 'Upload a font…')); s.appendChild(og); }
+    else if (c.groups) c.groups.forEach(([g, l]) => { const og = g ? el('optgroup', {label: g}) : s; l.forEach(([v, t]) => og.appendChild(el('option', {value: v}, t))); if (g) s.appendChild(og); });
     else c.o.forEach(([v, t]) => s.appendChild(el('option', {value: v}, t)));
     s.value = S[c.k]; s.onchange = () => { if (s.value === '_up') { s.value = S[c.k]; upTarget = c.k; $('fontFile').click(); return; } if (c.t === 'font') loadFont(s.value, true); set(c.k, typeof DEF[c.k] === 'number' ? +s.value : s.value); commit(); }; row.appendChild(s); }
   else if (c.t === 'chk') { row.className = 'row tog'; lab(); const sw = el('span', {class: 'switch'}); const i = el('input', {type: 'checkbox', id, role: 'switch'}); i.checked = !!S[c.k]; i.onchange = () => { set(c.k, i.checked); commit(); }; sw.append(i, el('i')); row.appendChild(sw); }
@@ -2499,7 +2651,9 @@ function layerList(P) {
   const g = grainMode(), gm = g[0] === 'overlay' ? 'overlay' : g[0] === 'multiply' ? 'multiply' : 'normal';
   const look = {bg: [S.bgBlend, S.bgAlpha], shapesB: [S.spBlend, S.spAlpha], shapesO: [S.spBlend, S.spAlpha], mid: [S.imgBlend, S.imgAlpha], misreg: ['multiply', .85], grain: [gm, g[1]], grain2: [gm, grainMode(Math.max(0, S.grain - 1))[1]]};
   for (const k of [...TEXT_ELS, 'logo']) { const e = E(k); look[k] = [e.blend, e.alpha]; } look.logoTex = ['normal', S.logoTexAlpha];
-  return LAYERS.filter(([k]) => has[k]).map(([k, name]) => { const [b, a] = look[k] || ['normal', 1]; return {key: k, name, blend: OLD_BLEND[b] || b || 'normal', alpha: a ?? 1}; });
+  const list = LAYERS.filter(([k]) => has[k]).map(([k, name]) => { const [b, a] = look[k] || ['normal', 1]; return {key: k, name, blend: OLD_BLEND[b] || b || 'normal', alpha: a ?? 1}; });
+  if (outUnder()) { const i = list.findIndex(l => l.key === 'outline'); if (i >= 0) { const [o] = list.splice(i, 1); list.splice(list.findIndex(l => l.key === 'ground') + 1 + (list.some(l => l.key === 'bg') ? 1 : 0), 0, o); } } // paper under the words
+  return list;
 }
 // what a canvas holds, cropped (null when it holds nothing)
 function cropped(c) {

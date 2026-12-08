@@ -263,3 +263,10 @@ I18N.add({'Logo': 'Logo', 'Load a logo…': 'Charger un logo…', 'Replace the l
   'Lines between the frame text and the middle.': 'Des lignes entre le texte de cadre et le centre.'});
 I18N.add({'No': 'Non', 'Side by side': 'Côte à côte'});
 I18N.rule(/^Not in this typeface, so left out: (.+)\. Another typeface may have them\.$/, m => 'Absent de cette police, donc omis' + S + ': ' + m[1] + '. Une autre police les a peut-être.');
+I18N.add({'Lines': 'Lignes', 'Frames': 'Cadres', 'Objects': 'Objets', 'Dashed': 'Tirets', 'Dotted': 'Pointillé', 'Drawn by hand': 'Dessiné à la main', 'Neon tube': 'Tube néon',
+  'Gilded, carved': 'Doré, sculpté', 'Art deco': 'Art déco', 'Greek key': 'Grecque', 'Scalloped': 'Festonné', 'Rickrack': 'Croquet', 'Chequered': 'Damier', 'Hazard stripes': 'Rayures de danger', 'Marquee lights': 'Ampoules de cinéma',
+  'Film strip': 'Pellicule', 'Old film': 'Vieux film', 'Instant photo': 'Photo instantanée', 'Postage stamp': 'Timbre-poste', 'Ticket': 'Billet', 'Torn paper': 'Papier déchiré', 'Taped corners': 'Coins scotchés', 'Comic sticker': 'Autocollant BD', 'Viewfinder': 'Viseur',
+  'Gold': 'Or', 'Silver': 'Argent', 'Wood': 'Bois', 'Second colour': 'Seconde couleur',
+  'Lines, frames and objects. Thickness scales them; the words always stay inside.': "Lignes, cadres et objets. L'épaisseur les met à l'échelle ; les mots restent toujours à l'intérieur.",
+  "Details: bulbs, neon, sprockets' numbers, stripes, stars, tape, the corner rosettes.": 'Les détails : ampoules, néon, numéros de la pellicule, rayures, étoiles, ruban, rosaces des coins.'});
+I18N.add({'Borders, frames and dividers': 'Bordures, cadres et séparateurs'});

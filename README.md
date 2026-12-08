@@ -82,10 +82,20 @@ usual width.
 - **Layout:** shards, grid, slanted rows, wave, rings, scatter; blank cells and how they are
   filled (ink, accent, hatching, dots, outline, geometric, shader, mixed), disorder, gutter, cell
   outlines, word order, margin.
-- **Outlines:** a border drawn on the poster (single, double, or thick and thin), its thickness,
-  its distance from the edge (a share of the margin; the words and pictures always stay inside
-  it), which sides, square, round or cut corners; dividers under the title band and over the
-  foot (with the top-and-bottom and composed frame texts); in ink or an accent.
+- **Outlines:** a border drawn on the poster, in three families:
+  - *lines*: single, double, thick and thin, dashed, dotted, drawn by hand, neon tube;
+  - *frames*: gilded and carved (mouldings, beads, corner rosettes, shells), art deco (stepped
+    corners, sunbursts), Greek key, scalloped, rickrack, chequered, hazard stripes, marquee lights;
+  - *objects*: film strip (sprockets and edge numbers), old film (a rounded mask, scratches and
+    dust), instant photo (the words at the foot sit on its paper), postage stamp, ticket, torn
+    paper, taped corners, comic sticker (with a starburst), camera viewfinder (REC, battery,
+    timecode).
+  Thickness scales every one; lines also take a distance from the edge, sides and corners. A
+  colour (the palette's, the ground, or gold, silver or wood) and a second one for the details.
+  When the poster moves, the film runs, the marquee lights chase, the neon flickers, the old
+  film's scratches change and the viewfinder's timecode counts. The words and pictures always
+  stay inside the border, and every border is a vector in the SVG. Dividers go under the title
+  band and over the foot (with the top-and-bottom and composed frame texts).
 - **Shapes:** discs, rings, bars, arcs, crosses, blobs, stripes, a halftone field; count, size,
   colour, blend mode, opacity, behind or over the text.
 - **Living letters:** the centre text's letters reworked by a stack of algorithmic layers, after

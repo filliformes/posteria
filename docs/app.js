@@ -1987,7 +1987,7 @@ let t0 = performance.now(), paused = false, recording = null;
 // tails to trails, filtering to blur, granulation to fragmentation), Bands (each cell breathes with the band of its
 // place, low on the left). Who leads sets how directly the image follows. A matrix routes any curve to any parameter.
 const AUD = {has: false, blob: null, name: '', buf: null, dur: 0, F: null, fps: 50, peaks: null, ctx: null, node: null, gain: null, startAt: 0, playing: false, smoothKey: '', SM: null};
-const AFEAT = [['level', 'Level'], ['attack', 'Attacks'], ['bright', 'Brightness'], ['noise', 'Noisiness'], ['rough', 'Roughness'], ['spread', 'Spread'], ['iter', 'Iterations'], ['sustain', 'Held sound'], ['release', 'Release'], ['tail', 'Tail'], ['pan', 'Stereo position'], ['low', 'Low band'], ['midb', 'Middle band'], ['high', 'High band']];
+const AFEAT = [['level', 'Level'], ['attack', 'Attacks'], ['bright', 'Brightness'], ['noise', 'Noise'], ['rough', 'Rough'], ['spread', 'Wide spectrum'], ['iter', 'Busy'], ['sustain', 'Held sound'], ['release', 'Falling'], ['tail', 'Ringing'], ['pan', 'Stereo position'], ['low', 'Low band'], ['midb', 'Middle band'], ['high', 'High band']];
 const ADEST = [['motion', 'Motion'], ['wobble', 'Letter wobble'], ['drift', 'Shape drift'], ['grain', 'Grain'], ['misreg', 'Misregistration'], ['hue', 'Accent hue'], ['light', 'Accent lightness'], ['zoom', 'Picture zoom'], ['blur', 'Picture blur'], ['trails', 'Trails'], ['frag', 'Fragmentation'], ['sway', 'Sway (left, right)'], ['pulse', 'Letters pulse']];
 const audioOn = () => AUD.has && !!AUD.F;
 const segOf = () => { const a = clamp(+S.audioStart || 0, 0, Math.max(0, AUD.dur - .5)), e0 = +S.audioEnd > 0 ? +S.audioEnd : AUD.dur; const b = clamp(e0, a + .5, Math.min(AUD.dur, a + 60)); return [a, b]; };
@@ -1999,59 +1999,90 @@ function fftMag(re, im, N) {
   for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
     for (let i = 0; i < N; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const p = i + k, q = p + len / 2, tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr; re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti; const nc = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nc; } } }
 }
+// The file measured once, raw: nothing here depends on the excerpt.
 async function analyseAudio(buf) {
   const sr = buf.sampleRate, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L, n = L.length, fps = 50, hop = Math.round(sr / fps), N = 2048, nf = Math.max(1, Math.floor(n / hop));
   const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = .5 - .5 * Math.cos(TAU * i / (N - 1));
   const names = ['level', 'flux', 'bright', 'noise', 'rough', 'spread', 'pan', 'b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'], F = {}; for (const k of names) F[k] = new Float32Array(nf);
-  // roughness: how much the envelope fluctuates between about 20 and 150 Hz, where beating is heard as roughness
-  const rFl = new Float32Array(nf), rSl = new Float32Array(nf); { const af = Math.exp(-TAU * 90 / sr), as = Math.exp(-TAU * 15 / sr); let f1 = 0, f2 = 0, s1 = 0, s2 = 0; // two-pole envelopes, fast and slow
+  // roughness, by a simple proxy: how fast the level flickers (about 15 to 90 times a second, as two close tones
+  // beating do). Two-pole envelopes, fast and slow; their difference against the slow one.
+  const rFl = new Float32Array(nf), rSl = new Float32Array(nf); { const af = Math.exp(-TAU * 90 / sr), as = Math.exp(-TAU * 15 / sr); let f1 = 0, f2 = 0, s1 = 0, s2 = 0;
     for (let i = 0; i < n; i++) { const v = Math.abs((L[i] + R[i]) * .5); f1 = v + (f1 - v) * af; f2 = f1 + (f2 - f1) * af; s1 = v + (s1 - v) * as; s2 = s1 + (s2 - s1) * as; const f = Math.min(nf - 1, Math.floor(i / hop)); rFl[f] += Math.abs(f2 - s2); rSl[f] += s2; } }
   const re = new Float32Array(N), im = new Float32Array(N), prev = new Float32Array(N / 2), mag = new Float32Array(N / 2), bin = sr / N;
-  const edges = [40, 90, 180, 350, 700, 1400, 2800, 5600, 16000].map(f => Math.min(N / 2 - 1, Math.round(f / bin))), lo = Math.round(100 / bin), hi = Math.min(N / 2 - 1, Math.round(8000 / bin));
+  const edges = [40, 90, 180, 350, 700, 1400, 2800, 5600, 16000].map(f => Math.min(N / 2 - 1, Math.round(f / bin))), lo = Math.round(100 / bin), hi = Math.min(N / 2 - 1, Math.round(8000 / bin)), h2 = hop >> 1;
   for (let f = 0; f < nf; f++) {
     const c = f * hop; let sl = 0, sr2 = 0;
     for (let i = 0; i < N; i++) { const j = c + i - N / 2, v = j >= 0 && j < n ? (L[j] + R[j]) * .5 : 0; re[i] = v * win[i]; im[i] = 0; }
-    for (let i = 0; i < hop; i++) { const j = c + i; if (j < n) { sl += L[j] * L[j]; sr2 += R[j] * R[j]; } }
+    for (let i = -h2; i < hop - h2; i++) { const j = c + i; if (j >= 0 && j < n) { sl += L[j] * L[j]; sr2 += R[j] * R[j]; } } // the level around the same centre as the spectrum
     F.level[f] = Math.sqrt((sl + sr2) / (2 * hop)); F.pan[f] = sl + sr2 > 1e-9 ? (Math.sqrt(sr2) - Math.sqrt(sl)) / (Math.sqrt(sr2) + Math.sqrt(sl)) : 0;
     fftMag(re, im, N); let sm = 0, sf = 0, flux = 0, lg = 0, am = 0, cnt = 0;
     for (let k = 1; k < N / 2; k++) { const m = Math.hypot(re[k], im[k]); mag[k] = m; sm += m; sf += m * k * bin; const d = Math.log1p(m * 10) - Math.log1p(prev[k] * 10); if (d > 0) flux += d; prev[k] = m;
       if (k >= lo && k <= hi) { lg += Math.log(m + 1e-9); am += m; cnt++; } }
     const cen = sm > 1e-9 ? sf / sm : 0; let sp = 0; if (sm > 1e-9) { for (let k = 1; k < N / 2; k++) sp += (k * bin - cen) ** 2 * mag[k]; sp = Math.sqrt(sp / sm); }
     F.flux[f] = flux; F.bright[f] = cen > 50 ? clamp(Math.log2(cen / 50) / Math.log2(16000 / 50), 0, 1) : 0; F.noise[f] = cnt && am > 1e-9 ? clamp(Math.exp(lg / cnt) / (am / cnt), 0, 1) : 0;
-    F.rough[f] = rSl[f] > 1e-6 * hop ? clamp((rFl[f] / rSl[f] - .12) / .3, 0, 1) : 0; /* absolute: two tones 30 Hz apart about .9, a pure tone 0 */ F.spread[f] = sp; if (F.level[f] < 1e-4) { F.noise[f] = 0; F.bright[f] = 0; F.rough[f] = 0; }
+    F.rough[f] = rSl[f] > 1e-6 * hop ? clamp((rFl[f] / rSl[f] - .12) / .3, 0, 1) : 0; /* absolute: two tones 30 Hz apart about .9; a pure tone above about 80 Hz 0, a very deep one (40 to 55 Hz) .15 to .4 */
+    F.spread[f] = sp; if (F.level[f] < 1e-4) { F.noise[f] = 0; F.bright[f] = 0; F.rough[f] = 0; }
     for (let b = 0; b < 8; b++) { let e = 0; for (let k = edges[b]; k < edges[b + 1]; k++) e += mag[k] * mag[k]; F['b' + b][f] = Math.sqrt(e); }
     if (f % 400 === 399) await new Promise(r => setTimeout(r)); // let the page breathe on long files
   }
-  // each curve on its own scale: 0 to 1 at the 98th percentile of the file (brightness, noisiness and position are absolute)
-  const p98 = a => { const s = Array.from(a).filter(v => v > 0).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length * .98)] || s[s.length - 1] : 1; };
-  for (const k of ['level', 'flux', 'spread', 'b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7']) { const m = p98(F[k]) || 1; for (let i = 0; i < nf; i++) F[k][i] = clamp(F[k][i] / m, 0, 1); }
-  // onsets: flux peaks over a moving median, at least 60 ms apart
-  const att = new Float32Array(nf), on = [];
-  for (let i = 1; i < nf - 1; i++) { const w = []; for (let j = Math.max(0, i - 8); j <= Math.min(nf - 1, i + 8); j++) w.push(F.flux[j]); w.sort((x, y) => x - y);
-    const th = w[w.length >> 1] + .12; if (F.flux[i] > th && F.flux[i] >= F.flux[i - 1] && F.flux[i] > F.flux[i + 1] && (!on.length || i - on[on.length - 1].i >= 3)) on.push({i, s: clamp((F.flux[i] - th) * 2.2 + .25, 0, 1)}); }
-  for (const o of on) for (let i = o.i; i < Math.min(nf, o.i + fps); i++) att[i] = Math.max(att[i], o.s * Math.exp(-(i - o.i) / (fps * .12)));
-  const iter = new Float32Array(nf), sus = new Float32Array(nf), rel = new Float32Array(nf), tail = new Float32Array(nf), oc = new Float32Array(nf + 1);
-  { let k = 0; for (let i = 0; i <= nf; i++) { while (k < on.length && on[k].i < i) k++; oc[i] = k; } }
-  const dB = i => 20 * Math.log10(F.level[Math.max(0, i)] + 1e-5);
-  for (let i = 0; i < nf; i++) { const a0 = Math.max(0, i - fps / 2), a1 = Math.min(nf, i + fps / 2); iter[i] = clamp((oc[a1] - oc[a0]) / ((a1 - a0) / fps) / 8, 0, 1); // onsets a second, 8 = full
-    const lv = F.level[i], d = i >= 5 ? dB(i) - dB(i - 5) : 0; // dB over the last 0.1 s
-    sus[i] = clamp(lv * 1.3 * (1 - clamp(F.flux[i] * 1.6, 0, 1)), 0, 1); rel[i] = d < -1 ? clamp(-d / 12, 0, 1) * clamp(F.level[i - 5] * 3, 0, 1) : 0;
-    tail[i] = d < -.15 && d > -9 && lv > .02 ? clamp(lv * 2.5, 0, 1) : 0; }
-  { const t2 = tail.slice(); for (let i = 0; i < nf; i++) { let a = 0, c = 0; for (let j = Math.max(0, i - 7); j <= Math.min(nf - 1, i + 7); j++) { a += t2[j]; c++; } tail[i] = a / c; } }
-  F.attack = att; F.iter = iter; F.sustain = sus; F.release = rel; F.tail = tail; F.onsets = on;
-  F.low = F.b0.map((v, i) => (v + F.b1[i]) / 2); F.midb = F.b2.map((v, i) => (v + F.b3[i] + F.b4[i]) / 3); F.high = F.b5.map((v, i) => (v + F.b6[i] + F.b7[i]) / 3);
-  // a running sum of the level (with a floor), for motion that advances with the sound
-  const cum = new Float32Array(nf + 1); for (let i = 0; i < nf; i++) cum[i + 1] = cum[i] + .08 + F.level[i]; F.cum = cum;
+  // Attacks: a peak of the spectral flux that stands out of its surroundings (the local median plus three times the
+  // local deviation, plus a floor that a steady tone never reaches), where at least one band really rises (3 dB in
+  // 60 ms). Each keeps how much the level jumps there: its strength is set later, against the excerpt's loud level.
+  const cand = []; let bmax = 0; for (let b = 0; b < 8; b++) for (let i = 0; i < nf; i++) if (F['b' + b][i] > bmax) bmax = F['b' + b][i]; const eps = bmax * 1e-3 + 1e-9;
+  for (let i = 1; i < nf - 1; i++) { const x = F.flux[i]; if (x < 2.5 || x < F.flux[i - 1] || x <= F.flux[i + 1]) continue;
+    const w = []; for (let j = Math.max(0, i - 10); j <= Math.min(nf - 1, i + 10); j++) w.push(F.flux[j]); w.sort((p, q) => p - q); const med = w[w.length >> 1], dv = w.map(v => Math.abs(v - med)).sort((p, q) => p - q)[w.length >> 1];
+    const th = med + 3 * dv + 2.5; if (x <= th) continue;
+    let rise = 0; for (let b = 0; b < 8; b++) { const B = F['b' + b], r = 20 * Math.log10((Math.max(B[i], B[Math.min(nf - 1, i + 1)]) + eps) / (B[Math.max(0, i - 2)] + eps)); if (r > rise) rise = r; } if (rise < 3) continue;
+    const jump = Math.max(0, Math.max(F.level[i], F.level[Math.min(nf - 1, i + 1)], F.level[Math.min(nf - 1, i + 2)]) - F.level[Math.max(0, i - 2)]);
+    const last = cand[cand.length - 1]; if (last && i - last.i < 3) { if (jump > last.r) { last.i = i; last.r = jump; } continue; } // 60 ms apart at least: the stronger of two
+    cand.push({i, r: jump}); }
+  F.cand = cand;
   const pk = new Float32Array(800); for (let i = 0; i < n; i++) { const c2 = Math.floor(i / n * 800), v = Math.abs((L[i] + R[i]) * .5); if (v > pk[c2]) pk[c2] = v; }
   return {F, fps, nf, peaks: pk};
 }
-// the curves smoothed (a fast rise, a release set by Smoothing and who leads), cached until those change
+// The curves the poster reads, on the excerpt's own scale: level, flux, spread and the bands run 0 to 1 at the
+// excerpt's 98th percentile (a quiet excerpt of a loud file moves the poster as much as a loud one); brightness,
+// noise, roughness and stereo position are absolute. Then the shapes in time: attacks (each with its strength among
+// the excerpt's attacks), busy (attacks a second, counted behind the moment), held, falling, ringing.
+function derived() {
+  const [a, b] = segOf(), key = AUD.name + '|' + AUD.dur + '|' + a.toFixed(2) + '|' + b.toFixed(2); if (AUD.D && (AUD.D.key === key || AUD.dragging)) return AUD.D;
+  const F = AUD.F, fps = AUD.fps, nf = F.level.length, i0 = Math.max(0, Math.floor(a * fps)), i1 = Math.min(nf, Math.ceil(b * fps)), D = {key};
+  const pct = (arr, lo, hi, q) => { const v = []; for (let i = lo; i < hi; i++) if (arr[i] > 0) v.push(arr[i]); if (!v.length) return 0; v.sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.floor(v.length * q))]; };
+  for (const k of ['level', 'flux', 'spread', 'b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7']) { const m = Math.max(pct(F[k], i0, i1, .98), pct(F[k], 0, nf, .98) * .05) || 1, o = new Float32Array(nf); /* never more than 26 dB of lift: silence stays silence */
+    for (let i = 0; i < nf; i++) o[i] = clamp(F[k][i] / m, 0, 1); D[k] = o; }
+  for (const k of ['bright', 'noise', 'rough', 'pan']) D[k] = F[k];
+  // an attack's strength: how much the level jumps, against the excerpt's biggest jump or its loud level, whichever
+  // is larger (square root: 20 dB less is about a third; the flicker of a steady noise stays weak)
+  let lref = Math.max(pct(F.level, i0, i1, .98), pct(F.level, 0, nf, .98) * .05) || 1; for (const o of F.cand) if (o.i >= i0 && o.i < i1 && o.r > lref) lref = o.r;
+  const on = F.cand.map(o => ({i: o.i, s: clamp(Math.sqrt(o.r / lref), .05, 1)})), att = new Float32Array(nf); D.onsets = on;
+  for (const o of on) for (let i = o.i; i < Math.min(nf, o.i + fps); i++) att[i] = Math.max(att[i], o.s * Math.exp(-(i - o.i) / (fps * .12)));
+  const busy = new Float32Array(nf), sus = new Float32Array(nf), rel = new Float32Array(nf), tail = new Float32Array(nf), oc = new Float32Array(nf + 1), lv5 = new Float32Array(nf);
+  { let k = 0; for (let i = 0; i <= nf; i++) { while (k < on.length && on[k].i < i) k++; oc[i] = k; } }
+  { let acc = 0; for (let i = 0; i < nf; i++) { acc += D.level[i]; if (i >= 5) acc -= D.level[i - 5]; lv5[i] = acc / Math.min(5, i + 1); } } // the level over the last 0.1 s
+  const dB = i => 20 * Math.log10(lv5[Math.max(0, i)] + 1e-4);
+  for (let i = 0; i < nf; i++) { const p = Math.max(0, i + 1 - fps); busy[i] = clamp((oc[i + 1] - oc[p]) / 8, 0, 1); // attacks in the second behind, 8 = full
+    const lv = lv5[i], d = i >= 10 ? dB(i) - dB(i - 10) : 0; // dB over 0.2 s, on the averaged level: a steady noise reads steady
+    sus[i] = clamp(lv * 1.3, 0, 1) * (1 - clamp(Math.abs(d) / 3, 0, 1)) * (1 - att[i]); rel[i] = d < -2 ? clamp(-d / 18, 0, 1) * clamp(lv5[Math.max(0, i - 10)] * 3, 0, 1) : 0;
+  }
+  // ringing: what is left of a sound after its attack, while it keeps falling; it ends when the level rises again or is gone
+  { let k = 0, ring = false, at0 = 0; for (let i = 0; i < nf; i++) { while (k < on.length && on[k].i <= i) { if (on[k].s >= .3) { ring = true; at0 = on[k].i; } k++; }
+      const lv = lv5[i], d = i >= 10 ? dB(i) - dB(i - 10) : 0; if ((d > 1.5 && i - at0 > 15) || (lv < .02 && d <= 0)) ring = false; tail[i] = ring && d < -.5 && att[i] < .5 ? clamp(lv * 2.5, 0, 1) : 0; }
+    const t2 = tail.slice(); let acc = 0; for (let i = 0; i < nf; i++) { acc += t2[i]; if (i >= 8) acc -= t2[i - 8]; tail[i] = acc / Math.min(8, i + 1); } }
+  D.attack = att; D.iter = busy; D.sustain = sus; D.release = rel; D.tail = tail;
+  D.low = D.b0.map((v, i) => (v + D.b1[i]) / 2); D.midb = D.b2.map((v, i) => (v + D.b3[i] + D.b4[i]) / 3); D.high = D.b5.map((v, i) => (v + D.b6[i] + D.b7[i]) / 3);
+  // a running sum of the level (with a floor), for motion that advances with the sound
+  const cum = new Float32Array(nf + 1); for (let i = 0; i < nf; i++) cum[i + 1] = cum[i] + .08 + D.level[i]; D.cum = cum;
+  AUD.D = D; return D;
+}
+// the curves smoothed, cached until the settings or the excerpt change: what comes and goes (level, attacks, bands)
+// rises at once and lets go slowly; what has a value of its own (brightness, noise, roughness, spread, stereo
+// position) is smoothed the same both ways, so it does not lean upward
+const TWO_WAY = ['bright', 'noise', 'rough', 'spread', 'pan'];
 function smoothed() {
-  const lead = S.rLead || 'balanced', sm = (+S.rSmooth || 0) * (lead === 'image' ? 1.8 : lead === 'sound' ? .5 : 1) + (lead === 'image' ? .25 : 0), key = sm.toFixed(3) + '|' + (+S.rGate || 0).toFixed(3) + '|' + AUD.name + AUD.dur;
-  if (AUD.smoothKey === key && AUD.SM) return AUD.SM; const F = AUD.F, fps = AUD.fps, up = Math.exp(-1 / (fps * .012)), dn = Math.exp(-1 / (fps * (.03 + sm * .7))), g = +S.rGate || 0, out = {};
-  for (const [k] of AFEAT) { const a = F[k], o = new Float32Array(a.length); let y = 0;
-    for (let i = 0; i < a.length; i++) { let x = a[i]; if (k !== 'pan' && k !== 'bright' && k !== 'noise') x = x <= g ? 0 : (x - g) / (1 - g); y = x > y ? x + (y - x) * up : x + (y - x) * dn; o[i] = y; } out[k] = o; }
-  for (let b = 0; b < 8; b++) { const a = F['b' + b], o = new Float32Array(a.length); let y = 0; for (let i = 0; i < a.length; i++) { const x = a[i] <= g ? 0 : (a[i] - g) / (1 - g); y = x > y ? x + (y - x) * up : x + (y - x) * dn; o[i] = y; } out['b' + b] = o; }
+  const D = derived(), lead = S.rLead || 'balanced', sm = (+S.rSmooth || 0) * (lead === 'image' ? 1.8 : lead === 'sound' ? .5 : 1) + (lead === 'image' ? .25 : 0), key = sm.toFixed(3) + '|' + (+S.rGate || 0).toFixed(3) + '|' + D.key;
+  if (AUD.smoothKey === key && AUD.SM) return AUD.SM; const fps = AUD.fps, up = Math.exp(-1 / (fps * .012)), dn = Math.exp(-1 / (fps * (.03 + sm * .7))), both = Math.exp(-1 / (fps * (.05 + sm * .5))), g = +S.rGate || 0, out = {};
+  for (const k of [...AFEAT.map(f => f[0]), 'b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7']) { const a = D[k], o = new Float32Array(a.length), two = TWO_WAY.includes(k); let y = two ? a[0] : 0;
+    for (let i = 0; i < a.length; i++) { let x = a[i]; if (two) y = x + (y - x) * both; else { x = x <= g ? 0 : (x - g) / (1 - g); y = x > y ? x + (y - x) * up : x + (y - x) * dn; } o[i] = y; } out[k] = o; }
   AUD.smoothKey = key; AUD.SM = out; return out;
 }
 const sample = (a, t) => { const x = clamp(t * AUD.fps, 0, a.length - 1), i = Math.floor(x), f = x - i; return a[i] + ((a[Math.min(a.length - 1, i + 1)]) - a[i]) * f; };
@@ -2059,7 +2090,7 @@ const reactOn = () => S.react && audioOn();
 // phase of the loop at s seconds into it: with Gestures, the motion advances with the sound (still a whole loop)
 function phaseAt(sec) {
   const L = loopLen(), lin = (sec / L) % 1; if (!reactOn() || !(+S.rGesture > 0)) return TAU * S.cycles * lin;
-  const [a, b] = segOf(), c = AUD.F.cum, ia = a * AUD.fps, ib = b * AUD.fps, it = a * AUD.fps + lin * (ib - ia), cv = x => { const i = clamp(Math.floor(x), 0, c.length - 2), f = x - i; return c[i] + (c[i + 1] - c[i]) * f; };
+  const [a, b] = segOf(), c = derived().cum, ia = a * AUD.fps, ib = b * AUD.fps, it = a * AUD.fps + lin * (ib - ia), cv = x => { const i = clamp(Math.floor(x), 0, c.length - 2), f = x - i; return c[i] + (c[i + 1] - c[i]) * f; };
   const warp = (cv(it) - cv(ia)) / Math.max(1e-6, cv(ib) - cv(ia)); return TAU * S.cycles * lerp(lin, warp, clamp(+S.rGesture * leadDepth() * .8, 0, 1));
 }
 const leadDepth = () => S.rLead === 'image' ? .5 : S.rLead === 'sound' ? 1.25 : 1;
@@ -2071,14 +2102,14 @@ function reactState() {
   const pres = clamp(v('level') * 4, 0, 1); // timbre means something only where there is sound
   if (T) { D.hue += (v('bright') - .5) * T * 1.4 * pres; D.light += (v('bright') - .45) * T * pres; D.grain += v('noise') * T * .9 * pres; D.wobble += v('noise') * T * .6 * pres; D.misreg += v('rough') * T * pres; D.drift += v('spread') * T * .8 * pres; }
   if (G) { D.motion += v('attack') * G * 1.4; D.wobble += v('attack') * G * .6; D.frag += v('iter') * G * .5; D.zoom += v('sustain') * G * .35; D.pulse += v('attack') * G * .5; }
-  if (X) { D.trails += v('tail') * X * 1.1; D.blur += (1 - v('bright')) * pres * X; D.frag += v('iter') * v('noise') * X * 1.6; }
+  if (X) { D.trails += v('tail') * X * 1.1; D.blur += v('tail') * X * .7; D.frag += v('iter') * v('noise') * X * 1.6; }
   if (Bd) D.sway += v('pan') * Bd * 1.5;
   for (const r of S.rMap || []) if (r && D[r.dst] !== undefined && SM[r.src]) { const x = r.src === 'pan' ? v('pan') : v(r.src); D[r.dst] += x * (+r.depth || 0); }
   for (const k in D) D[k] *= A;
   // the stutter of iterations: the phase jumps in small steps while onsets crowd
   const stut = G ? v('iter') * G * A * .5 * Math.sin(Math.floor(t * 14) * 2.7) : 0;
   const bands = Bd ? [0, 1, 2, 3, 4, 5, 6, 7].map(b => v('b' + b) * Bd * A) : null;
-  let seed = S.seed; if (S.rCut) { const on = AUD.F.onsets, i = t * AUD.fps, i0 = segOf()[0] * AUD.fps; let n = 0; for (const o of on) { if (o.i > i) break; if (o.i > i0 + 1 && o.s > .55) n++; } seed = S.seed + n * 7919; } // back to the first at the loop's start
+  let seed = S.seed; if (S.rCut) { const on = derived().onsets, i = t * AUD.fps, i0 = segOf()[0] * AUD.fps; let n = 0, lastCut = -1e9; for (const o of on) { if (o.i > i) break; if (o.i > i0 + 1 && o.s > .55 && o.i - lastCut >= AUD.fps * .34) { n++; lastCut = o.i; } } /* never more than three cuts a second */ seed = S.seed + n * 7919; } // back to the first at the loop's start
   const hueRot = (c, dh, dl) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return c; const [Lk, a, b] = okl.from(...hex3(c).map(x => x * 255)), C2 = Math.hypot(a, b), h = Math.atan2(b, a) + dh; return okl.hex([clamp(Lk + dl * .25, .05, .97), C2 * Math.cos(h), C2 * Math.sin(h)]); };
   const set = {motion: Math.max(0, S.motion + D.motion), wobble: Math.max(0, S.wobble + D.wobble), drift: Math.max(0, S.drift + D.drift), grain: clamp(S.grain + D.grain * .8, 0, 2), misreg: clamp(S.misreg + D.misreg * .8, 0, 2),
     imgZoom: Math.max(.2, S.imgZoom * (1 + D.zoom * .3)), seed};
@@ -2097,21 +2128,24 @@ function reactMap(m, c, i, mn, W) {
 // trails: the last frame left on the new one, fading (one buffer a canvas size)
 const TRAILS = new Map();
 function trailsOn(ctx) {
-  if (!RX || !(RX.trails > 0) || ctx.isRecorder) return; const c = ctx.canvas, key = c.width + 'x' + c.height; let b = TRAILS.get(key);
-  if (!b) { if (TRAILS.size > 2) TRAILS.clear(); b = document.createElement('canvas'); b.width = c.width; b.height = c.height; TRAILS.set(key, b); b.fresh = true; }
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; if (!b.fresh) { ctx.globalAlpha = RX.trails; ctx.drawImage(b, 0, 0); }
-  ctx.restore(); const bx = b.getContext('2d'); bx.globalCompositeOperation = 'copy'; bx.drawImage(c, 0, 0); b.fresh = false;
+  if (!RX || ctx.isRecorder) return; const c = ctx.canvas, key = c.width + 'x' + c.height; let b = TRAILS.get(key); if (!b && !(RX.trails > 0)) return;
+  if (!b) { if (TRAILS.size > 2) TRAILS.clear(); b = document.createElement('canvas'); b.width = c.width; b.height = c.height; TRAILS.set(key, b); b.at = null; }
+  // what the last frame leaves fades with the sound's time between the two (the same at 30 or 60 frames a second);
+  // a frame of the same moment, or of another place in the sound, leaves nothing: a still image has no trails
+  const L = loopLen(), dt = b.at === null ? -1 : (((RX.t - b.at) % L) + L) % L;
+  if (RX.trails > 0 && dt > 0 && dt < .25) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.pow(RX.trails, dt * 30); ctx.drawImage(b, 0, 0); ctx.restore(); }
+  const bx = b.getContext('2d'); bx.globalCompositeOperation = 'copy'; bx.drawImage(c, 0, 0); b.at = RX.t;
 }
 // loading: decode, analyse, keep
 async function loadAudioBlob(blob, name, quiet) {
   try { if (!quiet) toast('Reading the sound…'); const ab = await blob.arrayBuffer(), AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('no Web Audio');
     const ctx = audioCtx(), buf = await ctx.decodeAudioData(ab.slice(0)); const an = await analyseAudio(buf);
-    stopSound(); Object.assign(AUD, {has: true, blob, name, buf, dur: buf.duration, F: an.F, fps: an.fps, peaks: an.peaks, smoothKey: '', SM: null}); TRAILS.clear();
-    if (!quiet) { S.audioStart = 0; S.audioEnd = Math.min(buf.duration, 60); toast('Sound ready: ' + buf.duration.toFixed(1) + ' s, ' + an.F.onsets.length + (an.F.onsets.length === 1 ? ' attack.' : ' attacks.')); commit(); keepSoon(); }
+    stopSound(); Object.assign(AUD, {has: true, blob, name, buf, dur: buf.duration, F: an.F, fps: an.fps, peaks: an.peaks, smoothKey: '', SM: null, D: null}); TRAILS.clear();
+    if (!quiet) { S.audioStart = 0; S.audioEnd = Math.min(buf.duration, 60); toast('Sound ready: ' + buf.duration.toFixed(1) + ' s, ' + an.F.cand.length + (an.F.cand.length === 1 ? ' attack.' : ' attacks.')); commit(); keepSoon(); }
     LAY = null; dirty = true; syncUI();
   } catch (e) { console.warn('Posteria sound', e); toast('This browser could not read that sound file.'); }
 }
-function removeSound() { stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null}); S.react = false; TRAILS.clear(); LAY = null; dirty = true; commit(); keepSoon(); syncUI(); }
+function removeSound() { stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null, D: null}); S.react = false; TRAILS.clear(); LAY = null; dirty = true; commit(); keepSoon(); syncUI(); }
 // playing the excerpt in a loop, its clock driving the poster
 function audioCtx() { if (!AUD.ctx) { const AC = window.AudioContext || window.webkitAudioContext; AUD.ctx = new AC(); AUD.gain = AUD.ctx.createGain(); AUD.gain.connect(AUD.ctx.destination); } return AUD.ctx; }
 function playSound() {
@@ -2121,7 +2155,8 @@ function playSound() {
 }
 function stopSound() { if (AUD.node) { try { AUD.node.stop(); } catch (e) {} AUD.node.disconnect(); } AUD.node = null; AUD.playing = false; }
 // seconds into the loop: the sound's clock when it plays, else the page's
-function loopSec(now) { if (AUD.playing && AUD.ctx && AUD.ctx.state === 'running') return Math.max(0, AUD.ctx.currentTime - AUD.startAt) % loopLen(); return ((now - t0) / 1000) % loopLen(); }
+function loopSec(now) { const L = loopLen(); if (AUD.playing && AUD.ctx && AUD.ctx.state === 'running') { const late = AUD.ctx.outputLatency || AUD.ctx.baseLatency || 0; /* the sound leaves the speaker that much after the clock says so; a sound ahead of its picture is the side people notice, so the picture is drawn for the moment heard, one screen frame ahead */
+    return (((AUD.ctx.currentTime - AUD.startAt - late + 1 / 60) % L) + L) % L; } return ((now - t0) / 1000) % L; }
 // the sound's moment for s seconds into the loop, and the still frame's phase
 function setAT(sec) { if (audioOn()) { const [a, b] = segOf(); AT = a + (sec % (b - a)); } }
 function stillPhase() { const s = S.still * loopLen(); setAT(s); return phaseAt(s); }
@@ -2353,17 +2388,17 @@ const SECTIONS = [
   {k:'audioListen', l:'Listen while it plays', t:'chk', show:()=>AUD.has},
   {k:'audioVol', l:'Volume', t:'rng', min:0, max:1, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>AUD.has&&S.audioListen, note:'For listening here only: the video gets the sound at its own level.'}]],
  ['Audioreactive', false, [
-  {k:'react', l:'Make audioreactive', t:'chk', note:'The poster follows the sound: the same moment of the sound always gives the same picture, so the preview and the exports match.'},
+  {k:'react', l:'Make audioreactive', t:'chk', note:'The poster follows the sound: the same moment of the sound gives the same picture in the preview and in the exports. Trails need motion: a still image has none.'},
   {k:'_rnone', t:'note', text:'Load a sound in the Sound section first.', show:()=>S.react&&!AUD.has},
   {k:'rLead', l:'Who leads', t:'sel', o:[['sound','The sound'],['balanced','Both'],['image','The image']], show:()=>S.react, note:'The sound: the image follows closely and strongly. The image: its own motion stays first, the sound only nudges it, slower.'},
   {k:'rAmt', l:'Amount', t:'rng', min:0, max:2, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.react},
   {k:'rSmooth', l:'Smoothing', t:'rng', min:0, max:1, step:.01, show:()=>S.react, note:'How slowly a reaction lets go: low for sharp hits, high for slow swells.'},
   {k:'rGate', l:'Threshold', t:'rng', min:0, max:.6, step:.01, show:()=>S.react, note:'Under it, a measure counts as silence: raise it to keep the quiet parts still.'},
-  {k:'rTimbre', l:'Timbre', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Brightness tints and lights the accents, noisiness adds grain and wobble, roughness pulls the colours apart (misregistration), a wide spectrum spreads the shapes.'},
-  {k:'rGesture', l:'Gestures', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Attacks jolt the layout and the letters, iterations make it stutter and break apart, held sounds swell the picture. The motion also moves forward with the energy of the sound, and the loop still closes.'},
-  {k:'rTransform', l:'Transformations', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Studio techniques turned into pictures: a reverberating tail leaves trails, a dark, filtered sound blurs the pictures, a grainy texture breaks the cells apart.'},
+  {k:'rTimbre', l:'Timbre', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'A brighter sound lights the accents and shifts their hue, noise adds grain and wobble, a rough sound pulls the colours apart (misregistration), a wide spectrum spreads the shapes. These pairings are this poster\'s conventions.'},
+  {k:'rGesture', l:'Gestures', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Attacks jolt the layout and the letters, the stronger the bigger; busy passages make it stutter and break apart, held sounds swell the picture. The motion also moves forward with the energy of the sound, and the loop still closes.'},
+  {k:'rTransform', l:'Transformations', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Studio techniques turned into pictures: a sound that rings on leaves trails and blurs the pictures, a busy, noisy texture breaks the cells apart.'},
   {k:'rBands', l:'Bands and space', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Each cell breathes with the band of its place, low on the left, high on the right. The stereo position leans the layout to its side.'},
-  {k:'rCut', l:'Cut on attacks', t:'chk', show:()=>S.react, note:'Each strong attack recomposes the poster (a new seed). The loop starts again from the first composition.'},
+  {k:'rCut', l:'Cut on attacks', t:'chk', show:()=>S.react, note:'Each strong attack recomposes the poster (a new seed), three times a second at most. The loop starts again from the first composition.'},
   {k:'_meters', t:'meters', show:()=>S.react&&audioOn()},
   {k:'_rmap', t:'rmap', show:()=>S.react&&audioOn()}]],
  ['Finish', false, [
@@ -2731,7 +2766,7 @@ function diceSlot(slot) {
 }
 function randomFx(r) { const n = 1 + Math.floor(r() * 3); const ids = FX_IDS.slice().sort(() => r() - .5).slice(0, n); return ids.map(id => ({id, v: dice(id, r)})); }
 // Back to the basic poster: every setting, the image, the drawings and the zoom. The settings can be undone.
-function resetAll() { S = Object.assign({}, DEF); stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null}); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; ZOOM = null; commit(); fit(); syncUI(); toast('Back to the basic poster. Undo brings the settings back.'); }
+function resetAll() { S = Object.assign({}, DEF); stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null, D: null}); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; ZOOM = null; commit(); fit(); syncUI(); toast('Back to the basic poster. Undo brings the settings back.'); }
 // a button that asks for a second tap within 3 s
 function armed(b, label, again, fn) { b.onclick = () => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; b.classList.remove('arm'); fn(); } else { b.dataset.armed = 1; b.textContent = again; b.classList.add('arm'); setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; b.classList.remove('arm'); } }, 3000); } }; }
 function vis() { for (const k in rowsBy) { const {row, c} = rowsBy[k]; row.hidden = c.show ? !c.show() : false; } $('drop').hidden = !(S.midPic === 'image' && !IMG.has); }
@@ -2864,7 +2899,7 @@ async function openSession(o) {
   let imgOk = false; if (o.image && o.image.data) { try { await useImageBlob(new Blob([b64(o.image.data)], {type: o.image.type || 'image/png'}), o.image.name); imgOk = true; } catch (e) { toast("The session's image could not be read: the rest is opened."); } }
   if (!imgOk) { IMG.has = false; IMG.blob = null; IMG.name = ''; }
   DRAW = o.draw && typeof o.draw === 'object' ? o.draw : {};
-  stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null});
+  stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null, D: null});
   if (o.audio && o.audio.data) await loadAudioBlob(new Blob([b64(o.audio.data)], {type: o.audio.type || 'audio/mpeg'}), o.audio.name, true);
   for (const l of Array.isArray(o.logos) ? o.logos : []) { try { LOGOS[l.id] = await logoFrom(new Blob([b64(l.data)], {type: l.type}), l.name); } catch (e) {} }
   if (ENGINE) { ENGINE.dropNative('bg:src'); ENGINE.dropNative('mid:src'); } // new engines replay the drawings
@@ -3064,7 +3099,7 @@ async function exportImage() {
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
   const lim = LIMITS[S.format]; const [W, H] = dims(), k = lim && lim.exact ? 1 : exportK(W, H); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
   const keep = PH; if (!S.animate) PH = stillPhase(); exporting = true;
-  try { layout(W, H); const cx = c.getContext('2d'); if (!cx) throw new Error('the browser refused a canvas this large'); render(cx, k, W, H); }
+  try { TRAILS.clear(); layout(W, H); const cx = c.getContext('2d'); if (!cx) throw new Error('the browser refused a canvas this large'); render(cx, k, W, H); }
   catch (e) { toast('The export failed: ' + (e.message || e)); return; } finally { exporting = false; PH = keep; dirty = true; }
   const blob = (t, q) => new Promise(r => c.toBlob(r, t, q));
   let type = 'image/' + (lim && !lim.types.includes(S.imgType) ? 'png' : S.imgType), b = await blob(type, S.jpgQ); const notes = [];
@@ -3091,14 +3126,14 @@ async function exportVideo() {
     stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]); }
   const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 14e6, audioBitsPerSecond: 256000}); const parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
   const L = loopLen(), dur = L * Math.min(S.vidRepeat, Math.max(1, Math.floor(60 / L))); layout(W, H); recording = rec; $('rec').hidden = false; $('vprog').hidden = false; $('bVid').disabled = true;
-  PH = phaseAt(0); setAT(0); VTIME = 0; render(cx, k, W, H);
+  TRAILS.clear(); PH = phaseAt(0); setAT(0); VTIME = 0; render(cx, k, W, H);
   let failed = null; const done = new Promise(res => rec.onstop = res); rec.onerror = e => { failed = e.error || new Error('the recorder stopped'); }; rec.start(500); const start = performance.now();
   if (src) { tA = actx.currentTime + .02; src.start(tA, a0); }
   // the sound's clock, when there is one, sets the picture: they stay in step
   const clock = () => src && actx.state === 'running' ? Math.max(0, actx.currentTime - tA) : (performance.now() - start) / 1000;
   let rt = 0; // how long a frame takes to draw: each frame shows the moment it will appear at
   await new Promise(res => { const step = () => { const now = clock(); if (now >= dur) { res(); return; } const s = Math.min(dur - 1e-3, now + (src ? rt : 0)), r0 = performance.now(); PH = phaseAt(s); setAT(s); VTIME = s; try { if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H); render(cx, k, W, H); } catch (e) { failed = e; res(); return; } rt = rt * .8 + (performance.now() - r0) / 1000 * .2; view.width && vctx.drawImage(c, 0, 0, view.width, view.height); $('vprog').firstChild.style.width = (s / dur * 100) + '%'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
-  rec.stop(); if (src) { try { src.stop(); } catch (e) {} src.disconnect(); } await done; VTIME = null; recording = null; $('rec').hidden = true; $('vprog').hidden = true; $('bVid').disabled = false; dirty = true;
+  TRAILS.clear(); rec.stop(); if (src) { try { src.stop(); } catch (e) {} src.disconnect(); } await done; VTIME = null; recording = null; $('rec').hidden = true; $('vprog').hidden = true; $('bVid').disabled = false; dirty = true;
   if (failed) { toast('The recording stopped: ' + (failed.message || failed)); return; }
   saveFile(new Blob(parts, {type: type.split(';')[0]}), fileBase() + (type.includes('mp4') ? '.mp4' : '.webm'));
 }
@@ -3130,7 +3165,7 @@ document.addEventListener('keydown', e => { const t = e.target, tag = (t.tagName
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v2')) S.animate = false; } catch (e) {}
 
 // For tests and the console: read-only views of the state and the shader engine.
-window.__posteria = {sound: () => ({has: AUD.has, dur: AUD.dur, onsets: AUD.F ? AUD.F.onsets.length : 0, on: AUD.F ? AUD.F.onsets.map(o => [+(o.i / AUD.fps).toFixed(2), +o.s.toFixed(2)]) : [], ctx: AUD.ctx ? [AUD.ctx.state, AUD.ctx.currentTime] : null, playing: AUD.playing, AT, seg: AUD.has ? segOf() : null, rx: reactOn() ? reactState() : null}), dice: id => dice(id), read: () => { const R = readImage(); return {shape: R.shape, type: R.type, colours: R.colours.length}; }, lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
+window.__posteria = {sound: () => ({has: AUD.has, dur: AUD.dur, onsets: AUD.F ? derived().onsets.length : 0, on: AUD.F ? derived().onsets.map(o => [+(o.i / AUD.fps).toFixed(2), +o.s.toFixed(2)]) : [], ctx: AUD.ctx ? [AUD.ctx.state, AUD.ctx.currentTime] : null, playing: AUD.playing, AT, seg: AUD.has ? segOf() : null, rx: reactOn() ? reactState() : null}), dice: id => dice(id), read: () => { const R = readImage(); return {shape: R.shape, type: R.type, colours: R.colours.length}; }, lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
 /* ---------- boot ---------- */
 async function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }

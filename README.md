@@ -169,31 +169,36 @@ usual width.
   excerpt (60 s at most) is the video: its length and its loop, recorded with the sound in the
   file. It plays in a loop while the poster is animated; the volume is only for listening here.
 - **Audioreactive:** with **Make audioreactive** on, the poster follows the sound. The file is
-  measured once as it loads, 50 times a second: level, attacks (spectral flux and onsets),
-  brightness (spectral centroid), noisiness (spectral flatness), roughness (how much the envelope
-  fluctuates between about 20 and 150 Hz, where beating is heard as roughness), spectral spread,
-  eight bands, stereo position, and from those the shapes of the gestures: attacks, iterations
-  (attacks in close succession), held sounds, releases, and tails (a slow decay, as of a
-  reverberation). Each moment of the poster reads the sound at that moment, so the preview, the
-  still exports and the video show the same thing. Four modes, each with its amount:
-  - **Timbre:** brightness tints and lights the accents, noisiness adds grain and letter wobble,
-    roughness pulls the colours apart (misregistration), a wide spectrum spreads the shapes. Only
-    where there is sound: silence leaves the colours as they are.
-  - **Gestures:** a gesture of the sound gets a motion of the same shape. Attacks jolt the layout
-    and the letters, iterations make it stutter and break apart, held sounds swell the picture,
-    and the motion moves forward with the sound's energy (faster where it is loud) while the loop
-    still closes. **Cut on attacks** recomposes the poster at each strong attack.
-  - **Transformations:** studio techniques turned into pictures: a reverberating tail leaves
-    trails, a dark, filtered sound blurs the pictures, a grainy texture breaks the cells apart.
+  measured once as it loads, 50 times a second: level, attacks, brightness (spectral centroid),
+  noise (spectral flatness), roughness (how fast the level flickers, about 15 to 90 times a
+  second, as two close tones beating do; very deep notes can read as rough too), spectral spread,
+  eight bands and stereo position. An attack is a peak of spectral change that stands out of its
+  surroundings and where a band really rises, so a steady tone gives none; its strength is the
+  size of the level jump, so a loud hit counts more than a soft one. From those come the shapes in
+  time: busy (attacks a second), held, falling, ringing (what is left of a sound after its attack,
+  while it keeps fading). Level, bands and attack strengths are scaled to the excerpt, not to the
+  whole file. Each moment of the poster reads the sound at that moment, so the preview and the
+  exports show the same thing (trails need motion: a still image has none). Four modes, each with
+  its amount; their pairings are this poster's conventions, not natural laws:
+  - **Timbre:** a brighter sound lights the accents and shifts their hue, noise adds grain and
+    letter wobble, a rough sound pulls the colours apart (misregistration), a wide spectrum
+    spreads the shapes. Only where there is sound: silence leaves the colours as they are.
+  - **Gestures:** attacks jolt the layout and the letters (the stronger the bigger), busy passages
+    make it stutter and break apart, held sounds swell the picture, and the motion moves forward
+    with the sound's energy (faster where it is loud) while the loop still closes. **Cut on
+    attacks** recomposes the poster at each strong attack, three times a second at most.
+  - **Transformations:** studio techniques turned into pictures: a sound that rings on leaves
+    trails and blurs the pictures, a busy, noisy texture breaks the cells apart.
   - **Bands and space:** each cell breathes with the band of its place (low on the left, high on
     the right), and the stereo position leans the layout to its side.
 
-  **Who leads** sets how directly the image follows: the sound (close and strong), both, or the
-  image (its own motion first, the sound slower and lighter). **Smoothing** sets how slowly a
+  **Who leads** is this app's own control for how closely the image follows: the sound (close and
+  strong), both, or the image (its own motion first, the sound slower and lighter). **Smoothing** sets how slowly a
   reaction lets go, **Threshold** what counts as silence. The meters show what the poster hears,
   and routes add any measure to any parameter (motion, wobble, drift, grain, misregistration,
   accent hue and lightness, picture zoom and blur, trails, fragmentation, sway, pulse), with a
-  depth that can be negative.
+  depth that can be negative. In the preview, the picture is drawn for the moment being heard
+  (the sound output's delay is taken off), since a sound ahead of its picture is quickly noticed.
 
 ## Output
 
@@ -287,23 +292,27 @@ Where things are:
 - LivingPath (Ivan Murit, GPL-3.0): the idea and the layers of Living letters, rewritten here.
 - FRACTURED by Mark Do: the idea of cutting the sheet into cells that each hold one warped word.
   None of its code is used.
-- The audioreactive modes are built from published research; no code from it. The measures:
-  J. P. Bello et al., "A Tutorial on Onset Detection in Music Signals", IEEE Transactions on
-  Speech and Audio Processing 13(5), 2005 (spectral flux and onsets); G. Peeters, "A large set of
-  audio features for sound description (similarity and classification) in the CUIDADO project",
-  IRCAM, 2004 (centroid, spread, flatness); E. Zwicker and H. Fastl, *Psychoacoustics: Facts and
-  Models*, Springer (roughness and the modulation rates that cause it). The gestures: D. Smalley,
-  "Spectromorphology: explaining sound-shapes", Organised Sound 2(2), 1997 (attack, iteration,
-  sustain, release). The modes, from the research behind them: timbre first, after
-  Reymore and Lindsey on timbre and colour (Frontiers in Psychology, 2025,
-  doi:10.3389/fpsyg.2024.1520131) and Zhao and Sagesser's SonoChrom (NIME 2026); matching the
-  shapes of gestures, after Wanke, Ansani, Di Stefano and Spence (i-Perception, 2025); the
-  transformation table of Worthy, "Audiovisual transformation strategies for object-based sound
-  installations" (Organised Sound, 2026); which medium leads, after Trolland, Ilsar and
-  McCormack, "Visually-Led Design for Gestural Audiovisual Instruments" (NIME 2025), and Gruy and
-  Berthaut, "Extended Reality Audio-Visual Instruments" (NIME 2026); space, after a TU Delft
-  master's thesis in which reactive light helped listeners place sounds; more than level and
-  onsets, after Graf, Opara and Barthet (AES, 2021, arXiv:2106.10134).
+- The audioreactive modes are informed by published research and by artists' accounts of their
+  practice. Most of it reports practice or argument, not measurement, and the pairings are this
+  poster's conventions. No code comes from it. The measures: attacks by spectral flux (J. P. Bello
+  et al., "A Tutorial on Onset Detection in Music Signals", IEEE Transactions on Speech and Audio
+  Processing 13(5), 2005); brightness, spread and noise after G. Peeters, "A large set of audio
+  features for sound description" (CUIDADO report, IRCAM, 2004); roughness is the beating of close
+  partials (W. Sethares, *Tuning, Timbre, Spectrum, Scale*, Springer, 1998), measured here by a
+  simpler proxy, the flicker of the level. Reading a sound as shapes in time comes from D.
+  Smalley, "Spectromorphology: explaining sound-shapes", Organised Sound 2(2), 1997. Brighter
+  sound, lighter accents: Reymore and Lindsey (Frontiers in Psychology, 2025,
+  doi:10.3389/fpsyg.2024.1520131) and C. Spence, "Crossmodal correspondences: a tutorial review"
+  (Attention, Perception, & Psychophysics 73(4), 2011) report that brighter, higher sounds go
+  with lighter, less saturated visuals; the hue shift is this poster's own. Busier attacks, more
+  pieces: Wanke et al. (i-Perception 16(4), 2025), whose listeners agreed on the smoothness,
+  continuity, numericity and symmetry of sounds and shapes. Ringing as trails and blur, grains as
+  fragments: a practitioner's table in Worthy, "Audiovisual transformation strategies for
+  object-based sound installations" (Organised Sound 31(2), 2026,
+  doi:10.1017/S1355771825101052). Timing: Heide and Maempel, "Die Wahrnehmung audiovisueller
+  Synchronität in elektronischen Medien" (26. Tonmeistertagung, 2010), and Vroomen and Keetels,
+  "Perception of intersensory synchrony: a tutorial review" (Attention, Perception, &
+  Psychophysics 72(4), 2010): a sound ahead of its picture is caught far sooner than one behind.
 - Typefaces under the SIL Open Font License 1.1: Anton, Archivo Black, DM Serif Display, Major
   Mono Display, Space Grotesk (Fontsource); from Velvetyne and its designers, and Degheest Types;
   Frick, Gap Sans, Gloock. Each with its authors and licence in `THIRD_PARTY_NOTICES.md` and

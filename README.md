@@ -4,12 +4,12 @@ A generative poster maker in the browser. Words cut into cells, rows, waves or r
 a date, a place and blocks of text laid out by the rules of the trade; Palinopsia's shader
 sources and effects behind it, in the middle or inside the letters; your own image and your own
 logo; 24 borders, from a hairline to a gilded frame, a film strip or a ticket; sizes for social
-media, Bandcamp and print; PNG, JPG, WebP, MP4 or WebM, and layered PSD and SVG export. In
-English or in French.
+media, Bandcamp and print; a sound file whose excerpt becomes the video, and a poster that can
+follow it; PNG, JPG, WebP, MP4 or WebM, and layered PSD and SVG export. In English or in French.
 
 Online at **https://filliformes.github.io/posteria/** (GitHub Pages serves the `docs/` folder
 of `main` as is). It also runs from any static web server pointed at `docs/`. Nothing is
-uploaded anywhere: images, fonts, logos and exports stay in the browser.
+uploaded anywhere: images, fonts, logos, sounds and exports stay in the browser.
 
 ## Getting started
 
@@ -159,7 +159,41 @@ usual width.
   colours or in one of the poster's. Moved under Elements, the line goes anywhere and gives its
   band back to the layout.
 - **Motion:** animation on or off, loop length and cycles, shader speed, layout motion, letter
-  wobble, shape drift, and the moment of the loop shown when still.
+  wobble, shape drift, and the moment of the loop shown when still. With a sound, the loop lasts
+  as long as its excerpt.
+
+## Sound
+
+- **Sound:** load a file (MP3, WAV, OGG, M4A, FLAC: what the browser reads) or drop it on the
+  poster. Its waveform shows the excerpt: drag its two ends, or type the start and the end. The
+  excerpt (60 s at most) is the video: its length and its loop, recorded with the sound in the
+  file. It plays in a loop while the poster is animated; the volume is only for listening here.
+- **Audioreactive:** with **Make audioreactive** on, the poster follows the sound. The file is
+  measured once as it loads, 50 times a second: level, attacks (spectral flux and onsets),
+  brightness (spectral centroid), noisiness (spectral flatness), roughness (how much the envelope
+  fluctuates between about 20 and 150 Hz, where beating is heard as roughness), spectral spread,
+  eight bands, stereo position, and from those the shapes of the gestures: attacks, iterations
+  (attacks in close succession), held sounds, releases, and tails (a slow decay, as of a
+  reverberation). Each moment of the poster reads the sound at that moment, so the preview, the
+  still exports and the video show the same thing. Four modes, each with its amount:
+  - **Timbre:** brightness tints and lights the accents, noisiness adds grain and letter wobble,
+    roughness pulls the colours apart (misregistration), a wide spectrum spreads the shapes. Only
+    where there is sound: silence leaves the colours as they are.
+  - **Gestures:** a gesture of the sound gets a motion of the same shape. Attacks jolt the layout
+    and the letters, iterations make it stutter and break apart, held sounds swell the picture,
+    and the motion moves forward with the sound's energy (faster where it is loud) while the loop
+    still closes. **Cut on attacks** recomposes the poster at each strong attack.
+  - **Transformations:** studio techniques turned into pictures: a reverberating tail leaves
+    trails, a dark, filtered sound blurs the pictures, a grainy texture breaks the cells apart.
+  - **Bands and space:** each cell breathes with the band of its place (low on the left, high on
+    the right), and the stereo position leans the layout to its side.
+
+  **Who leads** sets how directly the image follows: the sound (close and strong), both, or the
+  image (its own motion first, the sound slower and lighter). **Smoothing** sets how slowly a
+  reaction lets go, **Threshold** what counts as silence. The meters show what the poster hears,
+  and routes add any measure to any parameter (motion, wobble, drift, grain, misregistration,
+  accent hue and lightness, picture zoom and blur, trails, fragmentation, sway, pulse), with a
+  depth that can be negative.
 
 ## Output
 
@@ -169,7 +203,8 @@ usual width.
   300 dpi) or a custom size.
 - **Export:** PNG, JPG or WebP at ½, 1 or 2 times the size (at most 8000 px a side; about 16
   megapixels on Safari, which also writes PNG when asked for WebP: the file is named by what was
-  written); video in MP4 or WebM, one or more loops, recorded in real time. Bandcamp
+  written); video in MP4 or WebM, one or more loops, recorded in real time; with a sound, its
+  excerpt is in the file (AAC or Opus), and the sound's own clock drives the picture. Bandcamp
   formats keep to what the site takes: PNG or JPG (WebP becomes PNG), the header always at
   975 × 180, and a file over the limit (2 MB for the header and background, 10 MB for the album
   art) saved as JPG at the quality that fits.
@@ -201,7 +236,7 @@ usual width.
   whole poster with the part on screen framed: drag in it to move around (or scroll, or drag with
   the middle button). It can be hidden.
 - **Sessions** (under Settings): the browser keeps everything between visits (settings in local storage; the
-  image, the logo, the sponsors' logos, an uploaded font and the drawings in IndexedDB). **Save session**
+  image, the logo, the sponsors' logos, an uploaded font, the sound and the drawings in IndexedDB). **Save session**
   writes one `.json` file with all of it, named after the optional session name; **Open session**
   resumes it on any device (the animation keeps playing or stays paused as it was). Drawings are
   the hand-made logs of Marbling, Relief and Diffusion, replayed by a new engine. A session or a
@@ -252,6 +287,23 @@ Where things are:
 - LivingPath (Ivan Murit, GPL-3.0): the idea and the layers of Living letters, rewritten here.
 - FRACTURED by Mark Do: the idea of cutting the sheet into cells that each hold one warped word.
   None of its code is used.
+- The audioreactive modes are built from published research; no code from it. The measures:
+  J. P. Bello et al., "A Tutorial on Onset Detection in Music Signals", IEEE Transactions on
+  Speech and Audio Processing 13(5), 2005 (spectral flux and onsets); G. Peeters, "A large set of
+  audio features for sound description (similarity and classification) in the CUIDADO project",
+  IRCAM, 2004 (centroid, spread, flatness); E. Zwicker and H. Fastl, *Psychoacoustics: Facts and
+  Models*, Springer (roughness and the modulation rates that cause it). The gestures: D. Smalley,
+  "Spectromorphology: explaining sound-shapes", Organised Sound 2(2), 1997 (attack, iteration,
+  sustain, release). The modes, from the research behind them: timbre first, after
+  Reymore and Lindsey on timbre and colour (Frontiers in Psychology, 2025,
+  doi:10.3389/fpsyg.2024.1520131) and Zhao and Sagesser's SonoChrom (NIME 2026); matching the
+  shapes of gestures, after Wanke, Ansani, Di Stefano and Spence (i-Perception, 2025); the
+  transformation table of Worthy, "Audiovisual transformation strategies for object-based sound
+  installations" (Organised Sound, 2026); which medium leads, after Trolland, Ilsar and
+  McCormack, "Visually-Led Design for Gestural Audiovisual Instruments" (NIME 2025), and Gruy and
+  Berthaut, "Extended Reality Audio-Visual Instruments" (NIME 2026); space, after a TU Delft
+  master's thesis in which reactive light helped listeners place sounds; more than level and
+  onsets, after Graf, Opara and Barthet (AES, 2021, arXiv:2106.10134).
 - Typefaces under the SIL Open Font License 1.1: Anton, Archivo Black, DM Serif Display, Major
   Mono Display, Space Grotesk (Fontsource); from Velvetyne and its designers, and Degheest Types;
   Frick, Gap Sans, Gloock. Each with its authors and licence in `THIRD_PARTY_NOTICES.md` and

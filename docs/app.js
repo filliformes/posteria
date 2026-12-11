@@ -76,7 +76,9 @@ const DEF = {
  grain:0, grainType:'film', grainSize:1, grainRough:.5, grainMove:true, misreg:0,
  exportScale:1, imgType:'png', jpgQ:.92, vidRepeat:1, svgText:'edit',
  logoId:'', logoMark:false, logoSpot:'auto', logoSize:1, logoCol:'ink', logoCenter:'off', logoTex:'off', logoTexSize:1, logoTexAlpha:.12, logoTexCol:'ink', logoTexAngle:0,
- outline:'none', outW:1, outDist:.5, outCorner:'square', outSides:'all', outDiv:'none', outCol:'ink', outCol2:'a1'};
+ outline:'none', outW:1, outDist:.5, outCorner:'square', outSides:'all', outDiv:'none', outCol:'ink', outCol2:'a1',
+ audioStart:0, audioEnd:0, audioVol:.8, audioListen:true,
+ react:false, rLead:'balanced', rAmt:1, rSmooth:.3, rGate:.05, rTimbre:.6, rGesture:.6, rTransform:.3, rBands:.3, rCut:false, rMap:[]};
 let S = Object.assign({}, DEF);
 try { const s = JSON.parse(localStorage.getItem('posteria.v2') || 'null'); if (s) S = Object.assign({}, DEF, {addr: ''}, s); } catch (e) {}
 if (!FONTNAMES[S.font] && S.font !== 'upload') S.font = 'anton';
@@ -690,7 +692,7 @@ function imageHandle(w, h) {
   while (imgCache.size > 3) { const old = imgCache.keys().next().value; imgCache.delete(old); ENGINE.freeUpload('img:' + old); }
   return hd;
 }
-const shTime = () => S.animate ? (performance.now() - t0) / 1000 * S.shSpeed : S.still * S.loop * S.shSpeed;
+const shTime = () => S.animate ? (performance.now() - t0) / 1000 * S.shSpeed : S.still * loopLen() * S.shSpeed;
 let exporting = false, VTIME = null;
 const usesPic = p => S.fillLetters === p || S.fillShapes === p || (S.fillCells === p && LAY && LAY.cells.some(c => c.fill === 'shader' || (c.fill === 'mixed')));
 // A source as the first step of a chain: an ISF shader, or one of Palinopsia's native engines
@@ -995,8 +997,21 @@ const LAYERS = [['ground', 'Ground'], ['bg', 'Background picture'], ['logoTex', 
   ['sponsors', 'Sponsors'], ['logo', 'Logo'], ['outline', 'Outlines'], ['crop', 'Crop marks'], ['grain', 'Grain'], ['grain2', 'Grain, second pass'], ['qr', 'QR code']];
 let ROPT = null;
 function render(ctx, k, W, H, opt) {
+  const top = !(opt && opt.side);
+  if (top && reactOn()) { const R = reactState(); if (R) return renderReact(R, ctx, k, W, H, opt); }
+  if (top && LAY && LAY._seed !== undefined && LAY._seed !== S.seed) layout(W, H); // a layout cut by an attack, back to the poster's own
+  renderBase(ctx, k, W, H, opt);
+}
+function renderBase(ctx, k, W, H, opt) {
   if (S.format === 'bc-bg' && LAY && LAY.sides && !(opt && opt.side)) return renderSides(ctx, k, W, H, opt);
   ROPT = opt || null; try { renderParts(ctx, k, W, H, opt); } finally { ROPT = null; }
+}
+// the poster as the sound has it at this moment: settings moved for one drawing, the cells moved, trails left
+function renderReact(R, ctx, k, W, H, opt) {
+  const keep = PH, base = S.seed; over(R.set, () => {
+    if (LAY && (LAY._seed === undefined ? base : LAY._seed) !== S.seed) { layout(W, H); LAY._seed = S.seed; }
+    PH = keep + R.rx.stut; RX = R.rx; try { renderBase(ctx, k, W, H, opt); } finally { RX = null; PH = keep; } });
+  if (!(opt && (opt.only || opt.vec)) && !ctx.isRecorder) { RX = R.rx; try { trailsOn(ctx); } finally { RX = null; } }
 }
 // Bandcamp's background: the ground everywhere, a composition on each side (the background picture running on
 // across both), the grain over the whole sheet.
@@ -1028,7 +1043,7 @@ function renderParts(ctx, k, W, H, opt) {
   ctx.setTransform(k, 0, 0, k, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = S.bg; if (want('ground')) ctx.fillRect(0, 0, W, H);
   if (want('bg') && P.bg && S.bgArea !== 'off') composite(ctx, k, S.bgBlend, S.bgAlpha, 'bg', x => {
     if (S.bgArea === 'band') { const Z = LAY.Z; x.beginPath(); if (W >= H) { const bw = W * S.bandSize; x.rect(W / 2 - bw / 2, 0, bw, H); } else { const bh = H * S.bandSize; const cy = (Z.y0 + Z.y1) / 2; x.rect(0, cy - bh / 2, W, bh); } x.clip(); }
-    drawPic(x, P.bg); });
+    if (RX && RX.blur > 0) x.filter = 'blur(' + (RX.blur * mn * k * .6).toFixed(2) + 'px)'; drawPic(x, P.bg); x.filter = 'none'; });
   if (want('outline') && outUnder()) { drawOutline(ctx, W, H); ctx.setTransform(k, 0, 0, k, 0, 0); }
   if (want('logoTex') && S.logoTex !== 'off' && logoOf() && logoTrace(logoOf())) composite(ctx, k, 'normal', S.logoTexAlpha, 'logoTex', x => { if (opt && opt.sheet) { x.save(); x.translate(-opt.sheet.x0, 0); drawLogoTex(x, opt.sheet.W, opt.sheet.H); x.restore(); } else drawLogoTex(x, W, H); });
   let shp = null;
@@ -1038,10 +1053,10 @@ function renderParts(ctx, k, W, H, opt) {
   const putShapes = () => { if (shp === 'vec') composite(ctx, k, S.spBlend, S.spAlpha, 'sp', x => drawShapes(x, mn, W, H)); else if (shp) composite(ctx, k, S.spBlend, S.spAlpha, 'sp', x => { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(shp, 0, 0); }); };
   if (S.spLayer === 'behind') putShapes();
   if (P.mid && want('mid')) { const A = LAY.img.A, aw = A.x1 - A.x0, ah = A.y1 - A.y0; const ic = P.mid.c;
-    composite(ctx, k, S.imgBlend, S.imgAlpha, 'img', x => {
+    composite(ctx, k, S.imgBlend, S.imgAlpha, 'img', x => { if (RX && RX.blur > 0) x.filter = 'blur(' + (RX.blur * mn * k).toFixed(2) + 'px)';
       if (S.imgLayout !== 'cut') x.drawImage(ic, A.x0, A.y0, aw, ah);
-      else for (const c of LAY.img.cells) { const q = c.q.map(p => disp(p, mn)); x.save(); quadPath(x, q); x.clip(); x.drawImage(ic, A.x0 + (c.dx * S.imgShift * .5 + S.motion * .02 * Math.sin(PH + c.p)) * aw, A.y0 + c.dy * S.imgShift * .5 * ah, aw, ah); x.restore(); } }); }
-  const maps = LAY.cells.map(c => ({c, m: cellMap(c, mn)}));
+      else for (const c of LAY.img.cells) { const q = c.q.map(p => disp(p, mn)); x.save(); quadPath(x, q); x.clip(); x.drawImage(ic, A.x0 + (c.dx * S.imgShift * .5 + S.motion * .02 * Math.sin(PH + c.p)) * aw, A.y0 + c.dy * S.imgShift * .5 * ah, aw, ah); x.restore(); } x.filter = 'none'; }); }
+  const maps = LAY.cells.map((c, i) => ({c, m: reactMap(cellMap(c, mn), c, i, mn, W)}));
   if (want('blanks')) for (const {c, m} of maps) if (c.fill) drawBlank(ctx, c, m.q, mn, pic(S.fillCells), W, H);
   // letters straight onto a vector target when nothing has to work on them as a picture
   const sw = S.strokeW * mn * .0018, vecLetters = opt && opt.vec && !lpOn() && !pic(S.fillLetters);
@@ -1593,7 +1608,7 @@ function drawOutline(ctx, W, H) {
       const c = mn * .025; ctx.moveTo(W / 2 - c, H / 2); ctx.lineTo(W / 2 + c, H / 2); ctx.moveTo(W / 2, H / 2 - c); ctx.lineTo(W / 2, H / 2 + c); ctx.stroke();
       const ts = mn * .028, tx = a + Lc * .5, ty = a + Lc * .5 + ts; if (Math.floor(ph * 8) % 2 === 0 || !S.animate) circle(tx + ts * .35, ty - ts * .35, ts * .32, col2); text('REC', tx + ts, ty, ts, col);
       const bx = W - a - Lc * .5 - ts * 1.9, by = ty - ts * .8; ctx.lineWidth = lw; ctx.strokeRect(bx, by, ts * 1.6, ts * .8); ctx.fillStyle = col; ctx.fillRect(bx + ts * 1.6, by + ts * .25, ts * .12, ts * .3); for (let k = 0; k < 3; k++) ctx.fillRect(bx + ts * (.1 + k * .5), by + ts * .1, ts * .4, ts * .6);
-      const sec = Math.floor(ph * (S.loop || 8)), fr2 = Math.floor(ph * (S.loop || 8) * 24) % 24, tc = '00:00:' + String(sec).padStart(2, '0') + ':' + String(fr2).padStart(2, '0');
+      const sec = Math.floor(ph * (loopLen() || 8)), fr2 = Math.floor(ph * (loopLen() || 8) * 24) % 24, tc = '00:00:' + String(sec).padStart(2, '0') + ':' + String(fr2).padStart(2, '0');
       text(tc, W - a - Lc * .5 - (LAY && LAY.F ? textW(LAY.F.ff, tc, ts) : ts * 6), H - a - Lc * .5, ts, col); break; }
   }
   if (div) { const Z = LAY.Z, g = LAY.F.fs * .8, lr = on && OUT_LINES.includes(o) && sides.includes('l'), xa = lr ? d : LAY.F.m, xb = on && OUT_LINES.includes(o) && sides.includes('r') ? W - d : W - LAY.F.m; ctx.strokeStyle = col; ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.lineWidth = lw; ctx.beginPath();
@@ -1961,16 +1976,227 @@ view.addEventListener('pointerleave', () => { if (hoverEl && !dragEl) { hoverEl 
 view.addEventListener('pointerup', ptrEnd('up')); view.addEventListener('pointercancel', ptrEnd('cancel'));
 view.style.touchAction = 'none';
 let t0 = performance.now(), paused = false, recording = null;
-function phaseAt(sec) { return TAU * S.cycles * ((sec / S.loop) % 1); }
+/* ---------- sound: a file, its excerpt, its analysis, and audioreactivity ---------- */
+// A sound file is decoded once and analysed into curves at 50 frames a second: level, attacks (spectral flux and
+// onsets), brightness (spectral centroid), noisiness (spectral flatness), roughness (the envelope fluctuating at 20 to 150 Hz), spread,
+// eight bands, stereo position, and gesture shapes read from them (attack impulses, iteration density, held sound,
+// release, tail). The poster reads them at its own moment, so the preview and every export show the same thing.
+// The excerpt (start and end) sets the video's length and the motion's loop.
+// Modes come from research on audiovisual correspondence: Timbre (brightness, noisiness and roughness to colour and
+// texture), Gestures (attacks, iterations and held sounds to matching motions), Transformations (a studio vocabulary:
+// tails to trails, filtering to blur, granulation to fragmentation), Bands (each cell breathes with the band of its
+// place, low on the left). Who leads sets how directly the image follows. A matrix routes any curve to any parameter.
+const AUD = {has: false, blob: null, name: '', buf: null, dur: 0, F: null, fps: 50, peaks: null, ctx: null, node: null, gain: null, startAt: 0, playing: false, smoothKey: '', SM: null};
+const AFEAT = [['level', 'Level'], ['attack', 'Attacks'], ['bright', 'Brightness'], ['noise', 'Noisiness'], ['rough', 'Roughness'], ['spread', 'Spread'], ['iter', 'Iterations'], ['sustain', 'Held sound'], ['release', 'Release'], ['tail', 'Tail'], ['pan', 'Stereo position'], ['low', 'Low band'], ['midb', 'Middle band'], ['high', 'High band']];
+const ADEST = [['motion', 'Motion'], ['wobble', 'Letter wobble'], ['drift', 'Shape drift'], ['grain', 'Grain'], ['misreg', 'Misregistration'], ['hue', 'Accent hue'], ['light', 'Accent lightness'], ['zoom', 'Picture zoom'], ['blur', 'Picture blur'], ['trails', 'Trails'], ['frag', 'Fragmentation'], ['sway', 'Sway (left, right)'], ['pulse', 'Letters pulse']];
+const audioOn = () => AUD.has && !!AUD.F;
+const segOf = () => { const a = clamp(+S.audioStart || 0, 0, Math.max(0, AUD.dur - .5)), e0 = +S.audioEnd > 0 ? +S.audioEnd : AUD.dur; const b = clamp(e0, a + .5, Math.min(AUD.dur, a + 60)); return [a, b]; };
+const loopLen = () => audioOn() ? (([a, b]) => b - a)(segOf()) : S.loop;
+let AT = 0; // the sound's moment the poster shows (seconds in the file)
+// a real FFT (radix 2, in place)
+function fftMag(re, im, N) {
+  for (let i = 1, j = 0; i < N; i++) { let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < N; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const p = i + k, q = p + len / 2, tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr; re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti; const nc = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nc; } } }
+}
+async function analyseAudio(buf) {
+  const sr = buf.sampleRate, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L, n = L.length, fps = 50, hop = Math.round(sr / fps), N = 2048, nf = Math.max(1, Math.floor(n / hop));
+  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = .5 - .5 * Math.cos(TAU * i / (N - 1));
+  const names = ['level', 'flux', 'bright', 'noise', 'rough', 'spread', 'pan', 'b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'], F = {}; for (const k of names) F[k] = new Float32Array(nf);
+  // roughness: how much the envelope fluctuates between about 20 and 150 Hz, where beating is heard as roughness
+  const rFl = new Float32Array(nf), rSl = new Float32Array(nf); { const af = Math.exp(-TAU * 90 / sr), as = Math.exp(-TAU * 15 / sr); let f1 = 0, f2 = 0, s1 = 0, s2 = 0; // two-pole envelopes, fast and slow
+    for (let i = 0; i < n; i++) { const v = Math.abs((L[i] + R[i]) * .5); f1 = v + (f1 - v) * af; f2 = f1 + (f2 - f1) * af; s1 = v + (s1 - v) * as; s2 = s1 + (s2 - s1) * as; const f = Math.min(nf - 1, Math.floor(i / hop)); rFl[f] += Math.abs(f2 - s2); rSl[f] += s2; } }
+  const re = new Float32Array(N), im = new Float32Array(N), prev = new Float32Array(N / 2), mag = new Float32Array(N / 2), bin = sr / N;
+  const edges = [40, 90, 180, 350, 700, 1400, 2800, 5600, 16000].map(f => Math.min(N / 2 - 1, Math.round(f / bin))), lo = Math.round(100 / bin), hi = Math.min(N / 2 - 1, Math.round(8000 / bin));
+  for (let f = 0; f < nf; f++) {
+    const c = f * hop; let sl = 0, sr2 = 0;
+    for (let i = 0; i < N; i++) { const j = c + i - N / 2, v = j >= 0 && j < n ? (L[j] + R[j]) * .5 : 0; re[i] = v * win[i]; im[i] = 0; }
+    for (let i = 0; i < hop; i++) { const j = c + i; if (j < n) { sl += L[j] * L[j]; sr2 += R[j] * R[j]; } }
+    F.level[f] = Math.sqrt((sl + sr2) / (2 * hop)); F.pan[f] = sl + sr2 > 1e-9 ? (Math.sqrt(sr2) - Math.sqrt(sl)) / (Math.sqrt(sr2) + Math.sqrt(sl)) : 0;
+    fftMag(re, im, N); let sm = 0, sf = 0, flux = 0, lg = 0, am = 0, cnt = 0;
+    for (let k = 1; k < N / 2; k++) { const m = Math.hypot(re[k], im[k]); mag[k] = m; sm += m; sf += m * k * bin; const d = Math.log1p(m * 10) - Math.log1p(prev[k] * 10); if (d > 0) flux += d; prev[k] = m;
+      if (k >= lo && k <= hi) { lg += Math.log(m + 1e-9); am += m; cnt++; } }
+    const cen = sm > 1e-9 ? sf / sm : 0; let sp = 0; if (sm > 1e-9) { for (let k = 1; k < N / 2; k++) sp += (k * bin - cen) ** 2 * mag[k]; sp = Math.sqrt(sp / sm); }
+    F.flux[f] = flux; F.bright[f] = cen > 50 ? clamp(Math.log2(cen / 50) / Math.log2(16000 / 50), 0, 1) : 0; F.noise[f] = cnt && am > 1e-9 ? clamp(Math.exp(lg / cnt) / (am / cnt), 0, 1) : 0;
+    F.rough[f] = rSl[f] > 1e-6 * hop ? clamp((rFl[f] / rSl[f] - .12) / .3, 0, 1) : 0; /* absolute: two tones 30 Hz apart about .9, a pure tone 0 */ F.spread[f] = sp; if (F.level[f] < 1e-4) { F.noise[f] = 0; F.bright[f] = 0; F.rough[f] = 0; }
+    for (let b = 0; b < 8; b++) { let e = 0; for (let k = edges[b]; k < edges[b + 1]; k++) e += mag[k] * mag[k]; F['b' + b][f] = Math.sqrt(e); }
+    if (f % 400 === 399) await new Promise(r => setTimeout(r)); // let the page breathe on long files
+  }
+  // each curve on its own scale: 0 to 1 at the 98th percentile of the file (brightness, noisiness and position are absolute)
+  const p98 = a => { const s = Array.from(a).filter(v => v > 0).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length * .98)] || s[s.length - 1] : 1; };
+  for (const k of ['level', 'flux', 'spread', 'b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7']) { const m = p98(F[k]) || 1; for (let i = 0; i < nf; i++) F[k][i] = clamp(F[k][i] / m, 0, 1); }
+  // onsets: flux peaks over a moving median, at least 60 ms apart
+  const att = new Float32Array(nf), on = [];
+  for (let i = 1; i < nf - 1; i++) { const w = []; for (let j = Math.max(0, i - 8); j <= Math.min(nf - 1, i + 8); j++) w.push(F.flux[j]); w.sort((x, y) => x - y);
+    const th = w[w.length >> 1] + .12; if (F.flux[i] > th && F.flux[i] >= F.flux[i - 1] && F.flux[i] > F.flux[i + 1] && (!on.length || i - on[on.length - 1].i >= 3)) on.push({i, s: clamp((F.flux[i] - th) * 2.2 + .25, 0, 1)}); }
+  for (const o of on) for (let i = o.i; i < Math.min(nf, o.i + fps); i++) att[i] = Math.max(att[i], o.s * Math.exp(-(i - o.i) / (fps * .12)));
+  const iter = new Float32Array(nf), sus = new Float32Array(nf), rel = new Float32Array(nf), tail = new Float32Array(nf), oc = new Float32Array(nf + 1);
+  { let k = 0; for (let i = 0; i <= nf; i++) { while (k < on.length && on[k].i < i) k++; oc[i] = k; } }
+  const dB = i => 20 * Math.log10(F.level[Math.max(0, i)] + 1e-5);
+  for (let i = 0; i < nf; i++) { const a0 = Math.max(0, i - fps / 2), a1 = Math.min(nf, i + fps / 2); iter[i] = clamp((oc[a1] - oc[a0]) / ((a1 - a0) / fps) / 8, 0, 1); // onsets a second, 8 = full
+    const lv = F.level[i], d = i >= 5 ? dB(i) - dB(i - 5) : 0; // dB over the last 0.1 s
+    sus[i] = clamp(lv * 1.3 * (1 - clamp(F.flux[i] * 1.6, 0, 1)), 0, 1); rel[i] = d < -1 ? clamp(-d / 12, 0, 1) * clamp(F.level[i - 5] * 3, 0, 1) : 0;
+    tail[i] = d < -.15 && d > -9 && lv > .02 ? clamp(lv * 2.5, 0, 1) : 0; }
+  { const t2 = tail.slice(); for (let i = 0; i < nf; i++) { let a = 0, c = 0; for (let j = Math.max(0, i - 7); j <= Math.min(nf - 1, i + 7); j++) { a += t2[j]; c++; } tail[i] = a / c; } }
+  F.attack = att; F.iter = iter; F.sustain = sus; F.release = rel; F.tail = tail; F.onsets = on;
+  F.low = F.b0.map((v, i) => (v + F.b1[i]) / 2); F.midb = F.b2.map((v, i) => (v + F.b3[i] + F.b4[i]) / 3); F.high = F.b5.map((v, i) => (v + F.b6[i] + F.b7[i]) / 3);
+  // a running sum of the level (with a floor), for motion that advances with the sound
+  const cum = new Float32Array(nf + 1); for (let i = 0; i < nf; i++) cum[i + 1] = cum[i] + .08 + F.level[i]; F.cum = cum;
+  const pk = new Float32Array(800); for (let i = 0; i < n; i++) { const c2 = Math.floor(i / n * 800), v = Math.abs((L[i] + R[i]) * .5); if (v > pk[c2]) pk[c2] = v; }
+  return {F, fps, nf, peaks: pk};
+}
+// the curves smoothed (a fast rise, a release set by Smoothing and who leads), cached until those change
+function smoothed() {
+  const lead = S.rLead || 'balanced', sm = (+S.rSmooth || 0) * (lead === 'image' ? 1.8 : lead === 'sound' ? .5 : 1) + (lead === 'image' ? .25 : 0), key = sm.toFixed(3) + '|' + (+S.rGate || 0).toFixed(3) + '|' + AUD.name + AUD.dur;
+  if (AUD.smoothKey === key && AUD.SM) return AUD.SM; const F = AUD.F, fps = AUD.fps, up = Math.exp(-1 / (fps * .012)), dn = Math.exp(-1 / (fps * (.03 + sm * .7))), g = +S.rGate || 0, out = {};
+  for (const [k] of AFEAT) { const a = F[k], o = new Float32Array(a.length); let y = 0;
+    for (let i = 0; i < a.length; i++) { let x = a[i]; if (k !== 'pan' && k !== 'bright' && k !== 'noise') x = x <= g ? 0 : (x - g) / (1 - g); y = x > y ? x + (y - x) * up : x + (y - x) * dn; o[i] = y; } out[k] = o; }
+  for (let b = 0; b < 8; b++) { const a = F['b' + b], o = new Float32Array(a.length); let y = 0; for (let i = 0; i < a.length; i++) { const x = a[i] <= g ? 0 : (a[i] - g) / (1 - g); y = x > y ? x + (y - x) * up : x + (y - x) * dn; o[i] = y; } out['b' + b] = o; }
+  AUD.smoothKey = key; AUD.SM = out; return out;
+}
+const sample = (a, t) => { const x = clamp(t * AUD.fps, 0, a.length - 1), i = Math.floor(x), f = x - i; return a[i] + ((a[Math.min(a.length - 1, i + 1)]) - a[i]) * f; };
+const reactOn = () => S.react && audioOn();
+// phase of the loop at s seconds into it: with Gestures, the motion advances with the sound (still a whole loop)
+function phaseAt(sec) {
+  const L = loopLen(), lin = (sec / L) % 1; if (!reactOn() || !(+S.rGesture > 0)) return TAU * S.cycles * lin;
+  const [a, b] = segOf(), c = AUD.F.cum, ia = a * AUD.fps, ib = b * AUD.fps, it = a * AUD.fps + lin * (ib - ia), cv = x => { const i = clamp(Math.floor(x), 0, c.length - 2), f = x - i; return c[i] + (c[i + 1] - c[i]) * f; };
+  const warp = (cv(it) - cv(ia)) / Math.max(1e-6, cv(ib) - cv(ia)); return TAU * S.cycles * lerp(lin, warp, clamp(+S.rGesture * leadDepth() * .8, 0, 1));
+}
+const leadDepth = () => S.rLead === 'image' ? .5 : S.rLead === 'sound' ? 1.25 : 1;
+// What the sound does to the poster at AT: values that override S for one drawing, and RX for the drawing itself.
+let RX = null;
+function reactState() {
+  if (!reactOn()) return null; const SM = smoothed(), t = AT, v = k => sample(SM[k], t), A = (+S.rAmt || 0) * leadDepth(), D = {}; for (const [k] of ADEST) D[k] = 0;
+  const T = +S.rTimbre || 0, G = +S.rGesture || 0, X = +S.rTransform || 0, Bd = +S.rBands || 0;
+  const pres = clamp(v('level') * 4, 0, 1); // timbre means something only where there is sound
+  if (T) { D.hue += (v('bright') - .5) * T * 1.4 * pres; D.light += (v('bright') - .45) * T * pres; D.grain += v('noise') * T * .9 * pres; D.wobble += v('noise') * T * .6 * pres; D.misreg += v('rough') * T * pres; D.drift += v('spread') * T * .8 * pres; }
+  if (G) { D.motion += v('attack') * G * 1.4; D.wobble += v('attack') * G * .6; D.frag += v('iter') * G * .5; D.zoom += v('sustain') * G * .35; D.pulse += v('attack') * G * .5; }
+  if (X) { D.trails += v('tail') * X * 1.1; D.blur += (1 - v('bright')) * pres * X; D.frag += v('iter') * v('noise') * X * 1.6; }
+  if (Bd) D.sway += v('pan') * Bd * 1.5;
+  for (const r of S.rMap || []) if (r && D[r.dst] !== undefined && SM[r.src]) { const x = r.src === 'pan' ? v('pan') : v(r.src); D[r.dst] += x * (+r.depth || 0); }
+  for (const k in D) D[k] *= A;
+  // the stutter of iterations: the phase jumps in small steps while onsets crowd
+  const stut = G ? v('iter') * G * A * .5 * Math.sin(Math.floor(t * 14) * 2.7) : 0;
+  const bands = Bd ? [0, 1, 2, 3, 4, 5, 6, 7].map(b => v('b' + b) * Bd * A) : null;
+  let seed = S.seed; if (S.rCut) { const on = AUD.F.onsets, i = t * AUD.fps, i0 = segOf()[0] * AUD.fps; let n = 0; for (const o of on) { if (o.i > i) break; if (o.i > i0 + 1 && o.s > .55) n++; } seed = S.seed + n * 7919; } // back to the first at the loop's start
+  const hueRot = (c, dh, dl) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return c; const [Lk, a, b] = okl.from(...hex3(c).map(x => x * 255)), C2 = Math.hypot(a, b), h = Math.atan2(b, a) + dh; return okl.hex([clamp(Lk + dl * .25, .05, .97), C2 * Math.cos(h), C2 * Math.sin(h)]); };
+  const set = {motion: Math.max(0, S.motion + D.motion), wobble: Math.max(0, S.wobble + D.wobble), drift: Math.max(0, S.drift + D.drift), grain: clamp(S.grain + D.grain * .8, 0, 2), misreg: clamp(S.misreg + D.misreg * .8, 0, 2),
+    imgZoom: Math.max(.2, S.imgZoom * (1 + D.zoom * .3)), seed};
+  if (D.hue || D.light) { set.a1 = hueRot(S.a1, D.hue, D.light); set.a2 = hueRot(S.a2, D.hue * 1.3, D.light); }
+  return {set, rx: {blur: Math.max(0, D.blur) * .008, trails: clamp(D.trails * .9, 0, .92), frag: Math.max(0, D.frag), sway: D.sway, pulse: D.pulse, bands, stut, t}};
+}
+// a cell's map moved by the sound: its band breathes it, fragmentation scatters it, sway pushes it
+function reactMap(m, c, i, mn, W) {
+  if (!RX || !m) return m; const ctr = m.q ? [(m.q[0][0] + m.q[1][0] + m.q[2][0] + m.q[3][0]) / 4, (m.q[0][1] + m.q[1][1] + m.q[2][1] + m.q[3][1]) / 4] : m.map(.5, .5), [cx, cy] = ctr;
+  let s = 1 + (RX.pulse || 0) * .25; if (RX.bands) s += RX.bands[clamp(Math.floor(cx / W * 8), 0, 7)] * .35;
+  const h = Math.sin(i * 12.9898 + Math.floor(RX.t * 8) * 78.233) * 43758.5453, rx = h - Math.floor(h), h2 = Math.sin(i * 39.346 + Math.floor(RX.t * 8) * 11.135) * 24634.6345, ry = h2 - Math.floor(h2);
+  const ox = (RX.frag ? (rx - .5) * RX.frag * mn * .06 : 0) + (RX.sway || 0) * mn * .04, oy = RX.frag ? (ry - .5) * RX.frag * mn * .06 : 0;
+  if (s === 1 && !ox && !oy) return m; const f = p => [cx + (p[0] - cx) * s + ox, cy + (p[1] - cy) * s + oy];
+  return m.q ? {...m, q: m.q.map(f), map: (u, v) => f(m.map(u, v))} : {...m, map: (u, v) => f(m.map(u, v))};
+}
+// trails: the last frame left on the new one, fading (one buffer a canvas size)
+const TRAILS = new Map();
+function trailsOn(ctx) {
+  if (!RX || !(RX.trails > 0) || ctx.isRecorder) return; const c = ctx.canvas, key = c.width + 'x' + c.height; let b = TRAILS.get(key);
+  if (!b) { if (TRAILS.size > 2) TRAILS.clear(); b = document.createElement('canvas'); b.width = c.width; b.height = c.height; TRAILS.set(key, b); b.fresh = true; }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; if (!b.fresh) { ctx.globalAlpha = RX.trails; ctx.drawImage(b, 0, 0); }
+  ctx.restore(); const bx = b.getContext('2d'); bx.globalCompositeOperation = 'copy'; bx.drawImage(c, 0, 0); b.fresh = false;
+}
+// loading: decode, analyse, keep
+async function loadAudioBlob(blob, name, quiet) {
+  try { if (!quiet) toast('Reading the sound…'); const ab = await blob.arrayBuffer(), AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('no Web Audio');
+    const ctx = audioCtx(), buf = await ctx.decodeAudioData(ab.slice(0)); const an = await analyseAudio(buf);
+    stopSound(); Object.assign(AUD, {has: true, blob, name, buf, dur: buf.duration, F: an.F, fps: an.fps, peaks: an.peaks, smoothKey: '', SM: null}); TRAILS.clear();
+    if (!quiet) { S.audioStart = 0; S.audioEnd = Math.min(buf.duration, 60); toast('Sound ready: ' + buf.duration.toFixed(1) + ' s, ' + an.F.onsets.length + (an.F.onsets.length === 1 ? ' attack.' : ' attacks.')); commit(); keepSoon(); }
+    LAY = null; dirty = true; syncUI();
+  } catch (e) { console.warn('Posteria sound', e); toast('This browser could not read that sound file.'); }
+}
+function removeSound() { stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null}); S.react = false; TRAILS.clear(); LAY = null; dirty = true; commit(); keepSoon(); syncUI(); }
+// playing the excerpt in a loop, its clock driving the poster
+function audioCtx() { if (!AUD.ctx) { const AC = window.AudioContext || window.webkitAudioContext; AUD.ctx = new AC(); AUD.gain = AUD.ctx.createGain(); AUD.gain.connect(AUD.ctx.destination); } return AUD.ctx; }
+function playSound() {
+  if (!audioOn() || recording) return; const ctx = audioCtx(); if (ctx.state === 'suspended') ctx.resume().catch(() => {}); stopSound();
+  const [a, b] = segOf(), n = ctx.createBufferSource(); n.buffer = AUD.buf; n.loop = true; n.loopStart = a; n.loopEnd = b; AUD.gain.gain.value = clamp(+S.audioVol || 0, 0, 1); n.connect(AUD.gain);
+  const at = ctx.currentTime + .05; n.start(at, a); AUD.node = n; AUD.startAt = at; AUD.playing = true; AUD.seg = [a, b];
+}
+function stopSound() { if (AUD.node) { try { AUD.node.stop(); } catch (e) {} AUD.node.disconnect(); } AUD.node = null; AUD.playing = false; }
+// seconds into the loop: the sound's clock when it plays, else the page's
+function loopSec(now) { if (AUD.playing && AUD.ctx && AUD.ctx.state === 'running') return Math.max(0, AUD.ctx.currentTime - AUD.startAt) % loopLen(); return ((now - t0) / 1000) % loopLen(); }
+// the sound's moment for s seconds into the loop, and the still frame's phase
+function setAT(sec) { if (audioOn()) { const [a, b] = segOf(); AT = a + (sec % (b - a)); } }
+function stillPhase() { const s = S.still * loopLen(); setAT(s); return phaseAt(s); }
+// keeps the preview's sound in step with what is asked: playing while animated and listened to, at its volume
+let frameN = 0;
+function soundTick() {
+  const want = audioOn() && S.audioListen && S.animate && !recording && !document.hidden;
+  if (want && (!AUD.playing || (!AUD.dragging && String(AUD.seg) !== String(segOf())))) playSound(); else if (!want && AUD.playing) stopSound();
+  if (AUD.gain && !recording) AUD.gain.gain.value = clamp(+S.audioVol || 0, 0, 1);
+  const w = $('wave'); if (w && w.offsetParent) drawWave(); const m = $('meters'); if (m && m.offsetParent && (frameN++ & 1)) drawMeters();
+}
+// a browser lets sound start only after a gesture: the first one wakes it
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { if (AUD.ctx && AUD.ctx.state === 'suspended') AUD.ctx.resume().catch(() => {}); }, true);
+// the Sound section: the file, a waveform with the excerpt (drag its ends), listen, volume
+function soundUI() {
+  const box = el('div', {class: 'sec', style: 'padding:0'});
+  if (!AUD.has) { const b = el('button', {class: 'main'}, 'Load a sound…'); b.onclick = () => $('soundFile').click();
+    box.append(b, el('p', {class: 'note'}, 'MP3, WAV, OGG, M4A or FLAC (what this browser can read), or drop it on the poster. The excerpt you choose becomes the video: its length and its loop, with the sound in the file.')); return box; }
+  const head = el('div', {class: 'blockhead'}); head.append(el('span', {class: 'lname', translate: 'no'}, AUD.name + '  ·  ' + AUD.dur.toFixed(1) + ' s'));
+  const rm = el('button', {class: 'mini', title: 'Remove the sound', 'aria-label': 'Remove the sound'}, '✕'); rm.onclick = removeSound; head.appendChild(rm); box.appendChild(head);
+  const cv = el('canvas', {class: 'wave', id: 'wave', width: 600, height: 90, 'aria-label': 'Waveform: drag the excerpt\'s ends'}); box.appendChild(cv);
+  const [a, b] = segOf(), two = el('div', {class: 'two'});
+  const num = (lab, k, val) => { const f = el('label', {class: 'half'}); f.append(lab); const i = el('input', {type: 'number', step: .01, min: 0, max: AUD.dur.toFixed(2)}); i.value = val.toFixed(2); i.onchange = () => { S[k] = clamp(+i.value || 0, 0, AUD.dur); if (k === 'audioStart' && S.audioEnd > 0 && S.audioEnd < S.audioStart + .5) S.audioEnd = Math.min(AUD.dur, S.audioStart + 10); afterSeg(); }; f.appendChild(i); return f; };
+  two.append(num('Start (s)', 'audioStart', a), num('End (s)', 'audioEnd', b)); box.appendChild(two);
+  box.appendChild(el('p', {class: 'note', id: 'segnote'}, 'Excerpt ' + (b - a).toFixed(2) + ' s: the video\'s length and its loop (60 s at most).'));
+  // dragging the excerpt's ends on the waveform
+  let drag = null; const tOf = e => { const r = cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * AUD.dur; };
+  cv.onpointerdown = e => { const t = tOf(e), [x0, x1] = segOf(); drag = Math.abs(t - x0) < Math.abs(t - x1) ? 'audioStart' : 'audioEnd'; AUD.dragging = true; S[drag] = t; cv.setPointerCapture(e.pointerId); drawWave(); };
+  cv.onpointermove = e => { if (!drag) return; S[drag] = tOf(e); if (drag === 'audioStart' && S.audioStart > (+S.audioEnd || AUD.dur) - .5) S.audioStart = (+S.audioEnd || AUD.dur) - .5; drawWave(); const [x0, x1] = segOf(); const n = $('segnote'); if (n) n.textContent = 'Excerpt ' + (x1 - x0).toFixed(2) + ' s: the video\'s length and its loop (60 s at most).'; };
+  cv.onpointerup = cv.onpointercancel = () => { AUD.dragging = false; if (drag) { drag = null; afterSeg(); } };
+  requestAnimationFrame(drawWave); return box;
+}
+function afterSeg() { const [a, b] = segOf(); S.audioStart = +a.toFixed(2); S.audioEnd = +b.toFixed(2); commit(); dirty = true; if (AUD.playing) playSound(); syncUI(); }
+// the waveform, the excerpt in colour, the moment being shown
+function drawWave() {
+  const cv = $('wave'); if (!cv || !AUD.peaks) return; const x = cv.getContext('2d'), w = cv.width, h = cv.height, [a, b] = segOf(), P = AUD.peaks, css = getComputedStyle(document.body);
+  x.clearRect(0, 0, w, h); const fg = css.color || '#222', acc = css.getPropertyValue('--sig').trim() || '#ff4b1f';
+  x.fillStyle = 'rgba(128,128,128,.12)'; x.fillRect(0, 0, w, h); const xa = a / AUD.dur * w, xb = b / AUD.dur * w; x.fillStyle = 'rgba(255,75,31,.14)'; x.fillRect(xa, 0, xb - xa, h);
+  for (let i = 0; i < w; i++) { const v = P[Math.floor(i / w * P.length)] || 0, y = v * h * .48; x.fillStyle = i >= xa && i <= xb ? acc : 'rgba(128,128,128,.7)'; x.fillRect(i, h / 2 - y, 1, Math.max(1, y * 2)); }
+  x.fillStyle = acc; x.fillRect(xa - 1, 0, 2, h); x.fillRect(xb - 1, 0, 2, h);
+  if (AUD.has) { const px = AT / AUD.dur * w; x.fillStyle = fg; x.fillRect(px, 0, 1.5, h); }
+}
+// live meters: what the poster is hearing now
+function meterUI() { const box = el('div', {class: 'meters', id: 'meters'});
+  for (const [k, lab] of AFEAT) { box.append(el('span', {class: 'mlab'}, lab)); const bar = el('span', {class: 'mbar' + (k === 'pan' ? ' bi' : '')}); bar.appendChild(el('i', {id: 'm_' + k})); box.append(bar); }
+  requestAnimationFrame(drawMeters); return box; }
+function drawMeters() {
+  if (!audioOn() || !$('meters')) return; const SM = smoothed();
+  for (const [k] of AFEAT) { const i = $('m_' + k); if (!i) continue; const v = sample(SM[k], AT);
+    if (k === 'pan') { const x = clamp(v, -1, 1); i.style.left = (50 + Math.min(0, x) * 50) + '%'; i.style.width = Math.abs(x) * 50 + '%'; } else i.style.width = clamp(v, 0, 1) * 100 + '%'; }
+}
+// the matrix: any curve to any parameter, with a depth (-1 to 1)
+function rmapUI() {
+  const box = el('div', {class: 'sec', style: 'padding:0'}), rows = S.rMap || [];
+  rows.forEach((r, n) => { const row = el('div', {class: 'rroute'});
+    const s1 = el('select', {'aria-label': 'Source ' + (n + 1)}); AFEAT.forEach(([v, t]) => s1.appendChild(el('option', {value: v}, t))); s1.value = r.src; s1.onchange = () => { upd(n, {src: s1.value}); };
+    const s2 = el('select', {'aria-label': 'Destination ' + (n + 1)}); ADEST.forEach(([v, t]) => s2.appendChild(el('option', {value: v}, t))); s2.value = r.dst; s2.onchange = () => { upd(n, {dst: s2.value}); };
+    const d = el('input', {type: 'range', min: -1, max: 1, step: .01, 'aria-label': 'Depth ' + (n + 1)}); d.value = r.depth; const dv = el('span', {class: 'val'}, Math.round(r.depth * 100) + '%');
+    d.oninput = () => { S.rMap = S.rMap.map((x, i) => i === n ? {...x, depth: +d.value} : x); dv.textContent = Math.round(d.value * 100) + '%'; dirty = true; }; d.onchange = commit; d.ondblclick = () => { d.value = .5; d.oninput(); commit(); };
+    const x = el('button', {class: 'mini', title: 'Remove', 'aria-label': 'Remove route ' + (n + 1)}, '✕'); x.onclick = () => { S.rMap = S.rMap.filter((_, i) => i !== n); dirty = true; commit(); syncUI(); };
+    row.append(s1, el('span', {class: 'arrow'}, '→'), s2, x, d, dv); box.appendChild(row); });
+  const upd = (n, o) => { S.rMap = S.rMap.map((x, i) => i === n ? {...x, ...o} : x); dirty = true; commit(); };
+  const add = el('button', null, '+ Add a route'); add.disabled = rows.length >= 12; add.onclick = () => { S.rMap = [...rows, {src: 'level', dst: 'motion', depth: .5}]; dirty = true; commit(); syncUI(); }; box.appendChild(add);
+  box.appendChild(el('p', {class: 'note'}, 'Each route adds a curve of the sound to a parameter, on top of the modes. A negative depth works the other way.')); return box;
+}
 let frameErr = '';
 function frame(now) {
+  try { soundTick(); } catch (e) {}
   // One failing frame must not stop the loop: report it once, keep scheduling.
   try { if (!recording) {
     const [W, H] = dims();
     if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H);
     if (dirty || (lpOn() && LPX.busy())) settle = now + 3000;
-    if (S.animate) { PH = phaseAt((now - t0) / 1000); render(vctx, K, W, H); drawOverlay(vctx); if (!nav.hidden && (now | 0) % 3 === 0) drawNav(); }
-    else if (now < settle) { PH = TAU * S.cycles * S.still; render(vctx, K, W, H); drawOverlay(vctx); drawNav(); }
+    if (S.animate) { const sec = loopSec(now); setAT(sec); PH = phaseAt(sec); render(vctx, K, W, H); drawOverlay(vctx); if (!nav.hidden && (now | 0) % 3 === 0) drawNav(); }
+    else if (now < settle) { PH = stillPhase(); render(vctx, K, W, H); drawOverlay(vctx); drawNav(); }
     dirty = false;
   } } catch (e) { dirty = false; const m = String(e && e.message || e); if (m !== frameErr) { frameErr = m; console.error('Posteria frame', e); toast('Something failed while drawing: ' + m); } }
   requestAnimationFrame(frame);
@@ -2105,13 +2331,32 @@ const SECTIONS = [
   {k:'spoAlign', l:'Alignment', t:'sel', o:[['spread','Spread across'],['c','Centred'],['l','Left'],['r','Right']], show:()=>S.spoOn}]],
  ['Motion', false, [
   {k:'animate', l:'Animate', t:'chk'},
-  {k:'loop', l:'Loop length', t:'rng', min:2, max:20, step:.5, fmt:v=>v+' s'},
+  {k:'loop', l:'Loop length', t:'rng', min:2, max:20, step:.5, fmt:v=>v+' s', show:()=>!audioOn()},
+  {k:'_loopsnd', t:'note', text:'With a sound, the loop lasts as long as its excerpt (Sound section).', show:()=>audioOn()},
   {k:'cycles', l:'Cycles a loop', t:'rng', min:1, max:4, step:1},
   {k:'shSpeed', l:'Shader speed', t:'rng', min:0, max:3, step:.01},
   {k:'motion', l:'Layout motion', t:'rng', min:0, max:1.5, step:.01},
   {k:'wobble', l:'Letter wobble', t:'rng', min:0, max:1.5, step:.01},
   {k:'drift', l:'Shape drift', t:'rng', min:0, max:1.5, step:.01},
   {k:'still', l:'Still frame', t:'rng', min:0, max:1, step:.01, show:()=>!S.animate, note:'The moment of the loop shown and exported as an image.'}]],
+ ['Sound', false, [
+  {k:'_sound', t:'sound'},
+  {k:'audioListen', l:'Listen while it plays', t:'chk', show:()=>AUD.has},
+  {k:'audioVol', l:'Volume', t:'rng', min:0, max:1, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>AUD.has&&S.audioListen, note:'For listening here only: the video gets the sound at its own level.'}]],
+ ['Audioreactive', false, [
+  {k:'react', l:'Make audioreactive', t:'chk', note:'The poster follows the sound: the same moment of the sound always gives the same picture, so the preview and the exports match.'},
+  {k:'_rnone', t:'note', text:'Load a sound in the Sound section first.', show:()=>S.react&&!AUD.has},
+  {k:'rLead', l:'Who leads', t:'sel', o:[['sound','The sound'],['balanced','Both'],['image','The image']], show:()=>S.react, note:'The sound: the image follows closely and strongly. The image: its own motion stays first, the sound only nudges it, slower.'},
+  {k:'rAmt', l:'Amount', t:'rng', min:0, max:2, step:.01, fmt:v=>Math.round(v*100)+'%', show:()=>S.react},
+  {k:'rSmooth', l:'Smoothing', t:'rng', min:0, max:1, step:.01, show:()=>S.react, note:'How slowly a reaction lets go: low for sharp hits, high for slow swells.'},
+  {k:'rGate', l:'Threshold', t:'rng', min:0, max:.6, step:.01, show:()=>S.react, note:'Under it, a measure counts as silence: raise it to keep the quiet parts still.'},
+  {k:'rTimbre', l:'Timbre', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Brightness tints and lights the accents, noisiness adds grain and wobble, roughness pulls the colours apart (misregistration), a wide spectrum spreads the shapes.'},
+  {k:'rGesture', l:'Gestures', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Attacks jolt the layout and the letters, iterations make it stutter and break apart, held sounds swell the picture. The motion also moves forward with the energy of the sound, and the loop still closes.'},
+  {k:'rTransform', l:'Transformations', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Studio techniques turned into pictures: a reverberating tail leaves trails, a dark, filtered sound blurs the pictures, a grainy texture breaks the cells apart.'},
+  {k:'rBands', l:'Bands and space', t:'rng', min:0, max:1.5, step:.01, show:()=>S.react, note:'Each cell breathes with the band of its place, low on the left, high on the right. The stereo position leans the layout to its side.'},
+  {k:'rCut', l:'Cut on attacks', t:'chk', show:()=>S.react, note:'Each strong attack recomposes the poster (a new seed). The loop starts again from the first composition.'},
+  {k:'_meters', t:'meters', show:()=>S.react&&audioOn()},
+  {k:'_rmap', t:'rmap', show:()=>S.react&&audioOn()}]],
  ['Finish', false, [
   {k:'grain', l:'Grain', t:'rng', min:0, max:2, step:.01, note:'Past 1 (100 %), the grain is laid a second time: for a heavily printed look.'},
   {k:'grainType', l:'Kind', t:'sel', o:GRAINS, show:()=>S.grain>0},
@@ -2130,11 +2375,12 @@ const rowsBy = {};
 const folds = {}; // open state of each fold, by its title, kept across rebuilds
 // The panel in five groups, each section with a line saying what it holds; the bar under the title jumps to a group.
 const GROUPS = [['Words', ['Text', 'Frame text', 'Type', 'Elements']], ['Look', ['Colour', 'Layout', 'Outlines', 'Shapes', 'Living letters', 'Finish']],
-  ['Pictures', ['Middle', 'Background', 'Picture fills']], ['Extras', ['Logo', 'QR code', 'Sponsors', 'Motion']], ['Output', ['Format', 'Export', 'Settings']]];
+  ['Pictures', ['Middle', 'Background', 'Picture fills']], ['Extras', ['Logo', 'QR code', 'Sponsors', 'Motion']], ['Sound', ['Sound', 'Audioreactive']], ['Output', ['Format', 'Export', 'Settings']]];
 const HINTS = {'Text': 'The big words in the middle', 'Frame text': 'Title, date, place and blocks', 'Type': 'Typefaces and how the letters sit', 'Elements': 'Move blocks, blend and depth',
   'Colour': 'Palettes and the four colours', 'Layout': 'How the centre text is cut', 'Shapes': 'Discs, bars, stripes and more', 'Living letters': 'Melt, grain, pixels, growth',
   'Finish': 'Grain and misregistration', 'Middle': 'Your image or a shader in the centre', 'Background': 'A shader behind everything', 'Picture fills': 'Pictures inside letters, cells and shapes',
-  'QR code': 'A link as a code', 'Sponsors': 'Logos along the foot', 'Motion': 'Animation and its loop', 'Format': 'Size for print or social media', 'Export': 'Image, layers or video', 'Logo': 'Your mark: small, at the centre or as a texture', 'Outlines': 'Borders, frames and dividers', 'Settings': 'Save and open sessions'};
+  'QR code': 'A link as a code', 'Sponsors': 'Logos along the foot', 'Motion': 'Animation and its loop', 'Format': 'Size for print or social media', 'Export': 'Image, layers or video', 'Logo': 'Your mark: small, at the centre or as a texture', 'Outlines': 'Borders, frames and dividers', 'Settings': 'Save and open sessions',
+  'Sound': 'A sound file and its excerpt, played in the video', 'Audioreactive': 'The poster following the sound'};
 function buildUI() {
   const root = $('sections'); root.querySelectorAll('details[data-k]').forEach(d => folds[d.dataset.k] = d.open); const keepTop = document.querySelector('.panel').scrollTop; root.textContent = '';
   const byTitle = Object.fromEntries(SECTIONS.map(s => [s[0], s])), done = new Set(), jump = $('jump'); if (jump) jump.textContent = '';
@@ -2194,6 +2440,9 @@ function makeCtrl(c) {
   else if (c.t === 'elements') row = elementsUI();
   else if (c.t === 'sponsors') row = sponsorsUI();
   else if (c.t === 'blocks') row = blocksUI();
+  else if (c.t === 'sound') row = soundUI();
+  else if (c.t === 'meters') row = meterUI();
+  else if (c.t === 'rmap') row = rmapUI();
   else if (c.t === 'logo') row = logoUI();
   else if (c.t === 'fxchain') row = fxChain(c.slot);
   else if (c.t === 'imgload') { row.className = 'row col'; const w = el('div', {class: 'two'}); const b = el('button', IMG.has ? null : {class: 'main'}, IMG.has ? 'Replace image…' : 'Load image…'); b.onclick = () => $('imgFile').click();
@@ -2411,12 +2660,12 @@ function fxChain(slot) {
 // effects, colours, tones, how it shows); the rest of the poster stays. Undo goes back.
 // Section dice and defaults. What a section holds: the keys of its controls, and what lives behind its custom
 // controls. Words people typed (the texts, the link, the caption, the session's name, the sponsors) are never touched.
-const NO_DICE = ['Format', 'Export', 'Settings'];
+const NO_DICE = ['Format', 'Export', 'Settings', 'Sound'];
 const DICE_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="13" r="1.5" fill="currentColor"/><circle cx="10" cy="10" r="1.5" fill="currentColor"/></svg>';
 const BACK_SVG = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5.2 8.5A5.5 5.5 0 1 1 5 12.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4.4 4.2v4.6H9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const WORDS = ['text', 'brand', 'sub', 'date', 'time', 'place', 'addr', 'blockA', 'blockB', 'blockC', 'blockD', 'blockE', 'blockF', 'blocksShown', 'qrUrl', 'qrCaption', 'sponsors', 'logoId', 'sessionName', 'cw', 'ch', 'showText', 'spoOn'];
+const WORDS = ['text', 'brand', 'sub', 'date', 'time', 'place', 'addr', 'blockA', 'blockB', 'blockC', 'blockD', 'blockE', 'blockF', 'blocksShown', 'qrUrl', 'qrCaption', 'sponsors', 'logoId', 'sessionName', 'cw', 'ch', 'showText', 'spoOn', 'react'];
 const SECTION_EXTRA = {Middle: ['midSrc', 'midVals', 'midFx'], Background: ['bgSrc', 'bgVals', 'bgFx'], Colour: ['palette', 'bg', 'ink', 'a1', 'a2'], Elements: ['el'], 'Living letters': ['lpFx', 'lpTitle'],
-  'Frame text': ['comp'], Export: ['imgType', 'exportScale', 'vidRepeat', 'svgText']};
+  'Frame text': ['comp'], Audioreactive: ['rMap'], Export: ['imgType', 'exportScale', 'vidRepeat', 'svgText']};
 function sectionKeys(title) {
   const sec = SECTIONS.find(x => x[0] === title); if (!sec) return []; const ks = new Set(SECTION_EXTRA[title] || []);
   for (const c of sec[2]) { if (c.t === 'pair') { ks.add(c.a.k); ks.add(c.b.k); } else if (c.k[0] !== '_') ks.add(c.k); }
@@ -2431,6 +2680,10 @@ function diceSection(title) {
   const r = Math.random;
   if (title === 'Background' || title === 'Middle') { diceSlot(title === 'Background' ? 'bg' : 'mid'); return; }
   if (title === 'Logo' && !logoOf()) { toast('Load a logo first.'); return; }
+  if (title === 'Audioreactive') { if (!AUD.has) { toast('Load a sound first.'); return; } const f = (a, b) => +(a + r() * (b - a)).toFixed(2);
+    Object.assign(S, {react: true, rLead: pick(r, ['sound', 'balanced', 'balanced', 'image']), rAmt: f(.6, 1.5), rSmooth: f(.1, .7), rGate: f(0, .15), rTimbre: f(0, 1.2), rGesture: f(0, 1.2), rTransform: f(0, 1), rBands: f(0, 1), rCut: r() < .2});
+    const n = Math.floor(r() * 3); S.rMap = Array.from({length: n}, () => ({src: pick(r, AFEAT)[0], dst: pick(r, ADEST)[0], depth: f(-.6, 1)}));
+    dirty = true; commit(); syncUI(); return; }
   if (title === 'Colour') { if (r() < .85) { [S.bg, S.ink, S.a1, S.a2] = newPalette(r); S.palette = ''; } else applyPalette(pick(r, Object.keys(PALETTES))); /* mostly new, now and then a saved one */ if (r() < .5) [S.a1, S.a2] = [S.a2, S.a1]; LAY = null; dirty = true; commit(); syncUI(); return; }
   if (title === 'Living letters') { const ids = LP_TYPES.map(t => t[0]).sort(() => r() - .5).slice(0, 1 + Math.floor(r() * 2));
     S.lpFx = ids.map(id => { const v = {}; for (const [k, d] of Object.entries(LPT[id][2])) { const x = lerp(d[1], d[2], .2 + r() * .6); v[k] = d[4] ? Math.round(x) : +x.toFixed(3); } return {id, v}; }); dirty = true; commit(); syncUI(); return; }
@@ -2469,7 +2722,7 @@ function diceSlot(slot) {
 }
 function randomFx(r) { const n = 1 + Math.floor(r() * 3); const ids = FX_IDS.slice().sort(() => r() - .5).slice(0, n); return ids.map(id => ({id, v: dice(id, r)})); }
 // Back to the basic poster: every setting, the image, the drawings and the zoom. The settings can be undone.
-function resetAll() { S = Object.assign({}, DEF); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; ZOOM = null; commit(); fit(); syncUI(); toast('Back to the basic poster. Undo brings the settings back.'); }
+function resetAll() { S = Object.assign({}, DEF); stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null}); IMG.has = false; IMG.blob = null; IMG.name = ''; IMG.key = ''; DRAW = {}; ENGINE && (ENGINE.dropNative('bg:src'), ENGINE.dropNative('mid:src')); keepSoon(); LAY = null; ZOOM = null; commit(); fit(); syncUI(); toast('Back to the basic poster. Undo brings the settings back.'); }
 // a button that asks for a second tap within 3 s
 function armed(b, label, again, fn) { b.onclick = () => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; b.classList.remove('arm'); fn(); } else { b.dataset.armed = 1; b.textContent = again; b.classList.add('arm'); setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = label; b.classList.remove('arm'); } }, 3000); } }; }
 function vis() { for (const k in rowsBy) { const {row, c} = rowsBy[k]; row.hidden = c.show ? !c.show() : false; } $('drop').hidden = !(S.midPic === 'image' && !IMG.has); }
@@ -2499,7 +2752,7 @@ function newPalette(r) {
 
 /* ---------- state, history ---------- */
 const hist = [], fut = []; let last = JSON.stringify(S);
-function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','grainType','grainSize','grainRough','grainMove','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat','spoColor'].includes(k);
+function set(k, v, live) { S[k] = v; const relay = !/^(bg|fill|sh)[A-Z]/.test(k) && !['midSrc','midTone','midSteps','bandSize','imgZoom','imgPanX','imgPanY','imgFit','imgBlend','imgAlpha','imgShift','bg','ink','a1','a2','g1','g2','g3','glAlpha','glScale','glDetail','glMotion','glSteps','grain','grainType','grainSize','grainRough','grainMove','misreg','wobble','motion','drift','spAlpha','spBlend','loop','cycles','animate','still','letter','strokeW','imgType','jpgQ','exportScale','vidRepeat','spoColor','audioVol','audioListen','audioStart','audioEnd','react','rLead','rAmt','rSmooth','rGate','rTimbre','rGesture','rTransform','rBands','rCut'].includes(k);
   if (relay) LAY = null; if (k === 'format' || k === 'cw' || k === 'ch') fit(); dirty = true; vis(); if (k === 'animate') $('bPlay').textContent = v ? 'Pause' : 'Play'; }
 const noAnim = j => j.replace(/"animate":(true|false),?/, '');
 function commit() { const now = JSON.stringify(S); if (now === last) return; if (noAnim(now) === noAnim(last)) { last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} return; } hist.push(last); if (hist.length > 100) hist.shift(); fut.length = 0; last = now; try { localStorage.setItem('posteria.v2', now); } catch (e) {} undoBtns(); }
@@ -2520,6 +2773,8 @@ function sanitize() {
   if (!S.el || typeof S.el !== 'object' || Array.isArray(S.el)) S.el = {}; for (const k in S.el) if (!S.el[k] || typeof S.el[k] !== 'object') delete S.el[k];
   if (S.comp && !(Number.isInteger(S.comp.t) && [4, 6, 12].includes(S.comp.cols))) S.comp = {...COMP_DEF};
   S.perLine = Math.max(0, Math.round(+S.perLine || 0));
+  const AF = AFEAT.map(a => a[0]), AD = ADEST.map(a => a[0]); S.rMap = (Array.isArray(S.rMap) ? S.rMap : []).filter(x => x && AF.includes(x.src) && AD.includes(x.dst)).slice(0, 12).map(x => ({src: x.src, dst: x.dst, depth: clamp(+x.depth || 0, -1, 1)}));
+  S.audioStart = Math.max(0, S.audioStart); S.audioEnd = Math.max(0, S.audioEnd);
   S.blocksShown = Math.max(clamp(Math.round(+S.blocksShown || 3), 1, 6), BLOCKS.reduce((m, k, i) => (S[k] || '').trim() ? i + 1 : m, 0));
   for (const [, , ctrls] of SECTIONS) for (const c of ctrls) { if (!(c.k in DEF)) continue;
     if (c.t === 'rng' && typeof c.min === 'number') S[c.k] = clamp(+S[c.k], c.min, c.max);
@@ -2565,7 +2820,7 @@ async function kget(k) { const db = await kdb(); return new Promise((res, rej) =
 async function kput(k, v) { const db = await kdb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); v === null ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
 let keepT = 0;
 function keepSoon() { clearTimeout(keepT); keepT = setTimeout(async () => { try {
-  await kput('image', IMG.has && IMG.blob ? {blob: IMG.blob, name: IMG.name} : null); await kput('font', FONTUP); await kput('draw', DRAW);
+  await kput('image', IMG.has && IMG.blob ? {blob: IMG.blob, name: IMG.name} : null); await kput('font', FONTUP); await kput('draw', DRAW); await kput('audio', AUD.has && AUD.blob ? {blob: AUD.blob, name: AUD.name} : null);
   const lg = {}; for (const s of [...(S.sponsors || []), {id: S.logoId}]) if (s && LOGOS[s.id]) lg[s.id] = {blob: LOGOS[s.id].blob, name: LOGOS[s.id].name}; await kput('logos', lg);
 } catch (e) { console.warn('Posteria: this browser would not keep the image or drawings', e); } }, 700); }
 async function useImageBlob(blob, name) { const bmp = await createImageBitmap(blob); IMG.bmp = bmp; IMG.blob = blob; IMG.has = true; IMG.name = name; IMG.n = (IMG.n || 0) + 1; IMG.key = ''; }
@@ -2577,6 +2832,7 @@ async function loadKept() {
     await one('image', im => im.blob && useImageBlob(im.blob, im.name));
     await one('font', ft => ft.buf && useFont(ft.buf, ft.name));
     await one('draw', dr => { if (typeof dr === 'object') DRAW = dr; });
+    await one('audio', au => au.blob && loadAudioBlob(au.blob, au.name, true));
     await one('logos', async lg => { if (typeof lg === 'object') for (const id in lg) { try { LOGOS[id] = await logoFrom(lg[id].blob, lg[id].name); } catch (e) {} } });
     LAY = null; dirty = true; // when it arrives after the first frame
   })();
@@ -2587,6 +2843,7 @@ async function saveSession() {
   const o = {posteria: 1, saved: new Date().toISOString(), state: S, draw: DRAW, image: null, font: null};
   if (IMG.has && IMG.blob) o.image = {name: IMG.name, type: IMG.blob.type || 'image/png', data: toB64(await IMG.blob.arrayBuffer())};
   if (FONTUP) o.font = {name: FONTUP.name, data: toB64(FONTUP.buf)};
+  if (AUD.has && AUD.blob) o.audio = {name: AUD.name, type: AUD.blob.type || 'audio/mpeg', data: toB64(await AUD.blob.arrayBuffer())};
   o.logos = []; for (const s of [...(S.sponsors || []), {id: S.logoId}]) if (s && LOGOS[s.id]) { const l = LOGOS[s.id]; o.logos.push({id: s.id, name: l.name, type: l.blob.type || 'image/png', data: toB64(await l.blob.arrayBuffer())}); }
   const d = new Date(); const day = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
   // the file is named after the session when it has a name (letters, digits, dashes), else after the day
@@ -2598,6 +2855,8 @@ async function openSession(o) {
   let imgOk = false; if (o.image && o.image.data) { try { await useImageBlob(new Blob([b64(o.image.data)], {type: o.image.type || 'image/png'}), o.image.name); imgOk = true; } catch (e) { toast("The session's image could not be read: the rest is opened."); } }
   if (!imgOk) { IMG.has = false; IMG.blob = null; IMG.name = ''; }
   DRAW = o.draw && typeof o.draw === 'object' ? o.draw : {};
+  stopSound(); Object.assign(AUD, {has: false, blob: null, name: '', buf: null, dur: 0, F: null, peaks: null, SM: null});
+  if (o.audio && o.audio.data) await loadAudioBlob(new Blob([b64(o.audio.data)], {type: o.audio.type || 'audio/mpeg'}), o.audio.name, true);
   for (const l of Array.isArray(o.logos) ? o.logos : []) { try { LOGOS[l.id] = await logoFrom(new Blob([b64(l.data)], {type: l.type}), l.name); } catch (e) {} }
   if (ENGINE) { ENGINE.dropNative('bg:src'); ENGINE.dropNative('mid:src'); } // new engines replay the drawings
   hist.push(last); fut.length = 0; restore(JSON.stringify(Object.assign({}, DEF, {addr: ''}, o.state || {}))); keepSoon();
@@ -2619,11 +2878,13 @@ $('logoFile').onchange = async e => { const f = e.target.files[0]; e.target.valu
     else { const a = (S.sponsors || []).slice(); if (spoTarget >= 0 && a[spoTarget]) a[spoTarget] = Object.assign({}, a[spoTarget], {id}); else if (a.length < 10) a.push({id, cap: ''}); S.sponsors = a; S.spoOn = true; }
     LAY = null; dirty = true; commit(); keepSoon(); syncUI(); }
   catch (err) { toast('Could not read that logo.'); } };
+const isSound = f => f && (/^audio\//.test(f.type) || /\.(mp3|wav|wave|ogg|oga|opus|m4a|aac|flac|aif|aiff)$/i.test(f.name));
+$('soundFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadAudioBlob(f, f.name); };
 $('imgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; loadImageFile(f); };
 $('bImgStage').onclick = () => $('imgFile').click();
 const stg = $('stage'); stg.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); $('drop').hidden = false; });
 stg.addEventListener('dragleave', () => { $('drop').classList.remove('over'); vis(); });
-stg.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); const f = e.dataTransfer.files[0]; loadImageFile(f); vis(); });
+stg.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); const f = e.dataTransfer.files[0]; if (isSound(f)) loadAudioBlob(f, f.name); else loadImageFile(f); vis(); });
 $('setFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await f.text()); if (o && o.posteria) { await openSession(o); toast('Session opened'); } else { hist.push(last); fut.length = 0; restore(JSON.stringify(Object.assign({}, DEF, {addr: ''}, o))); toast('Settings loaded'); } } catch (err) { toast('That file is not a Posteria session.'); } };
 
 /* ---------- export ---------- */
@@ -2688,7 +2949,7 @@ async function exportPSD() {
   try { if (!window.PPSD) await loadScript(window.POSTERIA_PSD || 'psd.js'); } catch (e) { toast('The PSD writer could not be loaded.'); return; }
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
   const [W, H] = dims(), k = exportK(W, H);
-  const pw = Math.round(W * k), ph = Math.round(H * k), keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true; toast('Making the PSD…');
+  const pw = Math.round(W * k), ph = Math.round(H * k), keep = PH; if (!S.animate) PH = stillPhase(); exporting = true; toast('Making the PSD…');
   await new Promise(r => setTimeout(r, 30));
   try {
     layout(W, H); const P = renderPictures(k, W, H), children = [];
@@ -2775,7 +3036,7 @@ async function fontURL(k) {
 }
 async function exportSVG() {
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
-  const [W, H] = dims(), keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true; toast('Making the SVG…');
+  const [W, H] = dims(), keep = PH; if (!S.animate) PH = stillPhase(); exporting = true; toast('Making the SVG…');
   await new Promise(r => setTimeout(r, 30));
   try {
     layout(W, H); const P = renderPictures(1, W, H), rec = svgRecorder(W, H);
@@ -2788,12 +3049,12 @@ async function exportSVG() {
   finally { exporting = false; PH = keep; dirty = true; }
 }
 
-function vidType() { if (!window.MediaRecorder) return null; for (const t of ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (MediaRecorder.isTypeSupported(t)) return t; return null; }
-function videoNote() { const t = vidType(); if (!t) return 'This browser cannot record video.'; return 'Records the loop (or several) in real time as ' + (t.includes('mp4') ? 'MP4' : 'WebM') + '. Type, shapes and grain loop seamlessly; most shaders run on their own clock and do not. Large print sizes are scaled to 1920 px on the long side.' + (t.includes('mp4') ? '' : ' Instagram wants MP4: Safari and recent Chrome record it.'); }
+function vidType(snd) { if (!window.MediaRecorder) return null; for (const t of snd ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'] : ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']) if (MediaRecorder.isTypeSupported(t)) return t; return null; }
+function videoNote() { const t = vidType(); if (!t) return 'This browser cannot record video.'; return 'Records the loop (or several) in real time as ' + (t.includes('mp4') ? 'MP4' : 'WebM') + '. Type, shapes and grain loop seamlessly; most shaders run on their own clock and do not. Large print sizes are scaled to 1920 px on the long side.' + (audioOn() ? ' The sound\'s excerpt is in the file, and the poster follows it frame by frame.' : '') + (t.includes('mp4') ? '' : ' Instagram wants MP4: Safari and recent Chrome record it.'); }
 async function exportImage() {
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
   const lim = LIMITS[S.format]; const [W, H] = dims(), k = lim && lim.exact ? 1 : exportK(W, H); const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
-  const keep = PH; if (!S.animate) PH = TAU * S.cycles * S.still; exporting = true;
+  const keep = PH; if (!S.animate) PH = stillPhase(); exporting = true;
   try { layout(W, H); const cx = c.getContext('2d'); if (!cx) throw new Error('the browser refused a canvas this large'); render(cx, k, W, H); }
   catch (e) { toast('The export failed: ' + (e.message || e)); return; } finally { exporting = false; PH = keep; dirty = true; }
   const blob = (t, q) => new Promise(r => c.toBlob(r, t, q));
@@ -2811,15 +3072,24 @@ async function exportImage() {
   if (notes.length) toast(notes[0]); // the one that matters most
 }
 async function exportVideo() {
-  const type = vidType(); if (!type) { toast('This browser cannot record video.'); return; } if (recording) return;
+  const snd = audioOn(), type = vidType(snd); if (!type) { toast('This browser cannot record video.'); return; } if (recording) return;
   await Promise.all([S.font, S.frameFont].map(loadFont)).catch(() => {});
   const [W, H] = dims(); const k = Math.min(1, 1920 / Math.max(W, H)); const c = document.createElement('canvas'); c.width = Math.round(W * k / 2) * 2; c.height = Math.round(H * k / 2) * 2; const cx = c.getContext('2d');
-  const stream = c.captureStream(30); const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 14e6}); const parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
-  const dur = S.loop * Math.min(S.vidRepeat, Math.max(1, Math.floor(60 / S.loop))); layout(W, H); recording = rec; $('rec').hidden = false; $('vprog').hidden = false; $('bVid').disabled = true;
-  PH = 0; VTIME = 0; render(cx, k, W, H);
+  // the sound: its excerpt looped into the file at its own level (and heard, when listening)
+  let actx = null, src = null, a0 = 0, tA = 0; const vs = c.captureStream(30); let stream = vs;
+  if (snd) { actx = audioCtx(); try { await actx.resume(); } catch (e) {} stopSound(); const dest = actx.createMediaStreamDestination(); [a0] = segOf();
+    src = actx.createBufferSource(); src.buffer = AUD.buf; src.loop = true; src.loopStart = a0; src.loopEnd = segOf()[1]; src.connect(dest); if (S.audioListen) src.connect(AUD.gain);
+    stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]); }
+  const rec = new MediaRecorder(stream, {mimeType: type, videoBitsPerSecond: 14e6, audioBitsPerSecond: 256000}); const parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
+  const L = loopLen(), dur = L * Math.min(S.vidRepeat, Math.max(1, Math.floor(60 / L))); layout(W, H); recording = rec; $('rec').hidden = false; $('vprog').hidden = false; $('bVid').disabled = true;
+  PH = phaseAt(0); setAT(0); VTIME = 0; render(cx, k, W, H);
   let failed = null; const done = new Promise(res => rec.onstop = res); rec.onerror = e => { failed = e.error || new Error('the recorder stopped'); }; rec.start(500); const start = performance.now();
-  await new Promise(res => { const step = () => { const s = (performance.now() - start) / 1000; if (s >= dur) { res(); return; } PH = phaseAt(s); VTIME = s; try { if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H); render(cx, k, W, H); } catch (e) { failed = e; res(); return; } view.width && vctx.drawImage(c, 0, 0, view.width, view.height); $('vprog').firstChild.style.width = (s / dur * 100) + '%'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
-  rec.stop(); await done; VTIME = null; recording = null; $('rec').hidden = true; $('vprog').hidden = true; $('bVid').disabled = false; dirty = true;
+  if (src) { tA = actx.currentTime + .02; src.start(tA, a0); }
+  // the sound's clock, when there is one, sets the picture: they stay in step
+  const clock = () => src && actx.state === 'running' ? Math.max(0, actx.currentTime - tA) : (performance.now() - start) / 1000;
+  let rt = 0; // how long a frame takes to draw: each frame shows the moment it will appear at
+  await new Promise(res => { const step = () => { const now = clock(); if (now >= dur) { res(); return; } const s = Math.min(dur - 1e-3, now + (src ? rt : 0)), r0 = performance.now(); PH = phaseAt(s); setAT(s); VTIME = s; try { if (!LAY || LAY.W !== W || LAY.H !== H) layout(W, H); render(cx, k, W, H); } catch (e) { failed = e; res(); return; } rt = rt * .8 + (performance.now() - r0) / 1000 * .2; view.width && vctx.drawImage(c, 0, 0, view.width, view.height); $('vprog').firstChild.style.width = (s / dur * 100) + '%'; requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  rec.stop(); if (src) { try { src.stop(); } catch (e) {} src.disconnect(); } await done; VTIME = null; recording = null; $('rec').hidden = true; $('vprog').hidden = true; $('bVid').disabled = false; dirty = true;
   if (failed) { toast('The recording stopped: ' + (failed.message || failed)); return; }
   saveFile(new Blob(parts, {type: type.split(';')[0]}), fileBase() + (type.includes('mp4') ? '.mp4' : '.webm'));
 }
@@ -2851,7 +3121,7 @@ document.addEventListener('keydown', e => { const t = e.target, tag = (t.tagName
 try { if (matchMedia('(prefers-reduced-motion: reduce)').matches && !localStorage.getItem('posteria.v2')) S.animate = false; } catch (e) {}
 
 // For tests and the console: read-only views of the state and the shader engine.
-window.__posteria = {dice: id => dice(id), read: () => { const R = readImage(); return {shape: R.shape, type: R.type, colours: R.colours.length}; }, lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
+window.__posteria = {sound: () => ({has: AUD.has, dur: AUD.dur, onsets: AUD.F ? AUD.F.onsets.length : 0, on: AUD.F ? AUD.F.onsets.map(o => [+(o.i / AUD.fps).toFixed(2), +o.s.toFixed(2)]) : [], ctx: AUD.ctx ? [AUD.ctx.state, AUD.ctx.currentTime] : null, playing: AUD.playing, AT, seg: AUD.has ? segOf() : null, rx: reactOn() ? reactState() : null}), dice: id => dice(id), read: () => { const R = readImage(); return {shape: R.shape, type: R.type, colours: R.colours.length}; }, lay: () => LAY, state: () => S, engine: () => ENGINE, ids: () => ({gen: GEN_IDS, fx: FX_IDS}), apply: o => { Object.assign(S, o); LAY = null; dirty = true; if ('format' in o || 'cw' in o || 'ch' in o) fit(); commit(); syncUI(); }, kept: () => ({img: IMG.has, name: IMG.name, draw: Object.keys(DRAW).map(k => k + ':' + DRAW[k].length), errors: ENGINE ? [...ENGINE.errors] : []}), renderNow: () => { const [W, H] = dims(); if (!LAY) layout(W, H); render(vctx, K, W, H); }};
 /* ---------- boot ---------- */
 async function boot() {
   try { for (const k in FONTDATA) fonts[k] = opentype.parse(b64(FONTDATA[k])); } catch (e) { document.body.textContent = 'The fonts could not be read.'; return; }

@@ -2148,9 +2148,17 @@ function soundUI() {
   two.append(num('Start (s)', 'audioStart', a), num('End (s)', 'audioEnd', b)); box.appendChild(two);
   box.appendChild(el('p', {class: 'note', id: 'segnote'}, 'Excerpt ' + (b - a).toFixed(2) + ' s: the video\'s length and its loop (60 s at most).'));
   // dragging the excerpt's ends on the waveform
+  box.appendChild(el('p', {class: 'note'}, 'Drag an end to move it alone, or the middle to move the whole excerpt.'));
+  // on the waveform: an end moves alone, the middle moves the whole excerpt (its length kept)
   let drag = null; const tOf = e => { const r = cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * AUD.dur; };
-  cv.onpointerdown = e => { const t = tOf(e), [x0, x1] = segOf(); drag = Math.abs(t - x0) < Math.abs(t - x1) ? 'audioStart' : 'audioEnd'; AUD.dragging = true; S[drag] = t; cv.setPointerCapture(e.pointerId); drawWave(); };
-  cv.onpointermove = e => { if (!drag) return; S[drag] = tOf(e); if (drag === 'audioStart' && S.audioStart > (+S.audioEnd || AUD.dur) - .5) S.audioStart = (+S.audioEnd || AUD.dur) - .5; drawWave(); const [x0, x1] = segOf(); const n = $('segnote'); if (n) n.textContent = 'Excerpt ' + (x1 - x0).toFixed(2) + ' s: the video\'s length and its loop (60 s at most).'; };
+  const zone = e => { const r = cv.getBoundingClientRect(), px = e.clientX - r.left, [x0, x1] = segOf(), pa = x0 / AUD.dur * r.width, pb = x1 / AUD.dur * r.width, g = Math.max(4, Math.min(12, (pb - pa) / 3));
+    return Math.abs(px - pa) <= g || px < pa ? 'audioStart' : Math.abs(px - pb) <= g || px > pb ? 'audioEnd' : 'move'; };
+  const say = () => { const [x0, x1] = segOf(), n = $('segnote'); if (n) n.textContent = 'Excerpt ' + (x1 - x0).toFixed(2) + ' s: the video\'s length and its loop (60 s at most).'; };
+  cv.onpointerdown = e => { const [x0, x1] = segOf(), k = zone(e); drag = {k, t: tOf(e), a: x0, b: x1}; AUD.dragging = true; cv.setPointerCapture(e.pointerId); if (k !== 'move') { S[k] = drag.t; say(); } cv.style.cursor = k === 'move' ? 'grabbing' : 'ew-resize'; drawWave(); };
+  cv.onpointermove = e => { if (!drag) { cv.style.cursor = zone(e) === 'move' ? 'grab' : 'ew-resize'; return; } const t = tOf(e);
+    if (drag.k === 'move') { const L = drag.b - drag.a, a2 = clamp(drag.a + t - drag.t, 0, AUD.dur - L); S.audioStart = a2; S.audioEnd = a2 + L; }
+    else if (drag.k === 'audioStart') S.audioStart = Math.min(t, drag.b - .5); else S.audioEnd = Math.max(t, drag.a + .5);
+    drawWave(); say(); };
   cv.onpointerup = cv.onpointercancel = () => { AUD.dragging = false; if (drag) { drag = null; afterSeg(); } };
   requestAnimationFrame(drawWave); return box;
 }
@@ -2161,7 +2169,8 @@ function drawWave() {
   x.clearRect(0, 0, w, h); const fg = css.color || '#222', acc = css.getPropertyValue('--sig').trim() || '#ff4b1f';
   x.fillStyle = 'rgba(128,128,128,.12)'; x.fillRect(0, 0, w, h); const xa = a / AUD.dur * w, xb = b / AUD.dur * w; x.fillStyle = 'rgba(255,75,31,.14)'; x.fillRect(xa, 0, xb - xa, h);
   for (let i = 0; i < w; i++) { const v = P[Math.floor(i / w * P.length)] || 0, y = v * h * .48; x.fillStyle = i >= xa && i <= xb ? acc : 'rgba(128,128,128,.7)'; x.fillRect(i, h / 2 - y, 1, Math.max(1, y * 2)); }
-  x.fillStyle = acc; x.fillRect(xa - 1, 0, 2, h); x.fillRect(xb - 1, 0, 2, h);
+  x.fillStyle = acc; x.fillRect(xa - 1, 0, 2, h); x.fillRect(xb - 1, 0, 2, h); x.fillRect(xa, 0, xb - xa, 3); // the two ends with their grips, a bar across the top for the whole
+  for (const gx of [xa, xb]) { x.beginPath(); x.roundRect(gx - 5, h / 2 - 14, 10, 28, 4); x.fill(); }
   if (AUD.has) { const px = AT / AUD.dur * w; x.fillStyle = fg; x.fillRect(px, 0, 1.5, h); }
 }
 // live meters: what the poster is hearing now

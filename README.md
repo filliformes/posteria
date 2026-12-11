@@ -165,7 +165,8 @@ usual width.
 ## Sound
 
 - **Sound:** load a file (MP3, WAV, OGG, M4A, FLAC: what the browser reads) or drop it on the
-  poster. Its waveform shows the excerpt: drag its two ends, or type the start and the end. The
+  poster. Its waveform shows the excerpt: drag an end to move it alone, or the middle
+  to move the whole excerpt, or type the start and the end. The
   excerpt (60 s at most) is the video: its length and its loop, recorded with the sound in the
   file. It plays in a loop while the poster is animated; the volume is only for listening here.
 - **Audioreactive:** with **Make audioreactive** on, the poster follows the sound. The file is
@@ -178,27 +179,55 @@ usual width.
   time: busy (attacks a second), held, falling, ringing (what is left of a sound after its attack,
   while it keeps fading). Level, bands and attack strengths are scaled to the excerpt, not to the
   whole file. Each moment of the poster reads the sound at that moment, so the preview and the
-  exports show the same thing (trails need motion: a still image has none). Four modes, each with
-  its amount; their pairings are this poster's conventions, not natural laws:
-  - **Timbre:** a brighter sound lights the accents and shifts their hue, noise adds grain and
-    letter wobble, a rough sound pulls the colours apart (misregistration), a wide spectrum
-    spreads the shapes. Only where there is sound: silence leaves the colours as they are.
-  - **Gestures:** attacks jolt the layout and the letters (the stronger the bigger), busy passages
-    make it stutter and break apart, held sounds swell the picture, and the motion moves forward
-    with the sound's energy (faster where it is loud) while the loop still closes. **Cut on
-    attacks** recomposes the poster at each strong attack, three times a second at most.
-  - **Transformations:** studio techniques turned into pictures: a sound that rings on leaves
-    trails and blurs the pictures, a busy, noisy texture breaks the cells apart.
-  - **Bands and space:** each cell breathes with the band of its place (low on the left, high on
-    the right), and the stereo position leans the layout to its side.
+  exports show the same thing (trails need motion: a still image has none). The rules come from
+  research on how sound and picture bind (see Credits); the pairings are this poster's
+  conventions, not natural laws.
+  - **Gestures**, the main law and the only one on at first (few links, each legible): attacks
+    are sorted by strength. Every answered attack shifts a detail (the colours' registration), a
+    medium one makes the letters jump, a strong one moves the whole layout. Strong means strong
+    *here*: an attack that stands out of the two seconds before it (every kick of a steady beat
+    is not one; the beat coming back after a break is). The file is known ahead, so the layout
+    moves into a strong attack, eased in, lands on it, stays while the sound holds and goes back
+    as it rings out; the next one waits until that is over. Its way changes on each repeat:
+    sideways, drawn in towards the centre, or a stop. Held sound stirs the letters inside their
+    shape; busy passages break the cells apart.
+  - **Timbre** (off at first): a sound brighter than usual *for this excerpt* lightens the
+    accents (and makes them a little less saturated); noise shakes the letters, roughness pulls
+    the colours apart, a wide spectrum spreads the shapes. **Brightness turns the hue too** adds a
+    hue shift, a colour table labelled as this poster's convention.
+  - **Transformations** (off at first): a sound that rings on leaves trails and blurs the middle
+    picture; a busy, noisy texture breaks the cells apart.
+  - **Bands and space** (off at first): each cell breathes with the band of its place (low on
+    the left), and the stereo position leans the layout to its side.
 
-  **Who leads** is this app's own control for how closely the image follows: the sound (close and
-  strong), both, or the image (its own motion first, the sound slower and lighter). **Smoothing** sets how slowly a
-  reaction lets go, **Threshold** what counts as silence. The meters show what the poster hears,
-  and routes add any measure to any parameter (motion, wobble, drift, grain, misregistration,
-  accent hue and lightness, picture zoom and blur, trails, fragmentation, sway, pulse), with a
-  depth that can be negative. In the preview, the picture is drawn for the moment being heard
-  (the sound output's delay is taken off), since a sound ahead of its picture is quickly noticed.
+  **Relation** says how the picture keeps to the sound, after Boucher and Piché's relations:
+  **Together** (it answers the attacks at once), **Follow the shape** (the motion moves forward
+  with the sound's energy, rising brightness leans the layout one way and falling the other, the
+  level swells the picture) or **Hold back, then land** (the picture keeps its own course, its
+  continuous links run low, and it joins the sound only on the strong attacks, ramping into them
+  for longer). The strong attacks are answered in all three. **Looseness** leaves some weaker
+  attacks unanswered and lets the rest go more slowly. **In silence** the picture rests (the
+  motion slows to a residue, never none), holds the moment before the silence, or keeps the
+  pulse (the beat, or the pace of the last attacks). When the excerpt has a steady beat (its
+  attacks repeat at one period, 60 to 180 a minute, and most of them fall on that grid), **Lock
+  the motion to the beat** turns the motion once every 1, 2, 4 or 8 beats; beatless sound is not
+  given one. **New composition at each section** recomposes the poster where the sound changes
+  its make-up (level, brightness, noise, register), on a strong attack nearby. The ground (its
+  colour, the background picture and its colours, the grain) stays out of all of it.
+
+  **What the sound moves** says the links in force in plain sentences. The meters show what the
+  poster hears, and routes add any measure to any parameter, with a depth that can be negative.
+  **Suggest routes from this sound** replaces them with three or four read from the excerpt's
+  character (point-like or lasting, noisy, ringing, changing in level or brightness), each with
+  its reason. The same sound and seed give the same suggestion; it never touches the ground or
+  proposes a colour table, includes a route that follows the sound's shape, and Undo takes it
+  back in one step. **Threshold** sets what counts as silence for the curves.
+
+  Timing: in the preview the picture is drawn for the moment being heard (the sound output's
+  delay is taken off). The browser's recorder puts the picture about 60 to 130 ms after its
+  sound (it varies with the machine), so the video draws each frame about 90 ms ahead: the
+  picture lands with its sound or just before it, the side people tolerate. The sound starts a
+  moment after the recording does, so its first instant is not lost.
 
 ## Output
 
@@ -313,6 +342,25 @@ Where things are:
   Synchronität in elektronischen Medien" (26. Tonmeistertagung, 2010), and Vroomen and Keetels,
   "Perception of intersensory synchrony: a tutorial review" (Attention, Perception, &
   Psychophysics 72(4), 2010): a sound ahead of its picture is caught far sooner than one behind.
+  The relations and how they are built follow chapters of A. Knight-Hill (ed.), *Sound and
+  Image* (Routledge, 2020), and of M. Gibson, Y. Breuleux, J. Hyde and A. Leishman (eds.),
+  *Audio-Visualism* (Routledge, 2026); they report practice and argument, and the way each is
+  turned into a rule here is this app's reading. M. Boucher and J. Piché, "Sound/image relations
+  in videomusic: a typological proposition" (ch. 2): the relations (together, following the
+  shape, holding back, then landing), sections changing on a cut, silence as a relation. B.
+  Battey, "Technique and audiovisual counterpoint in the Estuaries series" (ch. 18): levels of
+  emphasis (weak sound moves details, strong events the structure), arrivals eased into their
+  event, looseness between strong events. D. von Rüdiger, "Rhythm as the intermediary of
+  audiovisual fusions" (ch. 5): a sudden stop as a strong visual border, point-like and lasting
+  sound. M. Pedersen, B. Burke and R. Alsop, "The spaces between gesture, sound and image" (ch.
+  7): a calm ground under the events. E. Audissino, "The function of Mickey-Mousing: a
+  re-assessment" (ch. 10): a response attached to every event, and one repeated until it wears.
+  T. Reid, "Audiovisual heterophony" (ch. 24): varying the response on repeats. Jung In Jung,
+  "Sound - [object] - dance" (ch. 22): letting a sound ring out before the next change. Leyokki,
+  "Making a motion score" (ch. 20): the picture keeping the rhythm through a silence. M. Black and
+  N. Brook, "A-V, the Art of Audio-Visual Relationship" (*Audio-Visualism* ch. 3): tempo as a
+  strong link for beat music, and only for it. J. Hyde, "Technological Progress and Audio-Visual
+  Practice" (*Audio-Visualism* ch. 2): suggestions that stay few, visible and editable.
 - Typefaces under the SIL Open Font License 1.1: Anton, Archivo Black, DM Serif Display, Major
   Mono Display, Space Grotesk (Fontsource); from Velvetyne and its designers, and Degheest Types;
   Frick, Gap Sans, Gloock. Each with its authors and licence in `THIRD_PARTY_NOTICES.md` and
